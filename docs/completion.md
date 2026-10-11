@@ -147,7 +147,8 @@ quarantined reservation or acknowledges physical cleanup. The retry horizon and
 artifact-deletion eligibility gates are described in
 [metadata retention](job-metadata-retention.md). Bounded compaction can clear
 manifest payloads while retaining completion identity and recovery behavior;
-sealing alone does not remove stored bytes. Automatic maintenance remains open.
+sealing alone does not remove stored bytes. Configured server maintenance schedules
+sealing and compaction while retaining worker recovery authority.
 
 Changed payload or completion UUID for an already completed attempt conflicts, as
 does reusing a worker/session completion UUID across attempts. A terminal attempt

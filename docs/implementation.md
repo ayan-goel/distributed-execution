@@ -5005,3 +5005,36 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `make test lint smoke`, and diff checks passed. Reviewed the bounded query and
   advisory eligibility contract. Evidence:
   `.local/verification/retention-metadata-maintenance-discovery-{red,green,regression,vet,gate}.log`.
+
+### R03aa: Automatic metadata maintenance
+
+- Added a server metadata loop under the existing configured-storage and positive
+  retention-interval gate. It starts after valid listener/storage setup and joins
+  shutdown after cancellation, before the shared pool closes. Disabled projects
+  retain eligibility; unconfigured storage and `--retention-interval 0s` do nothing.
+- Sealing and compaction scan independently with stable UUID cursors. Each page
+  examines at most the configured batch, advancing only through visited rows.
+  Ineligible and failed rows cannot pin later work. Sealing has ten seconds per
+  pass and persisted compaction its own 30 seconds; existing transaction and
+  100-history-row compaction limits remain. Database progress survives process
+  restart, while cursors safely restart from the beginning.
+- Controlled tests first failed on the missing loop. Final controlled paths passed
+  in 10.194 seconds, including partial-batch restart, disabled/unconfigured modes,
+  disabled projects, live work, failure/wrap, private logs, cancellation in a
+  confirmed advisory wait, youngest sweep child, and admitted retry independence.
+- Real storage verifies metadata waits for artifact deletion acknowledgement,
+  compacts after restart, retains cleanup authority, and preserves registered
+  dataset bytes. All six scheduled retention domains passed together against real
+  versioned storage in 43.138 seconds. Read-only review found no blockers.
+  Evidence: `.local/verification/retention-metadata-server-{red,green,controlled,storage,storage-all}.log`.
+- Full race-enabled server regression passed in 173.787 seconds; integration vet,
+  `make test lint smoke`, diff checks, and read-only review passed. Updated metadata,
+  retention, completion, running, README, and release-checklist documentation.
+  Additional evidence: `.local/verification/retention-metadata-server-{regression,vet,gate}.log`.
+- Reconciled R03 against §13.5: policy defaults match code and migration `0024`;
+  operator policy configuration, reference/tombstone authority, exact-version
+  deletion, multipart abort, registered-dataset preservation, and completed-job
+  metadata cleanup have verified implementations. All six scheduled domains pass
+  real storage tests. R03 is complete within the release checklist; dedicated-Linux
+  fault validation remains R05. R04 platform metrics is the next implementation
+  item. The full v0.1 goal remains active and incomplete.

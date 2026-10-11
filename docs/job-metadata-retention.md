@@ -6,10 +6,11 @@ The project policy stores a configurable job metadata retention period (default
 90 days). Migration `0032` adds the terminal clock; migration `0033` adds durable
 eligibility seals and new-retry fencing. Public reads and submission replays
 honor those seals. Migration `0034` supports bounded payload compaction with
-durable progress receipts. **Automatic metadata maintenance is not implemented
-yet.** Sealing and compaction are trusted store actions with no public endpoint
-or automatic caller. Compaction removes payloads logically; PostgreSQL vacuum
-and MVCC govern space reuse and eventual disk reclamation.
+durable progress receipts. The server automatically discovers, seals, and compacts
+eligible metadata when storage and a positive retention interval are configured.
+Sealing and compaction are trusted store actions with no public endpoint.
+Compaction removes payloads logically; PostgreSQL vacuum and MVCC govern space
+reuse and eventual disk reclamation. Broader v0.1 release gates remain open.
 
 ## Terminal clock (R03u)
 
@@ -147,9 +148,7 @@ metadata seal, covering partially cleared scopes without a receipt as well as
 finished compaction. Unsealed populated databases can downgrade and re-upgrade
 without changing live authority or terminal evidence.
 
-## Remaining expiry work
-
-### Bounded maintenance discovery (R03z)
+## Bounded maintenance discovery (R03z)
 
 `ListMetadataMaintenanceJobs` scans 1–100 job identities in UUID order, including
 live, recent, and already compacted jobs so those rows cannot hide later work.
@@ -163,24 +162,42 @@ current project period and the 24-hour retry floor. These hints are advisory:
 and artifact obligations. Sealed jobs with unfinished payloads propose compaction;
 the representative also remains pending if a final scope receipt is missing.
 Finished scopes no longer propose work. No payload or execution spec is decoded.
-The server scheduler is the next slice; discovery itself does not run maintenance.
+Discovery itself does not run maintenance; the server loop below consumes its hints.
 
 The implementation must satisfy both specification sections 13.5 and 15.2:
 retention applies to completed job metadata, and replay keys remain valid for at
 least the documented retry horizon and job retention period. Configuring a short
 job period must not silently recreate work under an old submission key.
 
-The intended architecture reclaims payloads while retaining compact authority:
+The architecture reclaims payloads while retaining compact authority:
 job/project identity, terminal outcome/time, hashes, retry lineage, sweep membership,
 worker cleanup ownership, and immutable storage cleanup targets. Foreign keys and
 indefinite orphan rescans currently depend on these identities, so deleting full
 job rows would erase or require relocating durable cleanup authority.
 
-Schedule bounded, restart-safe sealing and compaction before closing R03. Verify
-automatic discovery, fair progress across projects/scopes, cancellation, restart
-after a partial batch, policy changes, disabled/unconfigured modes, and continued
-retry/read/replay/cleanup protections through the executable server. Store-level
-compaction and recovery tests do not establish automatic maintenance behavior.
+## Automatic maintenance (R03aa)
+
+After valid listener/storage startup, the server runs metadata maintenance on the
+configured `--retention-interval` (default one minute). An interval of `0s` or no
+storage configuration starts no metadata maintenance. Disabled projects remain
+included because their already admitted work retains cleanup obligations.
+
+Sealing and compaction use independent UUID cursors, each scanning at most
+`--retention-batch` job identities (1–100). Sealing has a ten-second pass budget;
+persisted compaction receives a separate 30-second budget even if eligibility
+fails. Each job compaction still obeys its 100-history-row bound. A cursor advances
+only through visited IDs, including failures/ineligible rows, and wraps after the
+end. Later passes revisit changed eligibility and unfinished batches. Restart
+resets scan cursors while database seals, payload state, and receipts preserve
+committed progress.
+
+Younger sweep children, pending artifact acknowledgements, and policy extensions
+defer sealing without an error log. Unexpected failures log
+`metadata_retention_failed` with only `eligibility` or `compaction` as stage;
+successful changes log `metadata_retention_progress` with counts. Identities,
+payloads, credentials, and database diagnostics stay out of maintenance logs.
+Shutdown cancels database work and joins this loop before closing the shared pool.
+Other cleanup domains and lease recovery retain independent loops.
 
 ## Verification
 
@@ -191,8 +208,8 @@ legacy cancellation with no terminal event, future evidence, and an active job
 whose original authority survives upgrade and completes successfully.
 
 Evidence: `.local/verification/retention-job-terminal-clock-{red,green,paths,final,regression,vet,gate,gate-final,lint-smoke-final}.log`.
-These tests prove the clock foundation, not metadata reclamation. R03 and v0.1
-remain incomplete.
+These tests prove the clock foundation; compaction and scheduled maintenance
+proofs are recorded below.
 
 The R03v PostgreSQL tests additionally cover the retry-horizon floor, youngest
 sweep child, live retry children, artifact acknowledgements, trusted clocks,
@@ -230,5 +247,22 @@ HTTP/CLI expiry contracts and real mTLS recovery pass after payload compaction.
 Full race-enabled store/API/worker RPC suites passed in 125.551/20.005/28.491
 seconds. Integration vet, `make test lint smoke`, and read-only code review passed.
 Evidence: `.local/verification/retention-metadata-compaction-{red,guards,api-red,green,paths,guards-final,final,public,regression,vet,gate}.log`.
-Automatic metadata maintenance remains unverified and unimplemented; R03 and v0.1
-remain incomplete.
+These R03y checks cover trusted compaction; scheduled server checks are recorded
+below. Broader v0.1 release gates remain incomplete.
+
+R03aa controlled server tests passed in 10.194 seconds. They cover unconfigured and
+disabled cleanup, disabled-project progress, partial payload batches followed by
+restart, live job protection, cursor wrap after a database failure, private log
+redaction, cancellation during a confirmed advisory-lock wait, whole-sweep age
+gating, and independent admitted-retry replay after source compaction. Real
+storage verifies metadata remains available during artifact deletion grace,
+compacts after acknowledged exact-version deletion across restart, preserves the
+artifact cleanup catalog, and leaves registered dataset bytes intact. All six
+scheduled retention domains passed together against real versioned storage in
+43.138 seconds. Evidence:
+`.local/verification/retention-metadata-server-{red,green,controlled,storage,storage-all}.log`.
+Full race-enabled server regression passed in 173.787 seconds; integration vet,
+`make test lint smoke`, diff checks, and read-only review passed. Additional
+evidence: `.local/verification/retention-metadata-server-{regression,vet,gate}.log`.
+The §13.5 retention implementation is complete in the release checklist; the
+dedicated-Linux fault matrix and broader v0.1 release remain open.

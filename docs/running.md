@@ -194,7 +194,13 @@ terminal-attempt artifacts to seven days, with live jobs protected. Use
 `--retention-interval 0s` to disable automatic cleanup, or adjust
 `--retention-interval` (`1s`–`24h`) and `--retention-batch` (`1`–`100`, default `100`).
 The batch limit applies separately to artifacts, multipart declarations,
-completed-upload declarations, removed datasets, and dataset upload declarations.
+completed-upload declarations, removed datasets, dataset upload declarations, and
+job metadata scan pages. Metadata defaults to 90 days after terminalization, with
+a 24-hour retry minimum under shorter policies. A whole sweep waits for every
+child and acknowledged artifact deletion. Separate sealing/compaction cursors
+resume durable batches after restart; disabled projects remain eligible and live
+work stays protected. [Metadata retention](job-metadata-retention.md) describes
+the expired read/replay contract and retained cleanup authority.
 Multipart cleanup defaults to 24 hours after an attempt ends, with a two-minute
 minimum under shorter policies. It aborts only that declaration's backend uploads,
 keeps durable retry/scan progress, and rescans completed inventories for late

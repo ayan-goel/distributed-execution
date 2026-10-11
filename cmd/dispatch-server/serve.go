@@ -64,8 +64,8 @@ func parseServeConfig(args []string) (serveConfig, error) {
 	f.StringVar(&c.objectRegion, "object-region", "", "S3 signing region")
 	f.StringVar(&c.objectBucket, "object-bucket", "", "versioned object bucket")
 	f.BoolVar(&c.objectLoopback, "object-dev-loopback", false, "allow plaintext loopback object storage")
-	f.DurationVar(&c.retentionInterval, "retention-interval", time.Minute, "artifact, multipart, completed-upload orphan, and removed-dataset cleanup interval; 0 disables automatic cleanup")
-	f.IntVar(&c.retentionBatch, "retention-batch", store.MaxRetentionBatch, "maximum artifacts, upload declarations, or removed datasets per cleanup batch")
+	f.DurationVar(&c.retentionInterval, "retention-interval", time.Minute, "artifact, upload, dataset, and job metadata retention interval; 0 disables automatic cleanup")
+	f.IntVar(&c.retentionBatch, "retention-batch", store.MaxRetentionBatch, "maximum identities examined per retention page or storage cleanup batch")
 	if err := f.Parse(args); err != nil {
 		return c, err
 	}
@@ -223,6 +223,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 	orphanRetentionDone := make(chan struct{})
 	datasetRetentionDone := make(chan struct{})
 	datasetOrphanRetentionDone := make(chan struct{})
+	metadataRetentionDone := make(chan struct{})
 	// Start only after both listeners and TLS settings are valid. No storage
 	// configuration means no automatic retention decisions or storage cleanup.
 	if objects != nil && c.retentionInterval > 0 {
@@ -246,12 +247,17 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 			defer close(datasetOrphanRetentionDone)
 			runDatasetOrphanRetention(reaperCtx, pool, objects, c.retentionInterval, c.retentionBatch, logger)
 		}()
+		go func() {
+			defer close(metadataRetentionDone)
+			runMetadataRetention(reaperCtx, pool, c.retentionInterval, c.retentionBatch, logger)
+		}()
 	} else {
 		close(retentionDone)
 		close(multipartRetentionDone)
 		close(orphanRetentionDone)
 		close(datasetRetentionDone)
 		close(datasetOrphanRetentionDone)
+		close(metadataRetentionDone)
 	}
 	var servingError error
 	select {
@@ -268,6 +274,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 	<-orphanRetentionDone
 	<-datasetRetentionDone
 	<-datasetOrphanRetentionDone
+	<-metadataRetentionDone
 	return errors.Join(servingError, shutdownServers(server, worker, 10*time.Second))
 }
 

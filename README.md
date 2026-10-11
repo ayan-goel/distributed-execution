@@ -102,8 +102,10 @@ The server also reclaims abandoned dataset uploads and extra versions on old
 dataset keys, preserving registered content and fresh uploads. Durable inventory
 and retries survive restart. [Job metadata retention](docs/job-metadata-retention.md)
 supports frozen eligibility, expired read/replay responses, and bounded payload
-compaction. Automatic metadata maintenance and remaining deployment fault gates
-remain open.
+compaction. The server schedules metadata cleanup after artifact deletion is
+acknowledged, retaining recovery identities and protecting live retries.
+Remaining deployment and release gates are tracked in the
+[release checklist](docs/release-checklist.md).
 
 ## Development
 

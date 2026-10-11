@@ -720,7 +720,7 @@ Evidence: `.local/verification/retention-dataset-orphan-server-{red,green,contro
 Metadata expiry and broader release gates remain open; R03 and v0.1 are incomplete.
 
 
-## Job metadata expiry, recovery, and compaction (R03u–R03y)
+## Job metadata expiry, recovery, and compaction (R03u–R03aa)
 
 [Job metadata retention](job-metadata-retention.md) now has a database-owned terminal
 clock. It starts when a job becomes terminal, stays NULL during automatic retries,
@@ -733,9 +733,8 @@ from a sealed source returns `410 METADATA_EXPIRED`. Public point reads and matc
 submission/result replays now return scoped expired responses; changed hashes
 retain `409` conflicts. Listings skip expired rows and retain cursor continuation.
 Multi-query histories use consistent snapshots, and downloads recheck expiry after
-signing. Sealing currently has no automatic caller. Bounded payload compaction is
-implemented below; automatic metadata maintenance remains open. R03 and v0.1
-are incomplete.
+signing. The server schedules bounded sealing and compaction as described below;
+broader v0.1 release gates remain open.
 
 Worker completion replay also honors metadata expiry: matching saved evidence
 returns `ALREADY_TERMINAL` with its retained state and no manifest. Changed
@@ -753,5 +752,15 @@ without dropping a live retry's independent bindings. Identity, hashes, outcomes
 storage targets, and cleanup authority remain. Database guards reject late payload
 writes and preserve canonical manifest equality. Public HTTP/CLI and worker mTLS
 recovery tests also run after compaction. This is logical reclamation; PostgreSQL
-vacuum and MVCC determine space reuse. See the metadata document for limits and
-the remaining server scheduling gates.
+vacuum and MVCC determine space reuse.
+
+The metadata loop shares the configured retention interval/batch and starts only
+with configured storage and a positive interval, after valid listener startup.
+Separate UUID cursors page through at most 100 job identities each; disabled
+projects remain included. Sealing has a ten-second budget and compaction its own
+30-second budget, even when sealing fails. Cursors advance through visited rows
+and wrap, while database seals and receipts preserve progress across restart.
+Cancellation interrupts database waits and shutdown joins the loop. Stage/count
+logs exclude private identities, payloads, credentials, and diagnostics. See
+[metadata retention](job-metadata-retention.md#automatic-maintenance-r03aa) for the
+operator contract and verification evidence.
