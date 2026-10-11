@@ -391,3 +391,35 @@ The one-minute rescan delay is aged only in the disposable fixture. Project test
 verify a 13-project scan, cursor wrap, and disabled-project eligibility. The existing
 real artifact cleanup gate and HTTP/mTLS startup regressions also pass. Evidence:
 `.local/verification/retention-multipart-server-{red,green,storage-fixed,storage-regression,regression,listeners,vet,gate}.log`.
+
+## Completed-version discovery (R03k)
+
+The storage adapter can inventory data versions for one immutable upload key in
+pages of at most 16 combined data versions and delete markers. Each call performs
+one request under the adapter's shared concurrency limit and 30-second budget,
+honors earlier cancellation, and keeps the existing 64 KiB XML limit. Discovery
+works independently of a reduced upload-size admission cap.
+
+Prefix listings can include neighboring keys. Only exact-key data versions are
+returned. Delete markers count toward the page bound and continuation but are
+never deletion candidates. Opaque key/version markers are replayed unchanged;
+marker-only and neighbor-only pages do not falsely end a scan. Malformed,
+oversized, duplicate, null data-version, and unchanged-continuation responses fail
+without exposing partial candidates. Diagnostics redact keys and versions.
+
+This follows the [S3 version-listing contract](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListObjectVersions.html)
+and is tested against [SeaweedFS 4.47](https://github.com/seaweedfs/seaweedfs/blob/4.47/weed/s3api/s3api_object_versioning.go).
+The adapter does not infer XML ordering from the SDK's separate data/marker arrays
+or require a continuation position to appear among returned entries. A position
+identifying the first unreturned entry may appear on the following page.
+
+The real backend gate inventories 18 data versions across interleaved delete
+markers with four-entry pages. Full SHA-256 verification confirms all 18 versions
+and a neighboring object remain unchanged; all four delete markers also remain.
+Race-enabled adapter regressions, integration-tagged vet, and the repository gate
+cover the slice. Evidence:
+`.local/verification/retention-version-inventory-{red,green,marker-red,storage-final,regression-final,vet-final,gate-final}.log`.
+
+Inventory is not deletion authorization and is not yet scheduled. Completed-object
+cleanup still needs durable retention decisions, reference protection, and replayable
+deletion. Dataset removal, metadata expiry, R03, and v0.1 remain incomplete.

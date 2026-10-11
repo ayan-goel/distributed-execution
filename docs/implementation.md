@@ -4542,3 +4542,30 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   release checklist. Unverified completed-object orphan cleanup, explicit dataset
   removal, metadata expiry, and broader release fault gates remain open; R03 and
   v0.1 are incomplete.
+
+### R03k: Bounded completed-object version discovery
+
+- Added one-page exact-key data-version inventory, capped at 16 combined data
+  versions/delete markers under the existing XML, concurrency, and time budgets.
+  Neighboring keys and delete markers never become data candidates. Inventory
+  neither authorizes deletion nor changes multipart completion recovery behavior.
+- Opaque key/version positions survive marker-only and neighbor-only pages.
+  Invalid identities, duplicate entries, oversized pages, null data versions,
+  ambiguous truncation, and unchanged continuation positions fail without partial
+  results. Discovery remains available after reducing upload admission limits;
+  diagnostics redact storage identities.
+- Initial tests failed because the inventory interface did not exist. Review then
+  caught rejection of an incoming marker identifying the first unreturned entry.
+  The added regression failed before the fix and passes after permitting that
+  entry while retaining same-page duplicate and unchanged-continuation checks.
+- The final real SeaweedFS gate traverses 18 data versions and four interleaved
+  delete markers with four-entry pages. Full SHA-256 checks preserve every data
+  version and the neighboring object's bytes; all delete markers remain. The
+  test passed in 0.89 seconds. Full race-enabled adapter regressions passed in
+  1.610 seconds; integration-tagged vet, `make test lint smoke`, and read-only
+  review passed. Evidence:
+  `.local/verification/retention-version-inventory-{red,green,marker-red,storage-final,regression-final,vet-final,gate-final}.log`.
+  Updated retention contracts and the release checklist. This prerequisite has
+  no scheduler or deletion wiring. Durable completed-object orphan eligibility,
+  reference protection, deletion/replay, dataset removal, metadata expiry, and
+  broader release gates remain open; R03 and v0.1 are incomplete.
