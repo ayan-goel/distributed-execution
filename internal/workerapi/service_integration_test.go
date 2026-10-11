@@ -42,7 +42,8 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	start := func() (pb.WorkerServiceClient, func()) {
 		t.Helper()
 		metrics = telemetry.New()
-		server, err := NewServer(pool, serverCert, roots, NewService(pool, store.AcquisitionPolicy{}, nil), metrics.ObserveWorkerRPC)
+		service := NewServiceWithAssignmentObserver(pool, store.AcquisitionPolicy{}, nil, metrics.ObserveAssignmentQueueWait)
+		server, err := NewServer(pool, serverCert, roots, service, metrics.ObserveWorkerRPC)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,6 +148,8 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	assertRPCMetric(t, metrics, "acquire_work", "OK", 3)
 	assertRPCMetric(t, metrics, "acquire_work", "PermissionDenied", 1)
 	assertRPCMetric(t, metrics, "renew_leases", "OK", 1)
+	assertQueueWaitMetric(t, metrics, "initial", 1)
+	assertQueueWaitMetric(t, metrics, "retry", 0)
 	blocker, err := pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +166,9 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	if status.Code(err) != codes.DeadlineExceeded {
 		t.Fatal("blocked renewal did not expire", err)
 	}
-	assertRPCMetric(t, metrics, "renew_leases", "DeadlineExceeded", 1)
+	// The client can cancel its stream before the server deadline fires. Both
+	// statuses describe the same failed call, depending on which signal wins.
+	assertRPCMetric(t, metrics, "renew_leases", "DeadlineExceeded", 1, "Canceled")
 	if err := blocker.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -284,6 +289,8 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 		t.Fatal("expired renewal returned authority", expired, err)
 	}
 	assertRPCMetric(t, metrics, "renew_leases", "OK", 2)
+	assertQueueWaitMetric(t, metrics, "initial", 0)
+	assertQueueWaitMetric(t, metrics, "retry", 0)
 	if page, err := client.ListAssignments(ctx, listing); err != nil || len(page.GetAssignments()) != 0 {
 		t.Fatal("expired assignment appeared in inventory", page, err)
 	}
@@ -296,7 +303,8 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	if err := store.ApproveSessionTakeover(ctx, pool, id.WorkerID, r.RequestedSessionId, next.RequestedSessionId); err != nil {
 		t.Fatal(err)
 	}
-	if replacement, err := client.RegisterWorker(ctx, next); err != nil || replacement.GetSessionGeneration() != 2 || !replacement.GetCleanupRequired() {
+	replacement, err := client.RegisterWorker(ctx, next)
+	if err != nil || replacement.GetSessionGeneration() != 2 || !replacement.GetCleanupRequired() {
 		t.Fatal("approved RPC takeover failed", err)
 	}
 	if _, err := client.Heartbeat(ctx, h); status.Code(err) != codes.FailedPrecondition || status.Convert(err).Message() != "SESSION_FENCED" {
@@ -314,6 +322,21 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	if _, err := client.ReportPhase(ctx, phase); status.Code(err) != codes.FailedPrecondition {
 		t.Fatal("old session replayed phase", err)
 	}
+	if _, err := client.Heartbeat(ctx, &pb.HeartbeatRequest{Session: replacement.Session, RequestId: uuid.NewString(), ReportSequence: 1, RuntimeHealthy: true, ReconciliationComplete: true}); err != nil {
+		t.Fatal("replacement did not reconcile empty fixture inventory", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE jobs SET next_eligible_at=clock_timestamp()-interval '3 seconds' WHERE id=$1", queued.ID); err != nil {
+		t.Fatal(err)
+	}
+	retryRequest := &pb.AcquireWorkRequest{Session: replacement.Session, RequestId: uuid.NewString()}
+	for range 2 {
+		retried, err := client.AcquireWork(ctx, retryRequest)
+		if err != nil || retried.GetAssignment().GetAuthority().GetGeneration() != 2 {
+			t.Fatal("replacement did not assign/replay automatic retry", retried, err)
+		}
+	}
+	assertQueueWaitMetric(t, metrics, "initial", 0)
+	assertQueueWaitMetric(t, metrics, "retry", 1)
 	if err := store.RevokeWorkerCredential(ctx, pool, id.WorkerID, id.CredentialID); err != nil {
 		t.Fatal(err)
 	}

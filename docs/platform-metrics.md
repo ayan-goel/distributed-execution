@@ -9,10 +9,10 @@ the §18 request-limit and operator/token audit checks. These are separate from
 user-provided research results in `metrics.json`.
 
 The endpoint exports runtime metrics and durable queue, attempt, reservation,
-and recorded worker-health gauges, plus acquisition/renewal RPC latency histograms.
-Queue-wait and HTTP latency, lifecycle counters, transfer/log measurements,
-storage cleanup backlog, actual host CPU/memory
-monitoring, and the limit/audit reconciliation remain to be implemented.
+and recorded worker-health gauges, plus acquisition/renewal RPC latency and
+per-attempt queue-wait histograms. Lifecycle counters, transfer/log measurements,
+storage cleanup backlog, actual host CPU/memory monitoring, and the limit/audit
+reconciliation remain to be implemented.
 R04 remains incomplete until every required measurement has evidence.
 
 ## Listener boundary
@@ -32,11 +32,10 @@ Each server creates an isolated registry, allowing restart/tests without global
 registration collisions. Metrics never contain job, attempt, project, worker,
 request, object/version, URL, or user-supplied label values.
 
-Latency histograms use fixed buckets and operation/result labels drawn from
-finite internal enums. Resource reservations
-remain distinct from actual CPU/memory measurements; reserved capacity is not
-observed utilization. In-memory request histograms reset on server restart, while database snapshots
-describe current durable state.
+Latency histograms use fixed buckets and labels drawn from finite internal enums.
+Resource reservations remain distinct from actual CPU/memory measurements;
+reserved capacity is not observed utilization. In-memory histograms reset on
+server restart, while database snapshots describe current durable state.
 
 ## Current endpoint
 
@@ -62,7 +61,7 @@ is counted once. Reserved totals include active and quarantined reservations and
 exclude released reservations. A capacity reduction can leave reserved totals
 above advertised capacity; metrics preserve that evidence without clamping.
 Use the state/health gauges and worker inspection for context. Actual CPU/memory
-use, queue-wait latency, and job throughput are not yet measured here.
+use and job throughput are not yet measured here.
 
 One read-only aggregate statement supplies a consistent snapshot without locking
 scheduler rows. Pool acquisition and transaction work share a 1.5-second context
@@ -149,6 +148,55 @@ Tests cover bucket/count/sum values, fixed labels, concurrent observation, isola
 registries, real mTLS acquisition/renewal/replay/fencing/revocation, a deadline
 while a renewal waits on an attempt lock, and command-level scrape/restart wiring.
 The blocked renewal leaves its lease and durable request history unchanged.
+
+## Queue wait per assigned attempt
+
+`dispatch_queue_wait_seconds{kind="initial"|"retry"}` exports classic histogram
+series. `initial` covers generation one; `retry` covers later automatic attempts.
+A manual retry creates a fresh job and therefore starts with `initial` again.
+Both kinds emit zero counts before their first assignment.
+
+Wait starts at the job's current `next_eligible_at` and ends at the fresh database
+assignment clock sampled after ownership and accounting locks. This includes
+polling and waits for project enablement, quota, placement, or worker capacity
+after eligibility. It excludes previous execution and automatic retry backoff.
+It does not measure transaction commit time, RPC response delivery, image staging,
+or execution. Database wall-clock changes can affect the apparent wait; negative
+values are clamped to zero. SQL epoch arithmetic preserves finite waits longer
+than Go's duration range.
+
+Only a new assignment whose commit returns successfully is observed. No-work
+polls, acquisition replays, inventory recovery, fenced results, and rolled-back
+transactions add no observations. Recording occurs before input-grant signing,
+so a failed signing reply still records the committed assignment and its replay
+does not add another sample. Histograms describe assigned attempts; jobs still
+waiting are represented by queue-depth gauges instead.
+
+These are best-effort in-memory operational measurements. A process crash or an
+uncertain commit reply before the callback can lose a sample. Restart resets
+the distribution; recovery/replays do not reconstruct historical observations.
+Job and attempt history in PostgreSQL remains authoritative.
+
+Bucket boundaries in seconds are `0.001, 0.01, 0.1, 0.5, 1, 5, 10, 30, 60, 300,
+600, 1800, 3600, 21600, 86400`, plus `+Inf`. They cover immediate assignments,
+ten-minute priority aging, and longer research queues without unbounded series.
+Waits longer than a day remain in the sum/count and `+Inf` bucket. Negative,
+NaN, and infinite observations are rejected by the collector. The only label
+comes from attempt generation; job, project, and worker identities are excluded.
+
+For approximate p95 queue wait by attempt kind over fifteen minutes:
+
+```promql
+histogram_quantile(0.95,
+  sum by (le, kind) (rate(dispatch_queue_wait_seconds_bucket[15m]))
+)
+```
+
+Check counts and queue depth alongside this estimate. Bucket interpolation and
+low sample volume limit precision, and the distribution includes only assigned
+attempts. Tests cover concurrent same-request acquisition, rollback, empty polls,
+backoff exclusion, automatic retry, very old finite eligibility, signing failure,
+replay/inventory recovery, real mTLS traffic, and command-level scrape/restart.
 
 ## Sources
 

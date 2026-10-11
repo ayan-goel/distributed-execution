@@ -15,6 +15,7 @@ import (
 	"dispatch.local/dispatch/internal/objectstore"
 	"dispatch.local/dispatch/internal/spec"
 	"dispatch.local/dispatch/internal/store"
+	"dispatch.local/dispatch/internal/telemetry"
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -85,14 +86,16 @@ func TestInputAssignmentSignsTheSameVersionAfterAnUncertainReply(t *testing.T) {
 	}
 	request := &pb.AcquireWorkRequest{Session: &pb.WorkerSession{WorkerId: identity.WorkerID, SessionId: sessionID}, RequestId: uuid.NewString()}
 	authorized := context.WithValue(ctx, identityKey{}, identity)
-	if _, err := NewService(pool, store.AcquisitionPolicy{}, nil).AcquireWork(authorized, request); status.Code(err) != codes.Unavailable {
+	metrics := telemetry.New()
+	if _, err := NewServiceWithAssignmentObserver(pool, store.AcquisitionPolicy{}, nil, metrics.ObserveAssignmentQueueWait).AcquireWork(authorized, request); status.Code(err) != codes.Unavailable {
 		t.Fatal("missing signer did not fail after durable assignment", err)
 	}
+	assertQueueWaitMetric(t, metrics, "initial", 1)
 	objects, err := objectstore.New(objectstore.Config{Endpoint: "https://storage.example.org", Region: "test", Bucket: "results", AccessKey: "test-access", SecretKey: "test-secret"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := NewService(pool, store.AcquisitionPolicy{}, objects)
+	service := NewServiceWithAssignmentObserver(pool, store.AcquisitionPolicy{}, objects, metrics.ObserveAssignmentQueueWait)
 	first, err := service.AcquireWork(authorized, request)
 	if err != nil || first.GetAssignment() == nil || first.GetAssignment().GetAuthority().GetJobId() != queued.ID {
 		t.Fatal("replay did not return committed assignment", err)
@@ -115,4 +118,6 @@ func TestInputAssignmentSignsTheSameVersionAfterAnUncertainReply(t *testing.T) {
 		t.Fatal("recovery page lost input assignment", err)
 	}
 	check(page.Assignments[0].Inputs[0])
+	assertQueueWaitMetric(t, metrics, "initial", 1)
+	assertQueueWaitMetric(t, metrics, "retry", 0)
 }

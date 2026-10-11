@@ -16,13 +16,22 @@ import (
 
 type Service struct {
 	pb.UnimplementedWorkerServiceServer
-	pool    *pgxpool.Pool
-	policy  store.AcquisitionPolicy
-	objects *objectstore.Store
+	pool              *pgxpool.Pool
+	policy            store.AcquisitionPolicy
+	objects           *objectstore.Store
+	observeAssignment AssignmentObserver
 }
+
+type AssignmentObserver func(queueWaitSeconds float64, retry bool)
 
 func NewService(pool *pgxpool.Pool, policy store.AcquisitionPolicy, objects *objectstore.Store) *Service {
 	return &Service{pool: pool, policy: policy, objects: objects}
+}
+
+func NewServiceWithAssignmentObserver(pool *pgxpool.Pool, policy store.AcquisitionPolicy, objects *objectstore.Store, observe AssignmentObserver) *Service {
+	service := NewService(pool, policy, objects)
+	service.observeAssignment = observe
+	return service
 }
 
 func (s *Service) RegisterWorker(ctx context.Context, r *pb.RegisterWorkerRequest) (*pb.RegisterWorkerResponse, error) {

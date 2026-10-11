@@ -27,6 +27,11 @@ func (s *Service) AcquireWork(ctx context.Context, request *pb.AcquireWorkReques
 	if err != nil {
 		return nil, rpcError(err)
 	}
+	// Observe the committed assignment before grant signing. A failed reply can
+	// replay its authority, but must neither lose nor duplicate this queue wait.
+	if result.NewAssignment && result.Assignment != nil && s.observeAssignment != nil {
+		s.observeAssignment(result.QueueWaitSeconds, result.Assignment.Authority.Generation > 1)
+	}
 	response, err := acquisitionResponse(result)
 	if err != nil {
 		return nil, err

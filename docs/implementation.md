@@ -5149,3 +5149,57 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   authentication/capacity/identity/handler body is byte-identical after extraction;
   observation preserves responses/errors and cannot introduce unbounded labels.
   Additional evidence: `.local/verification/platform-rpc-{regression,vet,gate}.log`.
+
+### R04d: Queue wait for committed assignments
+
+- Added `dispatch_queue_wait_seconds` with fixed millisecond-to-day buckets and
+  only `kind=initial/retry` labels. Wait runs from current attempt eligibility to
+  the fresh database assignment clock after ownership/accounting locks. Automatic
+  retry backoff and previous execution are excluded; quota, placement, project
+  enablement, polling, and capacity delays after eligibility remain included.
+  Manual retries create fresh jobs and therefore begin with `initial` again.
+- Acquisition returns observation metadata only after a new assignment commit
+  succeeds. Concurrent same-request calls, no-work polls, fenced authority,
+  inventory recovery, and rollbacks cannot add duplicate samples. SQL epoch
+  arithmetic avoids Go duration saturation for old finite eligibility timestamps;
+  the clock query replaces the existing fresh-clock read without another round trip.
+  Ownership, reservations, request identity, leases, and wire contracts are unchanged.
+- An optional service callback records before input-grant signing, preserving the
+  sample if signing fails after assignment commit. The serve command shares its
+  per-server registry with the scraper; disabled monitoring retains no samples.
+  Counts reset at restart and are not rebuilt from replays/history. A crash or
+  uncertain commit reply before observation can lose a sample, so these are
+  operational histograms rather than durable accounting.
+- Tests first failed on missing store metadata, then the missing histogram and
+  service constructor. The corrected command test also failed with observation
+  wiring deliberately removed, then passed after restoration. Tests verify
+  sixteen concurrent same-request acquisitions produce one observation marker,
+  assignment-clock agreement, empty queues, rollback, retry backoff exclusion,
+  generation-two assignment/replay, year-1000 finite eligibility, invalid samples,
+  signing failure, inventory recovery, real mTLS traffic, and listener restart.
+- Verification exposed two test assumptions: the soft-scratch fixture used an
+  incorrect flag name, and a client deadline can reach the server as either
+  `Canceled` or `DeadlineExceeded`. Corrected the flag and accepted either server
+  status while still requiring client `DeadlineExceeded`, an unchanged lease,
+  and no failed renewal request row. Production status handling is unchanged.
+- Updated operator docs, README, and the release checklist with measurement and
+  loss/reset boundaries. Removed HTTP latency from the mandatory metrics gap:
+  §14.3 requires assignment/renewal latency and queue wait; §18 requires request
+  limits and audits, but neither requires a separate HTTP latency histogram.
+  Lifecycle/outcome counters, transfers, log gaps, storage cleanup backlog,
+  actual host CPU/memory monitoring, and request-limit/audit reconciliation remain
+  open in R04. The complete v0.1 release goal remains open.
+  Evidence: `.local/verification/platform-queue-wait-{red,green}.log`,
+  `platform-queue-histogram-{red,green}.log`,
+  `platform-queue-service-{red,green}.log`,
+  `platform-queue-listener-red-final.log`, and `platform-queue-paths-final.log`.
+  The first listener/path attempts failed on the fixture issues above and are
+  not feature red-test evidence. Corrected focused store/API/server checks passed
+  in 2.379/2.155/1.861 seconds; telemetry tests passed in 3.435 seconds.
+- Full race-enabled store, telemetry, worker API, and server suites passed in
+  130.179/3.384/21.369/179.087 seconds. Integration vet, `make test lint smoke`,
+  and diff checks passed. Review verified fresh locked eligibility, post-commit
+  marking, pre-signing observation, finite labels/values, parameterized SQL,
+  unchanged execution authority, and bounded histogram storage. No dependencies,
+  migrations, or protocol changes were added.
+  Evidence: `.local/verification/platform-queue-{regression,gate,vet}.log`.

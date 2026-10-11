@@ -106,9 +106,11 @@ disabled by default and accepts only literal loopback IP addresses. It exposes
 cluster-wide runtime/process and durable queue, phase, reservation, and worker
 state without project-token authentication; keep access restricted to trusted
 host operators. Acquisition and renewal RPC latency histograms include
-authentication and service handling; they reset on restart. Queue-wait and HTTP
-latency, lifecycle counters, actual CPU/memory use, transfer, and storage cleanup
-measurements remain pending. See [platform metrics](platform-metrics.md)
+authentication and service handling. Queue-wait histograms measure each newly
+assigned attempt from eligibility, excluding retry backoff; replays do not count
+again. Histograms reset on restart. Lifecycle counters, actual CPU/memory use,
+transfer, log gaps, and storage cleanup measurements remain pending.
+See [platform metrics](platform-metrics.md)
 for scrape configuration, time limits, and the remaining implementation scope.
 
 ## Listener

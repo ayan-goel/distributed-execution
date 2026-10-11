@@ -37,6 +37,8 @@ type WorkAssignment struct {
 type AcquisitionResult struct {
 	Assignment             *WorkAssignment
 	NoWorkReason, Decision string
+	NewAssignment          bool
+	QueueWaitSeconds       float64
 }
 
 type acquisitionWorker struct {
@@ -219,7 +221,17 @@ func AcquireWork(ctx context.Context, pool *pgxpool.Pool, identity WorkerIdentit
 	}
 	// Fresh wall time is taken after locks. An old transaction snapshot must not
 	// assign to a host that became suspect while waiting for accounting locks.
-	if err = tx.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); err != nil {
+	var eligibleAt any
+	if jobID != "" {
+		eligibleAt = eligible
+	}
+	var queueWaitSeconds float64
+	// PostgreSQL measures from this attempt's eligibility time, excluding earlier
+	// execution/backoff. SQL epoch arithmetic also avoids Go duration saturation
+	// for old finite timestamps admitted by the schema.
+	if err = tx.QueryRow(ctx, `WITH assignment_clock AS MATERIALIZED (SELECT clock_timestamp() AS now)
+		SELECT now,GREATEST(0,EXTRACT(EPOCH FROM (now-$1::timestamptz)))::double precision
+		FROM assignment_clock`, eligibleAt).Scan(&now, &queueWaitSeconds); err != nil {
 		return AcquisitionResult{}, err
 	}
 	if readiness := w.readiness(now, policy); readiness != "" {
@@ -279,6 +291,12 @@ func AcquireWork(ctx context.Context, pool *pgxpool.Pool, identity WorkerIdentit
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return AcquisitionResult{}, err
+	}
+	// INVARIANT: only a new committed assignment carries an observation. Replays,
+	// no-work polls, and failed transactions must not inflate queue-wait counts.
+	if result.Assignment != nil {
+		result.NewAssignment = true
+		result.QueueWaitSeconds = queueWaitSeconds
 	}
 	return result, nil
 }

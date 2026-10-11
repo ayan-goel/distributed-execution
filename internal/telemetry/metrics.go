@@ -12,6 +12,7 @@ import (
 type Metrics struct {
 	registry  *prometheus.Registry
 	workerRPC *prometheus.HistogramVec
+	queueWait *prometheus.HistogramVec
 }
 
 func New(extra ...prometheus.Collector) *Metrics {
@@ -24,12 +25,20 @@ func New(extra ...prometheus.Collector) *Metrics {
 		Name: "dispatch_worker_rpc_duration_seconds", Help: "Server handling duration for acquisition and batched lease renewal RPCs, including authentication; excludes network transit.",
 		Buckets: []float64{0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10},
 	}, []string{"operation", "code"})
+	// Queue waits span immediate dispatch, ten-minute priority aging, and long
+	// research queues. Fixed buckets bound storage; +Inf retains longer waits.
+	queue := prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: "dispatch_queue_wait_seconds", Help: "Time from attempt eligibility to a newly committed assignment; excludes retry backoff and previous execution.",
+		Buckets: []float64{0.001, 0.01, 0.1, 0.5, 1, 5, 10, 30, 60, 300, 600, 1800, 3600, 21600, 86400},
+	}, []string{"kind"})
+	queue.WithLabelValues("initial")
+	queue.WithLabelValues("retry")
 	started := prometheus.NewGauge(prometheus.GaugeOpts{Name: "dispatch_server_start_time_seconds", Help: "Unix timestamp when this server metrics registry started."})
 	started.Set(float64(time.Now().UnixNano()) / float64(time.Second))
 	registry.MustRegister(started, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
-	registry.MustRegister(rpc)
+	registry.MustRegister(rpc, queue)
 	registry.MustRegister(extra...)
-	return &Metrics{registry: registry, workerRPC: rpc}
+	return &Metrics{registry: registry, workerRPC: rpc, queueWait: queue}
 }
 
 func (m *Metrics) Handler() http.Handler {

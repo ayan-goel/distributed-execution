@@ -9,10 +9,14 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
 	pb "dispatch.local/dispatch/gen/dispatch/worker/v1"
+	"dispatch.local/dispatch/internal/spec"
+	"dispatch.local/dispatch/internal/store"
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -24,7 +28,7 @@ func TestControlPlaneCommandServesHTTPAndMTLSWorkers(t *testing.T) {
 	configureServerTestDatabase(t)
 	p := testWorkerPKI(t)
 	id := provisionTestWorker(t, p)
-	args := []string{"serve", "--dev-insecure", "--listen", "127.0.0.1:0", "--metrics-listen", "127.0.0.1:0", "--allow-registry", "index.docker.io", "--worker-listen", "127.0.0.1:0", "--worker-tls-cert", p.serverCert, "--worker-tls-key", p.serverKey, "--worker-client-ca", p.ca}
+	args := []string{"serve", "--dev-insecure", "--listen", "127.0.0.1:0", "--metrics-listen", "127.0.0.1:0", "--allow-registry", "index.docker.io", "--worker-listen", "127.0.0.1:0", "--worker-dev-soft-scratch", "--worker-tls-cert", p.serverCert, "--worker-tls-key", p.serverKey, "--worker-client-ca", p.ca}
 	var metricsAddress string
 	start := func() (string, pb.WorkerServiceClient, func()) {
 		t.Helper()
@@ -89,6 +93,38 @@ func TestControlPlaneCommandServesHTTPAndMTLSWorkers(t *testing.T) {
 	if _, err := client.AcquireWork(ctx, &pb.AcquireWorkRequest{Session: session.Session, RequestId: uuid.NewString()}); err != nil {
 		t.Fatal(err)
 	}
+	pool, err := openPool(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	file, err := os.Open("../../schema/examples/job.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := spec.DecodeJob(file)
+	_ = file.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	job.Spec.Inputs = nil
+	job.Spec.Placement.Labels["architecture"] = "arm64"
+	job.Spec.Image = "registry.example.org/eval@sha256:" + strings.Repeat("a", 64)
+	_, hash, err := job.Canonical()
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued, err := store.SubmitJob(ctx, pool, uuid.NewString(), hash, job)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acquisition := &pb.AcquireWorkRequest{Session: session.Session, RequestId: uuid.NewString()}
+	for range 2 {
+		assigned, err := client.AcquireWork(ctx, acquisition)
+		if err != nil || assigned.GetAssignment().GetAuthority().GetJobId() != queued.ID {
+			t.Fatal("command did not assign/replay queued work", assigned, err)
+		}
+	}
 	if _, err := client.RenewLeases(ctx, &pb.RenewLeasesRequest{Session: session.Session, RequestId: uuid.NewString()}); status.Code(err) != codes.InvalidArgument {
 		t.Fatal("invalid renewal changed its wire result", err)
 	}
@@ -98,8 +134,11 @@ func TestControlPlaneCommandServesHTTPAndMTLSWorkers(t *testing.T) {
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	_ = response.Body.Close()
-	if err != nil || response.StatusCode != 200 || !bytes.Contains(body, []byte(`dispatch_worker_rpc_duration_seconds_count{code="OK",operation="acquire_work"} 1`)) || !bytes.Contains(body, []byte(`dispatch_worker_rpc_duration_seconds_count{code="InvalidArgument",operation="renew_leases"} 1`)) {
+	if err != nil || response.StatusCode != 200 || !bytes.Contains(body, []byte(`dispatch_worker_rpc_duration_seconds_count{code="OK",operation="acquire_work"} 3`)) || !bytes.Contains(body, []byte(`dispatch_worker_rpc_duration_seconds_count{code="InvalidArgument",operation="renew_leases"} 1`)) {
 		t.Fatal("command did not share worker observations with metrics listener", response.StatusCode, err, string(body))
+	}
+	if !bytes.Contains(body, []byte(`dispatch_queue_wait_seconds_count{kind="initial"} 1`)) || !bytes.Contains(body, []byte(`dispatch_queue_wait_seconds_count{kind="retry"} 0`)) {
+		t.Fatal("command lost or duplicated committed queue wait", string(body))
 	}
 	stop()
 	_, client, _ = start()
@@ -111,6 +150,9 @@ func TestControlPlaneCommandServesHTTPAndMTLSWorkers(t *testing.T) {
 	_ = response.Body.Close()
 	if err != nil || response.StatusCode != 200 || bytes.Contains(body, []byte("dispatch_worker_rpc_duration_seconds_count{")) {
 		t.Fatal("command restart retained previous RPC histogram", response.StatusCode, err, string(body))
+	}
+	if !bytes.Contains(body, []byte(`dispatch_queue_wait_seconds_count{kind="initial"} 0`)) {
+		t.Fatal("command restart retained queue-wait observations", string(body))
 	}
 	if recovered, err := client.RegisterWorker(ctx, r); err != nil || recovered.GetSessionGeneration() != 1 || recovered.GetCleanupRequired() {
 		t.Fatal("command restart lost durable worker session", err)
