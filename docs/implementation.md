@@ -4411,3 +4411,37 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   and orphan periods are persisted settings, but their cleanup remains pending.
   Orphan/multipart reconciliation, dataset removal, metadata expiry, and the other
   release gates remain required; R03 and v0.1 are incomplete.
+
+### R03g: Bounded backend multipart discovery
+
+- Added `ListMultipartUploadsForKey` as the storage prerequisite for resolving
+  initialization replies lost before backend IDs are recorded. It returns one
+  page of exact-key identities from a fixed-prefix request, limited to 1–16 raw
+  entries under existing concurrency, 30-second, and bounded XML budgets. Size
+  admission changes cannot strand discovery. Inventory alone authorizes no abort.
+- Cursor replay preserves backend key/upload markers unchanged. AWS-style paired
+  markers and SeaweedFS upload-only markers are supported without sorting opaque
+  IDs or assuming key order. Neighbor-only pages retain their continuation.
+  Invalid scope/markers, duplicates, repeated positions, oversized responses, and
+  ambiguous truncated pages fail without partial output. The caller must bound
+  total scan work and retain durable progress or rescan after restart.
+- Initial tests failed because discovery did not exist. The first real gate
+  exposed an invalid assumption that the pinned backend returned AWS-style key
+  markers and ordering. Inspection of SeaweedFS 4.47's listing source established
+  its upload-only marker behavior; the adapter now replays returned markers rather
+  than inventing them. A subsequent fixture assertion incorrectly expected no
+  continuation while a neighboring key filled the page; it now traverses all
+  indicated pages before asserting preservation.
+- The real versioned-storage gate loses a committed initialization reply, then
+  finds the unbound upload using two-entry pages and reconstructed adapters. It
+  aborts only selected fixture uploads and verifies that a same-key upload, a
+  neighboring upload, and two completed versions survive. The real gate passed
+  in 0.65 seconds, with focused tests passing in 2.084 seconds including race
+  startup. These timings are correctness evidence, not benchmarks. AWS marker
+  behavior is covered with a controlled server, not a live AWS account.
+- Integration-tagged vet, `make test lint smoke`, and read-only review passed.
+  Evidence: `.local/verification/retention-inventory-{red,green,markers,storage-verified,vet,gate}.log`.
+  Updated multipart/retention contracts and the release checklist. Next: durable
+  orphan eligibility, tombstones, retry/rescan, and server scheduling. Dataset
+  removal, metadata expiry, and broader release gates remain open; R03 and v0.1
+  are incomplete.

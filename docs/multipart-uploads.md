@@ -24,6 +24,7 @@ not complete.
 | `CompleteMultipart` | Require consecutive ordered parts with ETags/checksums, check versioning, return the exact non-null version from storage |
 | `AbortMultipart` | Abort only the supplied key/upload, then inspect at most one remaining part; repeated missing-upload responses establish absence at the time of the check |
 | `RecoverMultipartVersion` | Inspect at most 16 listed versions/markers, HEAD exact versions, require one initialization/size match, and return its immutable version |
+| `ListMultipartUploadsForKey` | Read one page of at most 16 backend uploads under a fixed key prefix, return only exact-key identities, and preserve backend continuation markers |
 
 Plans obey the existing configured object cap. Parts are 5–64 MiB except the
 last, which can be smaller; part counts are capped at 10,000. Calls share the
@@ -57,6 +58,28 @@ Multipart ETags and composite part checksums are not full-object SHA-256 evidenc
 In-flight part uploads can race abort. The coordinator must stop transfers and
 retry cleanup after capabilities expire if needed. A single successful abort is
 not a claim that no in-flight write can still finish remotely.
+
+Backend upload discovery supports reconciliation after a lost initialization
+reply leaves an upload ID unrecorded. Callers supply a zero
+`MultipartInventoryCursor` for the first page and replay the returned `Next`
+cursor until both marker fields are empty. A page can contain no exact-key entries
+and still have a continuation because the backend prefix also matches neighboring
+keys. Do not stop on an empty `Uploads` slice. Calls do not paginate automatically;
+the reconciler must bound total work and persist progress or rescan after restart.
+Returned identities omit size/part plans and cannot authorize completion or grants.
+
+Discovery preserves service markers and does not assume key or upload-ID order.
+AWS returns a key/upload marker pair; pinned SeaweedFS 4.47 returns only an upload
+marker and scans backend upload entries. Both are exercised. Invalid scope,
+oversized/duplicate entries, repeated continuation positions, and ambiguous
+truncated responses fail without returning partial candidates. Discovery uses the
+existing 30-second/concurrency and bounded XML budgets, is independent of current
+upload size caps, and requires `s3:ListBucketMultipartUploads`. This is storage
+inventory, not evidence that work is inactive or permission to abort it. Durable
+orphan eligibility, replay records, and periodic reconciliation remain pending.
+
+Sources: [S3 listing markers](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListMultipartUploads.html),
+[pinned SeaweedFS listing implementation](https://github.com/seaweedfs/seaweedfs/blob/4.47/weed/s3api/filer_multipart.go#L1038-L1088).
 
 ## Durable declaration and initialization metadata
 

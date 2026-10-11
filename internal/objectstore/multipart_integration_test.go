@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -21,6 +22,24 @@ import (
 )
 
 type lostMultipartReply struct{ base http.RoundTripper }
+
+type lostMultipartInitializationReply struct {
+	base http.RoundTripper
+	lost *atomic.Int32
+}
+
+func (t lostMultipartInitializationReply) RoundTrip(r *http.Request) (*http.Response, error) {
+	response, err := t.base.RoundTrip(r)
+	if err == nil && response.StatusCode == http.StatusOK && r.Method == "POST" && r.URL.Query().Has("uploads") {
+		// Lose only a committed initialization response, leaving a real backend
+		// upload that has no returned identity in the coordinator.
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+		t.lost.Add(1)
+		return nil, errors.New("injected initialization reply loss")
+	}
+	return response, err
+}
 
 func (t lostMultipartReply) RoundTrip(r *http.Request) (*http.Response, error) {
 	response, err := t.base.RoundTrip(r)
@@ -180,10 +199,80 @@ func TestRealMultipartStorageVersionsIntegrityAndScopedAbort(t *testing.T) {
 	if status, _ := put(grant, body[:MinMultipartPartBytes]); status != 200 {
 		t.Fatal("abandoned part upload failed", status)
 	}
+	protected, err := store.BeginMultipart(ctx, key, int64(len(body)), MinMultipartPartBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	neighbor, err := store.BeginMultipart(ctx, key+"-neighbor", int64(len(body)), MinMultipartPartBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, upload := range []MultipartUpload{protected, neighbor} {
+		t.Cleanup(func() {
+			if err := store.AbortMultipart(context.Background(), upload); err != nil {
+				t.Error("protected fixture cleanup", err)
+			}
+		})
+	}
+	originalClient := store.client
+	options := originalClient.Options()
+	httpClient := *options.HTTPClient.(*http.Client)
+	var lost atomic.Int32
+	httpClient.Transport = lostMultipartInitializationReply{base: httpClient.Transport, lost: &lost}
+	options.HTTPClient = &httpClient
+	store.client = s3.New(options)
+	_, err = store.BeginIdentifiedMultipart(ctx, key, int64(len(body)), MinMultipartPartBytes, uuid.NewString())
+	store.client = originalClient
+	if !errors.Is(err, ErrUnavailable) || lost.Load() != 1 {
+		t.Fatal("committed initialization reply was not lost", err, lost.Load())
+	}
 	cfg.MaxObjectBytes = 1024
 	reducedStore, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
+	}
+	inventory := func(key string) []MultipartUpload {
+		t.Helper()
+		var discovered []MultipartUpload
+		after := MultipartInventoryCursor{}
+		for pages := 0; ; pages++ {
+			if pages == 4 {
+				t.Fatal("inventory did not terminate within fixture bound")
+			}
+			// Reconstruct between pages to prove markers do not depend on an
+			// in-memory SDK paginator or an initialization response cache.
+			fresh, err := New(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			page, err := fresh.ListMultipartUploadsForKey(ctx, key, after, 2)
+			if err != nil {
+				t.Fatal("exact-key multipart discovery", err)
+			}
+			discovered = append(discovered, page.Uploads...)
+			after = page.Next
+			if after.UploadIDMarker == "" {
+				return discovered
+			}
+		}
+	}
+	discovered := inventory(key)
+	seen := map[string]bool{}
+	var unknown MultipartUpload
+	for _, upload := range discovered {
+		if upload.Key != key || seen[upload.UploadID] || upload.UploadID == neighbor.UploadID {
+			t.Fatal("inventory crossed key scope or duplicated identity")
+		}
+		seen[upload.UploadID] = true
+		if upload.UploadID != protected.UploadID && upload.UploadID != abandoned.UploadID {
+			unknown = upload
+		}
+	}
+	if len(discovered) != 3 || !seen[protected.UploadID] || !seen[abandoned.UploadID] || unknown.UploadID == "" {
+		t.Fatal("inventory lost an ambiguous initialization or included completed objects")
+	}
+	if err := reducedStore.AbortMultipart(ctx, unknown); err != nil {
+		t.Fatal("abort discovered unbound fixture", err)
 	}
 	for range 2 {
 		if err := reducedStore.AbortMultipart(ctx, abandoned); err != nil {
@@ -196,5 +285,16 @@ func TestRealMultipartStorageVersionsIntegrityAndScopedAbort(t *testing.T) {
 	if err := store.Verify(ctx, original); err != nil {
 		t.Fatal("abort deleted completed version", err)
 	}
-	t.Log("two multipart versions independently verified; repeated abort removed only its upload")
+	if err := store.Verify(ctx, replacement); err != nil {
+		t.Fatal("abort deleted replacement version", err)
+	}
+	remaining := inventory(key)
+	if len(remaining) != 1 || remaining[0].UploadID != protected.UploadID {
+		t.Fatal("scoped cleanup changed protected same-key upload")
+	}
+	other := inventory(neighbor.Key)
+	if len(other) != 1 || other[0].UploadID != neighbor.UploadID {
+		t.Fatal("scoped cleanup changed neighboring upload")
+	}
+	t.Log("two completed versions and protected uploads survive paged discovery and scoped abort of a lost initialization")
 }

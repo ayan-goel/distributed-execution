@@ -253,3 +253,38 @@ policy, expires under seven days, and remains expired after extension to ten day
 Argument tests reject missing fields, invalid periods, and unsupported commands
 before opening the database. Evidence:
 `.local/verification/retention-operator-{red,integration-red,green,integration-green,regression,vet,gate}.log`.
+
+## Backend multipart discovery (R03g)
+
+The storage adapter now supports bounded discovery of backend uploads for one
+declaration's exact object key. This covers the storage side of unknown
+initialization outcomes: a successful backend create can lose its reply before
+the server receives an upload ID to bind or abort. The next reconciliation slice
+must establish durable eligibility from lifecycle state before using this inventory.
+
+`ListMultipartUploadsForKey` reads one prefix page of 1–16 entries, excludes
+neighboring keys from its returned candidates, and returns an opaque key/upload
+marker cursor. It neither aborts uploads nor infers references from a listing.
+Caller deadlines, adapter permits, 30-second operation budgets, and bounded XML
+reads apply. Lowered admission size caps do not block discovery.
+
+Both markers are replayed exactly as supplied by storage; no ordering is inferred
+from IDs or keys. AWS-style paired markers and the pinned SeaweedFS upload-only
+markers are covered. Continue through neighbor-only pages when a cursor remains.
+Malformed/truncated, repeated, duplicate, or oversized results return no partial
+candidates. A complete scan is an observation, not a permanent guarantee that a
+late initialization cannot appear; reconciliation still needs durable retry/rescan
+and active-work/capability exclusion. See [multipart transfers](multipart-uploads.md)
+for the adapter contract and backend sources.
+
+The real versioned-storage gate loses an initialization reply only after a
+successful backend response, then finds the unbound upload through two-entry pages
+with fresh adapters. It aborts that fixture and another abandoned upload while
+preserving a same-key upload, a neighboring upload, and both completed versions
+verified by full-byte checks. The gate passed in 0.65 seconds; this is correctness
+evidence, not a benchmark. Unit tests cover marker variants, neighbor-only pages,
+opaque ID order, input bounds, malformed inventory, cancellation, deadline while
+queued, redacted backend errors, and no implicit retries. Evidence:
+`.local/verification/retention-inventory-{red,green,markers,storage-verified,vet,gate}.log`.
+Automatic orphan/multipart reconciliation, dataset removal, and metadata expiry
+remain incomplete.
