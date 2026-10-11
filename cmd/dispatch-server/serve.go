@@ -64,8 +64,8 @@ func parseServeConfig(args []string) (serveConfig, error) {
 	f.StringVar(&c.objectRegion, "object-region", "", "S3 signing region")
 	f.StringVar(&c.objectBucket, "object-bucket", "", "versioned object bucket")
 	f.BoolVar(&c.objectLoopback, "object-dev-loopback", false, "allow plaintext loopback object storage")
-	f.DurationVar(&c.retentionInterval, "retention-interval", time.Minute, "artifact and multipart retention interval; 0 disables automatic cleanup")
-	f.IntVar(&c.retentionBatch, "retention-batch", store.MaxRetentionBatch, "maximum artifacts or multipart declarations per project and cleanup batch")
+	f.DurationVar(&c.retentionInterval, "retention-interval", time.Minute, "artifact, multipart, and completed-upload orphan retention interval; 0 disables automatic cleanup")
+	f.IntVar(&c.retentionBatch, "retention-batch", store.MaxRetentionBatch, "maximum artifacts or upload declarations per project and cleanup batch")
 	if err := f.Parse(args); err != nil {
 		return c, err
 	}
@@ -220,8 +220,9 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 	}()
 	retentionDone := make(chan struct{})
 	multipartRetentionDone := make(chan struct{})
+	orphanRetentionDone := make(chan struct{})
 	// Start only after both listeners and TLS settings are valid. No storage
-	// configuration means no automatic artifact or multipart cleanup.
+	// configuration means no automatic retention decisions or storage cleanup.
 	if objects != nil && c.retentionInterval > 0 {
 		go func() {
 			defer close(retentionDone)
@@ -231,9 +232,14 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 			defer close(multipartRetentionDone)
 			runMultipartRetention(reaperCtx, pool, objects, c.retentionInterval, c.retentionBatch, logger)
 		}()
+		go func() {
+			defer close(orphanRetentionDone)
+			runOrphanRetention(reaperCtx, pool, objects, c.retentionInterval, c.retentionBatch, logger)
+		}()
 	} else {
 		close(retentionDone)
 		close(multipartRetentionDone)
+		close(orphanRetentionDone)
 	}
 	var servingError error
 	select {
@@ -247,6 +253,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 	<-reaperDone
 	<-retentionDone
 	<-multipartRetentionDone
+	<-orphanRetentionDone
 	return errors.Join(servingError, shutdownServers(server, worker, 10*time.Second))
 }
 

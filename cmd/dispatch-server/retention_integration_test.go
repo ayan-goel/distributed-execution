@@ -29,6 +29,10 @@ func TestServerArtifactRetentionRetriesRestartsAndCancels(t *testing.T) {
 			_, _ = fmt.Fprint(w, `<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>`)
 			return
 		}
+		if r.URL.Query().Has("versions") && r.URL.Query().Get("prefix") == object.Key {
+			_, _ = fmt.Fprintf(w, `<ListVersionsResult><IsTruncated>false</IsTruncated><Version><Key>%s</Key><VersionId>%s</VersionId></Version></ListVersionsResult>`, object.Key, object.Version)
+			return
+		}
 		if r.URL.Path != "/dispatch-test/"+object.Key || r.URL.Query().Get("versionId") != object.Version {
 			t.Error("cleanup changed exact storage identity")
 			w.WriteHeader(400)

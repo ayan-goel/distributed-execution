@@ -75,8 +75,8 @@ sh scripts/test-objectstore.sh .tools/go/bin/go test -race -tags integration \
 ```
 
 Evidence: `.local/verification/retention-delete-{red,green,storage-final,vet,gate}.log`.
-Dataset removal, metadata expiry, and cleanup of unverified completed objects
-remain unimplemented. Scheduled multipart reconciliation is covered in R03j below.
+Dataset removal and metadata expiry remain unimplemented. Scheduled multipart
+reconciliation is covered in R03j; completed-object cleanup is covered in R03m–R03n.
 
 ## Verified metadata foundation (R03b)
 
@@ -242,9 +242,9 @@ use `get` to confirm state before retrying. Each successful repeated `set` creat
 another audit event. Commands have a 20-second budget and redact database failures.
 
 Successful and other terminal-attempt artifact periods affect the running cleanup
-loop. The orphan period controls scheduled multipart eligibility and aborts
-(R03h–R03j below). Unverified completed-object cleanup and job metadata expiry
-remain pending, along with explicit dataset removal.
+loop. The orphan period controls scheduled multipart eligibility/aborts and
+completed-object cleanup (R03h–R03n below). Job metadata expiry and explicit
+dataset removal remain pending.
 
 PostgreSQL command tests verify defaults, both inclusive bounds, fresh-pool
 persistence, disabled projects, isolation, exact audit counts, unknown projects,
@@ -287,8 +287,8 @@ evidence, not a benchmark. Unit tests cover marker variants, neighbor-only pages
 opaque ID order, input bounds, malformed inventory, cancellation, deadline while
 queued, redacted backend errors, and no implicit retries. Evidence:
 `.local/verification/retention-inventory-{red,green,markers,storage-verified,vet,gate}.log`.
-Scheduled multipart reconciliation is covered below. Unverified completed-object
-cleanup, dataset removal, and metadata expiry remain incomplete.
+Scheduled multipart reconciliation and completed-object cleanup are covered below.
+Dataset removal and metadata expiry remain incomplete.
 
 ## Durable multipart abort eligibility (R03h)
 
@@ -358,16 +358,16 @@ rotation, exact-key scope, and migration preservation. Evidence:
 `.local/verification/retention-multipart-executor-{red,green,races,storage-verified,regression,vet,gate}.log`.
 
 The executor is scheduled by `dispatch-server serve` as described below.
-Unverified completed-object orphan cleanup, dataset removal, and metadata expiry
-remain open; this does not complete R03 or v0.1.
+Completed-object orphan cleanup is covered in R03m–R03n. Dataset removal and metadata
+expiry remain open; this does not complete R03 or v0.1.
 
 ## Scheduled multipart cleanup (R03j)
 
 Configured object storage now enables a separate multipart maintenance loop using
 the existing `--retention-interval` and `--retention-batch` settings. The default
-interval is one minute; zero disables both artifact and multipart maintenance.
+interval is one minute; zero disables all retention maintenance.
 Each loop waits one interval before its first pass. Startup validates storage,
-listeners, and TLS before scheduling. Missing storage leaves both catalogs alone.
+listeners, and TLS before scheduling. Missing storage leaves cleanup catalogs alone.
 
 Each multipart pass visits up to ten projects with a stable UUID cursor, including
 disabled projects, and seals at most the configured batch size per project. This
@@ -376,7 +376,8 @@ and declaration cursor, preserving durable backend scan positions and abort work
 across restart. The batch flag limits declarations separately from artifact
 deletions; each declaration retains the executor's 16-entry/16-abort visit limits.
 
-Artifact deletion, multipart reconciliation, and lease recovery run independently.
+Artifact deletion, multipart reconciliation, completed-object cleanup, and lease
+recovery run independently.
 They share the bounded storage adapter/database pool rather than opening unbounded
 parallel requests. Shutdown cancels and joins all maintenance loops before pool
 closure. Multipart logs report stage/count fields only: no object keys, backend
@@ -420,9 +421,9 @@ Race-enabled adapter regressions, integration-tagged vet, and the repository gat
 cover the slice. Evidence:
 `.local/verification/retention-version-inventory-{red,green,marker-red,storage-final,regression-final,vet-final,gate-final}.log`.
 
-Inventory is not deletion authorization and is not yet scheduled. Completed-object
-cleanup still needs durable retention decisions, reference protection, and replayable
-deletion. Dataset removal, metadata expiry, R03, and v0.1 remain incomplete.
+Inventory alone is not deletion authorization. R03l–R03n bind discovery to durable
+retention decisions, reference protection, and scheduled replayable deletion.
+Dataset removal, metadata expiry, R03, and v0.1 remain incomplete.
 
 ## Completed-upload retention authority (R03l)
 
@@ -457,8 +458,8 @@ batches, disabled projects, live replacements, dataset exclusion, migration repl
 and downgrade refusal. Evidence:
 `.local/verification/retention-orphan-policy-{red,green,races,complete,race-final,regression,vet,gate}.log`.
 
-R03m adds the replayable executor below. Server scheduling is still required
-before abandoned completed objects are automatically reclaimed.
+R03m adds the replayable executor below; R03n schedules it to reclaim abandoned
+completed objects automatically when storage and retention are enabled.
 
 ## Completed-object orphan cleanup executor (R03m)
 
@@ -487,5 +488,30 @@ registered dataset, live replacement, and neighboring object; all four delete
 markers remain. Evidence:
 `.local/verification/retention-orphan-executor-{green,races,order-red,order-green,storage,regression,vet,gate}.log`.
 
-This executor is not yet scheduled by the server. Server wiring, dataset removal,
-metadata expiry, and broader release gates remain open; R03 and v0.1 are incomplete.
+R03n schedules this executor as described below. Dataset removal, metadata expiry,
+and broader release gates remain open; R03 and v0.1 are incomplete.
+
+## Scheduled completed-upload orphan cleanup (R03n)
+
+Configured storage enables a third retention loop after listener and TLS
+validation. It shares `--retention-interval` (default one minute) and
+`--retention-batch` (default 100) with artifact and multipart cleanup. Zero disables
+all three; missing storage seals no cleanup decisions. The first pass waits one
+interval. Each domain has independent project/work cursors and storage budgets.
+
+An orphan pass visits at most ten projects, including disabled projects, within
+ten seconds and seals up to the configured batch per project. Reconciliation then
+gets its own 30-second budget and processes up to the configured number of sealed
+declarations with the executor's per-key limits. Pending versions and inventory
+positions survive process restart. Shutdown cancels and joins every loop before
+closing the shared pool. Logs contain stages/counts without keys, versions,
+capabilities, credentials, or private storage/database diagnostics.
+
+The controlled server gate covers automatic eligibility, failed deletion retry,
+restart, redacted logs, and cancellation during blocked deletion. A 13-project
+test covers disabled projects, bounded pagination, and cursor wrap. The real server
+gate resumes a persisted inventory position and pending deletions after storage
+failure, reclaims a late completed version after restart, and preserves verified
+and neighboring bytes. Unconfigured and disabled modes preserve all fixture bytes.
+The existing real artifact and multipart server gates cover coexistence. Evidence:
+`.local/verification/retention-orphan-server-{red,green,regression,storage-fixed,vet,gate}.log`.

@@ -89,12 +89,14 @@ and CLI downloads of the exact accepted version. Single-part uploads stay capped
 [Retention](docs/retention.md) has verified project policy, artifact tombstones,
 explicit expired-download responses, and exact-version deletion;
 replayable cleanup batches preserve other versions and registered datasets.
-The server schedules artifact and abandoned multipart cleanup when storage is
-configured, with durable abort retries and rescans for late initialization replies.
+The server schedules expired artifacts, abandoned multipart uploads, and
+unverified completed-upload versions for cleanup when storage is configured,
+with durable retries and rescans for late uploads. Verified versions stay protected
+until their normal artifact retention expires.
 Operators can
 [inspect and replace project retention policies](docs/running.md#project-retention).
-Cleanup of unverified completed uploads, explicit dataset removal, metadata expiry,
-and remaining deployment fault gates remain open.
+Explicit dataset removal, metadata expiry, and remaining deployment fault gates
+remain open.
 
 ## Development
 

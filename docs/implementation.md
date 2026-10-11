@@ -4629,3 +4629,34 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Updated retention contracts and release checklist. Next: completed-object server
   scheduling. Dataset removal, metadata expiry, and broader release gates remain
   open; R03 and v0.1 are incomplete.
+
+### R03n: Scheduled completed-upload orphan cleanup
+
+- Configured storage starts completed-upload cleanup after listener/TLS validation,
+  using the existing retention interval and batch settings. The first pass waits
+  one interval; zero and missing storage disable all three retention loops.
+  Orphan cleanup has independent project/declaration cursors and budgets. Each
+  pass visits at most ten projects, including disabled projects, within ten seconds,
+  then gives the persisted executor its own 30-second budget. Shutdown cancels and
+  joins all loops before pool closure. Logs expose only stages and counts.
+- The initial executable-server acceptance test failed because no orphan loop ran.
+  It now passes automatic eligibility, durable failed deletion across restart,
+  redaction, protected-artifact exclusion, and cancellation during blocked storage.
+  A 13-project test covers bounded pagination, disabled projects, and cursor wrap.
+  Existing controlled artifact/multipart fixtures now handle the separate valid
+  version inventory without weakening deletion-identity checks. Coexistence tests
+  passed in 13.794 seconds.
+- The real gate initially used nonexistent artifact columns in its final assertion;
+  resolving project ownership through the upload fixes the fixture. The server
+  resumes a persisted backend position and pending deletions, reclaims 18 unknown
+  versions and a late completed version, and preserves verified/neighbor bytes.
+  Disabled and unconfigured modes preserve all bytes and create no orphan seals.
+  All three real server retention gates passed together in 20.955 seconds.
+- Lease recovery, submission/restart, configuration, and operator regressions
+  passed in 17.479 seconds; actual HTTP/mTLS startup, invalid worker TLS, and worker
+  provisioning/revocation passed in 5.293 seconds. Integration-tagged vet,
+  `make test lint smoke`, and read-only review passed. Evidence:
+  `.local/verification/retention-orphan-server-{red,green,regression,storage-fixed,lifecycle,listeners,vet,gate}.log`.
+  Updated README, operator/development guides, multipart/retention contracts, and
+  release checklist. Next: explicit dataset removal with reference protection.
+  Metadata expiry and broader release gates remain open; R03 and v0.1 are incomplete.

@@ -106,8 +106,9 @@ fenced initializer aborts its unused backend upload with a separate bounded
 context. A generic binding error can hide a successful database commit, so it
 preserves the backend for replay or reconciliation. Ambiguous storage creation
 responses are resolved by scheduled discovery and abort/retry/rescan after the
-attempt ends and orphan retention expires. Unverified completed-object cleanup
-remains open.
+attempt ends and orphan retention expires. A separate scheduled completed-object
+cleanup loop deletes unverified versions after the same orphan retention period,
+while protecting the verified artifact version; see [retention](retention.md).
 The initialization UUID alone is not proof of a completed storage version.
 Only the winning backend identity may receive part grants or completion calls;
 unused initializers must be aborted. Recovery rejects multiple completed versions

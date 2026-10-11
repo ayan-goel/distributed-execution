@@ -29,6 +29,10 @@ func TestServerMultipartRetentionRetriesRestartsAndCancels(t *testing.T) {
 			_, _ = fmt.Fprint(w, `<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>`)
 			return
 		}
+		if r.URL.Query().Has("versions") && r.URL.Query().Get("prefix") == upload.ObjectKey {
+			_, _ = fmt.Fprint(w, `<ListVersionsResult><IsTruncated>false</IsTruncated></ListVersionsResult>`)
+			return
+		}
 		if r.URL.Query().Has("uploads") {
 			if r.URL.Query().Get("prefix") != upload.ObjectKey {
 				t.Error("inventory changed exact scope")
