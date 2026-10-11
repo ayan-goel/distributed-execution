@@ -5,8 +5,9 @@ metadata, 30 days for successful artifacts, 7 days for failed-attempt artifacts,
 and 24 hours for incomplete/orphan uploads after active work no longer references
 them. Registered datasets survive until explicitly removed and unreferenced.
 
-No automatic retention process is enabled yet. The implementation is divided into
-verified slices below; storage operations alone do not establish safe eligibility.
+No automatic retention process is enabled yet. Exact-version storage deletion and
+project policy/artifact tombstones are implemented and verified independently.
+The sequence below tracks the remaining lifecycle work.
 
 ## Implementation sequence
 
@@ -72,5 +73,42 @@ sh scripts/test-objectstore.sh .tools/go/bin/go test -race -tags integration \
 ```
 
 Evidence: `.local/verification/retention-delete-{red,green,storage-final,vet,gate}.log`.
-Project policies, tombstone persistence, reference checks, dataset removal,
-metadata expiry, and automatic artifact/multipart cleanup remain unimplemented.
+Dataset removal, metadata expiry, orphan reconciliation, and automatic
+artifact/multipart cleanup remain unimplemented.
+
+## Verified metadata foundation (R03b)
+
+Migration 0024 adds the four project policy durations with the specification
+defaults. Each accepts 1–315,360,000 seconds (ten years), rejecting zero/negative
+durations and bounding interval arithmetic. The trusted
+operator store action `SetRetentionPolicy` validates all fields and writes an
+audit event in the same transaction. HTTP/CLI configuration is not wired yet.
+
+`TombstoneExpiredArtifacts` selects at most 100 verified artifacts in one project.
+Both the job and attempt must be terminal; an old artifact on a retry-wait or live
+replacement job stays protected. Successful attempts use the successful-artifact
+duration, and FAILED/LOST/CANCELLED attempts use the failed-artifact duration, measured
+from `finished_at`. Missing or nonfinite finish times are excluded. Storage listing
+absence is never eligibility evidence. Registered datasets live in a separate
+catalog and cannot enter the artifact tombstone table.
+
+The insertion trigger locks the job, attempt, and project policy before rechecking
+state and expiry with database wall time. Policy updates and batch creation use
+the existing bounded lifecycle transaction lock; no storage I/O runs under it.
+Each tombstone references the immutable artifact and upload declaration, retaining
+its exact key/version, selected duration, expiry, and creation time. Pending records
+cannot be erased or rebound. Deletion acknowledgement may be recorded once;
+completed records can later be removed with expired metadata. Policy changes
+affect future decisions and do not revoke an existing tombstone.
+
+Downgrade refuses existing tombstones or nondefault policies. The migration gate
+verifies that an upgrade preserves live attempt authority and verified artifact
+identity. PostgreSQL race tests cover concurrent tombstoning, policy extension,
+live retry protection, dataset catalog preservation, and rejection of a late
+verifier after terminal completion. These tests exercise metadata behavior with
+fixture object versions; they do not establish a complete storage cleanup cycle.
+
+Evidence: `.local/verification/retention-policy-{red,green,migration,races,store,gate}.log`.
+The server does not yet schedule batches, delete tombstoned artifacts, or return
+an expiration response from download endpoints. Those behaviors must be connected
+and verified together before automatic artifact cleanup is enabled.

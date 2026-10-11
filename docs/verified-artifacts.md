@@ -40,8 +40,9 @@ Migration 0010 adds `artifact_finalizations` and `artifacts`:
   the exact upload/version in its finalization request. Ownership, key, size, kind,
   and logical name are obtained through the immutable upload declaration.
 - Both records reject mutation. Artifact membership means verified; the separate
-  upload and finalization records retain pending intent. Dataset artifacts and
-  retention tombstones will be added with their corresponding lifecycle behavior.
+  upload and finalization records retain pending intent. Migration 0024 adds
+  [retention tombstones](retention.md) that reference this immutable identity;
+  automatic deletion and expiration responses remain pending.
 - Each attempt may retain at most 1024 finalization requests, independently of its
   upload count/byte budgets. This prevents unbounded request history targeting one
   upload. The attempt lock serializes the aggregate check; identical retries cost

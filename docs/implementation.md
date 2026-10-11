@@ -4243,3 +4243,41 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   No automatic retention process is enabled. Project policies, durable tombstones,
   reference exclusion, orphan/multipart reconciliation, metadata expiry, and
   registered-dataset preservation remain required; R03 and v0.1 stay open.
+
+### R03b: Project retention policy and durable artifact tombstones
+
+- Migration 0024 adds project-configurable durations with the specification
+  defaults (90 days metadata, 30 days successful artifacts, 7 days failed-attempt
+  artifacts, 24 hours orphan uploads). Store and SQL enforce positive durations
+  up to ten years. The trusted policy setter serializes with lifecycle decisions
+  and records an audit event in its transaction; operator HTTP/CLI controls are
+  not exposed yet.
+- Added bounded, project-scoped `TombstoneExpiredArtifacts` batches for verified
+  attempt artifacts. Both the job and attempt must be terminal and the attempt's
+  finish time plus its applicable duration must have elapsed. Live replacement
+  and retry-wait jobs preserve old attempt artifacts. Registered datasets use a
+  separate catalog and cannot enter this cleanup table. Missing/nonfinite finish
+  times and unverified uploads do not become deletion targets.
+- The insertion trigger locks the job, attempt, and project policy and rechecks
+  expiry. Tombstones reference immutable artifact/declaration records for exact
+  key/version identity and save the chosen duration and timestamps. Pending
+  identity cannot be erased or rebound; policy changes do not revoke already
+  committed tombstones. The store uses the existing bounded lifecycle transaction
+  lock, with no external storage I/O inside it.
+- PostgreSQL race gates verify defaults, project isolation, audit and duration/
+  batch bounds, young/active exclusions, successful/failed expiry, eight concurrent
+  callers producing one tombstone, immutable pending identity, live retry and
+  dataset-catalog preservation, policy extension, and a blocked verifier rejected
+  after terminal completion. The initial contract tests failed before implementation.
+  Migration gates preserve an actual live authority/verified artifact snapshot,
+  reject out-of-range SQL policy values, and refuse downgrade over nondefault
+  policy or tombstones. Historical downgrade fixtures and migration count were
+  updated in the same slice.
+- The full race-enabled PostgreSQL store suite and `make test lint smoke` passed.
+  Read-only review found no production or test blocker. Evidence is under ignored
+  `.local/verification/retention-policy-{red,green,migration,races,store,gate,vet}.log`.
+  Updated README, retention/verified-artifact guides, and release checklist.
+  Metadata tests use fixture object versions and do not establish a complete
+  storage cleanup cycle. Automatic scheduling/deletion, expired download responses,
+  operator controls, orphan/multipart reconciliation, dataset removal, and metadata
+  expiry still remain; R03 and v0.1 are not complete.

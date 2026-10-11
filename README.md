@@ -86,7 +86,8 @@ Workers collect and publish multipart outputs up to 8 GiB, with streamed verific
 and CLI downloads of the exact accepted version. Single-part uploads stay capped at
 64 MiB. Workers journal part checksums, ETags, and completion retries. A submitted
 65 MiB Linux job survives lost replies and returns a verified CLI download.
-[Retention](docs/retention.md) has a verified exact-version deletion adapter;
+[Retention](docs/retention.md) has verified project policy, artifact tombstones,
+and exact-version deletion;
 automatic cleanup and remaining deployment fault gates remain open.
 
 ## Development

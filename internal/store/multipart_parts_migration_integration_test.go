@@ -15,6 +15,7 @@ import (
 
 func rollbackMultipartParts(t *testing.T, ctx context.Context, tx pgx.Tx) {
 	t.Helper()
+	rollbackArtifactRetention(t, ctx, tx)
 	down, err := os.ReadFile("../../migrations/0023_multipart_parts.down.sql")
 	if err != nil {
 		t.Fatal(err)
