@@ -258,8 +258,8 @@ resolved IDs, individual jobs, sweep children, and copied retry inputs.
 
 Tests verify both actual lock/commit orders, both stale REPEATABLE READ bypasses,
 unchanged registrations across upgrade, immutable removal evidence, downgrade
-refusal, and rollback of rejected job/sweep admissions. Physical dataset deletion
-is not yet scheduled.
+refusal, and rollback of rejected job/sweep admissions. R03q schedules physical
+deletion without changing the removal or registration identity.
 
 The R03p executor reads immutable registered key/version identities from pending
 tombstones after the two-minute grant grace. It releases the pooled connection

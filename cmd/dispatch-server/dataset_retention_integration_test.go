@@ -1,0 +1,97 @@
+//go:build integration
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"dispatch.local/dispatch/internal/store"
+)
+
+func TestServerDatasetRetentionRetriesRestartsAndCancels(t *testing.T) {
+	configureServerTestDatabase(t)
+	ctx := context.Background()
+	pool, err := openPool(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	p, dataset := seedServerRetentionDataset(t, pool, nil, "remove-input")
+	if _, err := store.RequestDatasetRemoval(ctx, pool, p, dataset.ID); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DISPATCH_S3_ACCESS_KEY", "fixture-access")
+	t.Setenv("DISPATCH_S3_SECRET_KEY", "fixture-secret")
+	t.Setenv("DISPATCH_S3_SESSION_TOKEN", "")
+	var mode, deletes atomic.Int32
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Has("versioning") {
+			_, _ = fmt.Fprint(w, `<VersioningConfiguration><Status>Enabled</Status></VersioningConfiguration>`)
+			return
+		}
+		if r.URL.Path != "/dispatch-test/"+dataset.Object.Key || r.URL.Query().Get("versionId") != dataset.Object.Version {
+			t.Error("dataset cleanup changed registered exact identity")
+			w.WriteHeader(400)
+			return
+		}
+		if r.Method == http.MethodDelete {
+			deletes.Add(1)
+			switch mode.Load() {
+			case 0:
+				w.WriteHeader(503)
+				_, _ = fmt.Fprint(w, "private-storage-diagnostic")
+			case 1:
+				<-r.Context().Done()
+			case 2:
+				w.WriteHeader(204)
+			}
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	defer backend.Close()
+	args := []string{"--object-endpoint", backend.URL, "--object-region", "us-east-1", "--object-bucket", "dispatch-test", "--object-dev-loopback", "--retention-batch", "1"}
+	logs, stop := startRetentionServer(t, args...)
+	defer stop()
+	// Observe an actual maintenance interval; a fresh removal must not spend
+	// existing grant authority by deleting bytes before the two-minute grace.
+	time.Sleep(1200 * time.Millisecond)
+	if deletes.Load() != 0 {
+		t.Fatal("server bypassed dataset grant grace")
+	}
+	ageServerDatasetRemovalFixture(t, pool)
+	waitForRetention(t, func() bool { return strings.Contains(logs.String(), "dataset_cleanup_pending") })
+	stop()
+	var pending bool
+	if err := pool.QueryRow(ctx, "SELECT deleted_at IS NULL FROM dataset_tombstones WHERE dataset_id=$1", dataset.ID).Scan(&pending); err != nil || !pending {
+		t.Fatal("failed deletion lost durable authority", pending, err)
+	}
+	for _, private := range []string{"private-storage-diagnostic", dataset.Object.Key, dataset.Object.Version, "fixture-secret"} {
+		if strings.Contains(logs.String(), private) {
+			t.Fatal("dataset cleanup logs exposed private storage data")
+		}
+	}
+	mode.Store(1)
+	before := deletes.Load()
+	_, stopBlocked := startRetentionServer(t, args...)
+	defer stopBlocked()
+	waitForRetention(t, func() bool { return deletes.Load() > before })
+	stopBlocked()
+	mode.Store(2)
+	_, stopHealthy := startRetentionServer(t, args...)
+	defer stopHealthy()
+	waitForRetention(t, func() bool {
+		var deleted bool
+		if err := pool.QueryRow(ctx, "SELECT deleted_at IS NOT NULL FROM dataset_tombstones WHERE dataset_id=$1", dataset.ID).Scan(&deleted); err != nil {
+			t.Fatal(err)
+		}
+		return deleted
+	})
+}

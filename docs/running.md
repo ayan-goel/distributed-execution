@@ -193,8 +193,8 @@ download-grant grace. Successful-attempt artifacts default to 30 days and other
 terminal-attempt artifacts to seven days, with live jobs protected. Use
 `--retention-interval 0s` to disable automatic cleanup, or adjust
 `--retention-interval` (`1s`–`24h`) and `--retention-batch` (`1`–`100`, default `100`).
-The batch limit applies separately to artifacts, multipart declarations, and
-completed-upload declarations.
+The batch limit applies separately to artifacts, multipart declarations,
+completed-upload declarations, and removed datasets.
 Multipart cleanup defaults to 24 hours after an attempt ends, with a two-minute
 minimum under shorter policies. It aborts only that declaration's backend uploads,
 keeps durable retry/scan progress, and rescans completed inventories for late
@@ -206,10 +206,12 @@ version, neighboring keys, delete markers, and live replacement uploads. Each
 visit seeds at most 16 known versions, lists one 16-entry page, and attempts at most
 16 pending deletions. Durable positions/retries survive restart; completed scans
 repeat after one minute to find late writes. Each cleanup domain has a separate
-loop and storage budget. Shutdown cancels and joins all three loops before pool
+loop and storage budget. Shutdown cancels and joins all four loops before pool
 closure. Zero disables scheduling without reversing existing expiration decisions.
-Dataset removal records are now available through the operator command below;
-dataset cleanup scheduling and metadata expiry remain pending.
+Explicitly removed datasets use the same interval and their own cleanup cursor.
+Only the registered exact version is reclaimed after the two-minute grant grace;
+unremoved registrations remain protected. Metadata expiry and unregistered dataset
+upload cleanup remain pending.
 
 ## Submit and inspect from the CLI
 
@@ -350,8 +352,12 @@ idempotent: its name stays reserved, new jobs cannot bind it, and old upload or
 registration replays return `DATASET_REMOVED`. The response distinguishes the
 removal time from nullable `deletedAt`; the CLI reports `cleanup pending` while
 bytes remain. The physical cleanup executor deletes only the registered exact
-version after a two-minute grant grace period. Server scheduling is not yet
-connected, so removal alone currently leaves bytes pending.
+version after a two-minute grant grace period. Configured storage and a nonzero
+retention interval enable automatic cleanup. Repeat the command to inspect
+`deletedAt` or the text `bytes deleted` after confirmed reclamation. Disabled
+projects still have committed removals reclaimed; disabled or unconfigured
+retention leaves them pending. Unregistered versions at dataset keys are outside
+this cleanup path.
 
 For a successfully completed job with an accepted output named `result`:
 

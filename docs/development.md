@@ -32,9 +32,10 @@ bin/dispatch-server serve --dev-insecure --listen 127.0.0.1:8080 \
   --object-bucket "$DISPATCH_OBJECT_BUCKET" --object-dev-loopback
 ```
 
-Configured storage enables periodic artifact, multipart, and completed-upload orphan
-retention. Defaults are 30 days for successful artifacts, seven days for other
-artifacts, and 24 hours for abandoned uploads. Add
+Configured storage enables periodic artifact, multipart, completed-upload orphan,
+and explicitly removed dataset cleanup. Defaults are 30 days for successful
+artifacts, seven days for other artifacts, and 24 hours for abandoned uploads.
+Removed datasets receive a two-minute grant grace before exact-version deletion. Add
 `--retention-interval 0s` to suspend automatic cleanup; see
 [retention controls](retention.md) for batch limits, grace, and restart behavior.
 

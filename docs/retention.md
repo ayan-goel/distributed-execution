@@ -76,7 +76,7 @@ sh scripts/test-objectstore.sh .tools/go/bin/go test -race -tags integration \
 
 Evidence: `.local/verification/retention-delete-{red,green,storage-final,vet,gate}.log`.
 Explicit dataset removal and its cleanup executor are covered in R03o–R03p;
-dataset cleanup scheduling and metadata expiry remain open. Scheduled multipart
+dataset cleanup scheduling is covered in R03q and metadata expiry remains open. Scheduled multipart
 reconciliation is covered in R03j; completed-object cleanup is covered in R03m–R03n.
 
 ## Verified metadata foundation (R03b)
@@ -246,7 +246,7 @@ another audit event. Commands have a 20-second budget and redact database failur
 Successful and other terminal-attempt artifact periods affect the running cleanup
 loop. The orphan period controls scheduled multipart eligibility/aborts and
 completed-object cleanup (R03h–R03n below). Explicit dataset removal is covered in
-R03o; physical dataset cleanup and job metadata expiry remain pending.
+R03o–R03q; job metadata expiry remains pending.
 
 PostgreSQL command tests verify defaults, both inclusive bounds, fresh-pool
 persistence, disabled projects, isolation, exact audit counts, unknown projects,
@@ -526,7 +526,7 @@ Migration `0029` records an irreversible removal timestamp and a nullable physic
 deletion acknowledgement. Repeating removal returns the original timestamp and
 does not duplicate the audit event. Dataset names and immutable registration
 identity remain reserved. R03o records intent; R03p adds exact-version deletion
-below. Server scheduling remains pending.
+and R03q schedules it below.
 
 Any retained job input blocks removal with `409 DATASET_IN_USE`, including terminal
 history needed for retries. There is no force mode. Removal locks the dataset
@@ -550,8 +550,8 @@ suites, integration vet, `make test lint smoke`, and real dataset registration
 passed. Evidence:
 `.local/verification/retention-dataset-removal-{regression,gate,vet,storage,sweep}.log`.
 
-Next: exact-version dataset deletion and server scheduling. Metadata expiry and
-broader release gates remain open; R03 and v0.1 are incomplete.
+R03p–R03q add exact-version dataset deletion and server scheduling below. Metadata
+expiry and broader release gates remain open; R03 and v0.1 are incomplete.
 
 ## Removed dataset cleanup executor (R03p)
 
@@ -583,5 +583,34 @@ same-key version, neighboring bytes, and retained input history. No delete marke
 is added. Evidence:
 `.local/verification/retention-dataset-cleanup-{red,green,storage,regression,vet,gate}.log`.
 
-Next: server scheduling of this executor. Metadata expiry, unregistered dataset
-upload cleanup, and broader release gates remain open; R03 and v0.1 are incomplete.
+R03q schedules this executor below. Metadata expiry, unregistered dataset upload
+cleanup, and broader release gates remain open; R03 and v0.1 are incomplete.
+
+## Scheduled removed-dataset cleanup (R03q)
+
+Configured storage and nonzero `--retention-interval` enable a fourth independent
+cleanup loop after listener/TLS validation. The default interval is one minute;
+the first pass waits one interval. `--retention-batch` limits each pass to 1–100
+removed datasets, with its own cursor and the executor's 30-second batch/five-second
+storage budgets. No eligibility scan is needed because operator removal already
+commits authority. Disabled projects retain that authority. Zero interval or
+missing storage disables all four domains; shutdown cancels and joins every loop
+before the shared pool closes.
+
+Failures remain pending for cursor wrap or restart. Logs contain only stages and
+counts, never keys, versions, capabilities, credentials, or private diagnostics.
+Physical cleanup deletes only registered versions. Other versions at dataset
+keys remain outside this domain.
+
+The executable-server test reproduced the missing loop before implementation.
+It now passes grace, failed deletion, restart, blocked-storage cancellation, and
+redacted logs. All four controlled retention domains passed together. The real
+server gate preserves bytes with unconfigured/disabled retention, resumes pending
+work after storage failure and restart, cleans a disabled project's removed
+registration, and preserves an unremoved dataset and a later same-key version
+without adding delete markers. All four real storage domains passed together.
+Evidence:
+`.local/verification/retention-dataset-server-{red,green,storage,lifecycle,vet,gate}.log`.
+
+Metadata expiry, unregistered dataset upload cleanup, and broader release gates
+remain open; R03 and v0.1 are incomplete.

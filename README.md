@@ -96,9 +96,10 @@ until their normal artifact retention expires.
 Operators can
 [inspect and replace project retention policies](docs/running.md#project-retention).
 Operators can record idempotent removal of unreferenced datasets; admission and
-upload replays reject removed registrations. Exact-version dataset cleanup is
-verified; its server scheduling, metadata expiry, and remaining deployment fault
-gates remain open.
+upload replays reject removed registrations. The server reclaims their registered
+exact versions after a grant grace period, with durable retries across restart.
+Metadata expiry, unregistered dataset upload cleanup, and remaining deployment
+fault gates remain open.
 
 ## Development
 

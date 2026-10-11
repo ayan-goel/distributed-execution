@@ -4710,3 +4710,27 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   This executor deletes only the registered version. Next: server scheduling.
   Unregistered dataset upload cleanup, metadata expiry, and broader release gates
   remain open; R03 and v0.1 are incomplete.
+
+### R03q: Scheduled removed-dataset cleanup
+
+- Added a fourth independent maintenance loop using the existing retention interval
+  and batch flags. Operator removal already commits eligibility; each pass only
+  resumes the bounded executor with its own cursor. It starts after listener/TLS
+  validation, supports disabled projects, and is disabled by zero interval or
+  missing storage. Shutdown cancels and joins it before pool closure. Logs expose
+  stages/counts without backend identities or private diagnostics.
+- The executable-server test failed before scheduling existed (8.014 seconds),
+  then passed grace, failed deletion, restart, blocked-I/O cancellation, and log
+  redaction. All four controlled retention domains passed together in 18.187
+  seconds. The real server gate verifies disabled/unconfigured preservation,
+  storage failure/restart, disabled-project reclamation, exact-version absence,
+  and retained dataset/later-version bytes with no delete marker. All four real
+  retention domains passed together in 25.997 seconds.
+- Lease reaping, command submission/restart, configuration, actual HTTP/mTLS
+  startup, and invalid worker TLS regressions passed in 4.720 seconds. Integration
+  vet, `make test lint smoke`, and read-only review passed. Evidence:
+  `.local/verification/retention-dataset-server-{red,green,storage,lifecycle,vet,gate}.log`.
+  Updated README, operator/development guides, storage lifecycle contracts, and
+  release checklist. Registered dataset removal now reclaims bytes automatically;
+  unregistered dataset upload cleanup, metadata expiry, and broader release gates
+  remain open. R03 and v0.1 are incomplete.
