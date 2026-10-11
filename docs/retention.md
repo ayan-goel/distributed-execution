@@ -614,3 +614,40 @@ Evidence:
 
 Metadata expiry, unregistered dataset upload cleanup, and broader release gates
 remain open; R03 and v0.1 are incomplete.
+
+## Dataset upload orphan eligibility and fencing (R03r)
+
+Migration `0030` establishes cleanup authority for old dataset upload declarations,
+including abandoned keys and extra versions at registered keys. The store sealing
+action uses the project's orphan policy (default 24 hours), measured from the
+immutable declaration clock, with a minimum eligibility age of two minutes. Fresh,
+future, and nonfinite clocks cannot qualify. Each batch handles 1–100 declarations,
+skips locked rows, and bounds database work to ten seconds with a five-second lock
+timeout. Disabled projects remain eligible.
+
+Sealing freezes the exact registered version as a permanent exclusion. An
+unregistered key freezes a null exclusion and cannot later acquire a registration.
+Project then upload ownership locks serialize both commit orders; read-committed
+guards reject stale-snapshot dependency writes. Triggers also protect direct
+database inserts. Project policy updates serialize with eligibility, and populated
+seals cannot be changed or downgraded away.
+
+Old declarations can still receive replayed grants before sealing. Therefore a
+new, separate two-minute grace begins at seal time, even if the declaration is
+much older. All subsequent write-grant replays return `DATASET_UPLOAD_EXPIRED`,
+including when sealing commits during signing. Late unregistered completion
+returns the same error. Registered completion replay and name-based job admission
+remain available; explicit removal still takes precedence. The CLI's grant-first
+upload recovery cannot resume a sealed session.
+
+Race-enabled PostgreSQL tests verify both actual registration/sealing lock waits,
+stale-snapshot rejection, concurrent bounded batches, short policies, invalid and
+forged clocks, verification races, immutable exclusions, and migration preservation.
+HTTP tests prove expiry before/during signing leaks no grant and sealed completion
+does not perform verification. Existing real registration and explicitly removed
+dataset cleanup gates remain compatible. Evidence:
+`.local/verification/retention-dataset-orphan-policy-{red,green,races,bounds,regression,storage,vet,gate}.log`.
+
+This slice records authority and fences publication. It performs no dataset orphan
+inventory or storage deletion and is not yet scheduled. Those steps, metadata
+expiry, and broader release gates remain open; R03 and v0.1 are incomplete.

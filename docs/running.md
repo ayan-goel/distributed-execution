@@ -324,6 +324,11 @@ as each becomes available. If completion returns an uncertain error after the
 version was printed, rerun with the same directory and name plus
 `--request-id UUID --resume-version VERSION`. This completes the previously
 uploaded version without another PUT. Keep those recovery values private.
+This recovery requires an open upload session. The orphan cleanup foundation
+returns `DATASET_UPLOAD_EXPIRED` for a sealed session; start an unregistered upload
+again with a new request ID. Registered datasets remain usable by name, and their
+completion endpoint remains replayable. Dataset orphan sealing and deletion are
+not yet connected to maintenance.
 Reference a registered name in the job's `spec.inputs`:
 
 ```yaml

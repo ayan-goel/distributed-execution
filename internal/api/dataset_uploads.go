@@ -87,7 +87,7 @@ func (s *Server) datasetUpload(w http.ResponseWriter, r *http.Request, p store.P
 		fail(w, 403, "FORBIDDEN", "project access denied", false)
 		return
 	}
-	// Signing runs outside locks. Recheck removal after that external wait so
+	// Signing runs outside locks. Recheck removal and expiry after that wait so
 	// a sealed declaration cannot expose a fresh write capability in this reply.
 	if err := store.CheckDatasetUploadAvailable(r.Context(), s.pool, p.ProjectID, record.ID); err != nil {
 		s.storeError(w, err)

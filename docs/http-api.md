@@ -184,6 +184,18 @@ options reuse the request ID and exact uploaded version after an uncertain
 response. A live CLI-to-Docker integration test verifies dataset-backed job
 execution and output download; broader dataset fault coverage remains pending.
 
+The dataset orphan retention foundation can seal old upload declarations using
+the project's orphan period (default 24 hours, minimum eligibility age two minutes).
+Sealing records the current registered version as a permanent exclusion and
+starts a separate two-minute grace for grants issued before the seal. All new
+write-grant replays for that key then return 410 `DATASET_UPLOAD_EXPIRED`, including
+when sealing commits during signing. Unregistered completion also returns 410;
+use a new request ID to upload again. An already registered completion remains
+replayable and its dataset remains available by name until explicitly removed.
+The CLI's upload recovery starts with a grant request, so it cannot resume a sealed
+session. Orphan sealing, version inventory, and physical deletion are not yet
+scheduled; this foundation establishes the database and HTTP fences only.
+
 `DELETE /v1/datasets/{id}` accepts an empty body and no query parameters. It requires
 an operator token scoped to the dataset's project; missing/foreign IDs return 404,
 read/submit tokens return 403, and references from any retained job return

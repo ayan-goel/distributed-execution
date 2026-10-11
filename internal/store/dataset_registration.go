@@ -151,6 +151,9 @@ func RegisterDataset(
 		return replayDataset(current, request)
 	}
 	if err != nil {
+		if datasetUploadSealed(err) {
+			return DatasetRecord{}, ErrDatasetUploadExpired
+		}
 		return DatasetRecord{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -189,7 +192,7 @@ func lookupDataset(ctx context.Context, db rowQuerier, projectID, uploadID strin
 	if err != nil {
 		return DatasetRecord{}, false, err
 	}
-	if err := CheckDatasetUploadAvailable(ctx, db, projectID, uploadID); err != nil {
+	if err := checkDatasetRegistrationAvailable(ctx, db, projectID, uploadID); err != nil {
 		return DatasetRecord{}, false, err
 	}
 	if !enabled {

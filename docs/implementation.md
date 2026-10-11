@@ -4734,3 +4734,31 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   release checklist. Registered dataset removal now reclaims bytes automatically;
   unregistered dataset upload cleanup, metadata expiry, and broader release gates
   remain open. R03 and v0.1 are incomplete.
+
+### R03r: Dataset upload orphan authority and publication fencing
+
+- Migration `0030` seals old dataset declarations under the project orphan policy,
+  freezing any registered exact version as a permanent exclusion. Eligibility uses
+  the immutable declaration clock with a two-minute minimum age. A separate
+  two-minute grace starts at sealing because old declarations may still receive
+  replayed grants. Frozen policy, clocks, exclusion, and key authority are immutable;
+  populated evidence prevents downgrade. No storage deletion or scheduling runs here.
+- Registration and sealing share project -> upload locks with read-committed checks.
+  Either a committed registration is protected or an earlier seal rejects late
+  publication. Write-grant replay returns `DATASET_UPLOAD_EXPIRED`, including sealing
+  during signing. Registered completion replay and admission remain available;
+  explicit removal takes precedence. CLI grant-first recovery cannot resume a
+  sealed session. These lifecycle changes are documented in API/operator guides.
+- Tests failed before the foundation existed, then basic eligibility/replay and
+  verification-race tests passed in 1.816 seconds. Actual lock/commit orders,
+  stale-snapshot rejection, and migration preservation passed with HTTP expiry
+  gates in 2.967/1.755 seconds. Concurrent bounded batches, short-policy floors,
+  fresh/future/nonfinite clocks, and forged eligibility timestamps passed in 1.809
+  seconds. Updated all downgrade chains and the migration count to 30.
+- Full race-enabled store/API suites passed in 87.430/13.157 seconds. Existing real
+  dataset completion and removed-dataset server cleanup passed in 4.725/9.085 seconds.
+  Integration vet, `make test lint smoke`, and read-only review passed. Evidence:
+  `.local/verification/retention-dataset-orphan-policy-{red,green,races,bounds,regression,storage,vet,gate}.log`.
+  Updated README, retention/database/API/operator docs, and release checklist.
+  Next: bounded dataset orphan inventory and exact-version deletion, then scheduling.
+  Metadata expiry and broader release gates remain open; R03 and v0.1 are incomplete.

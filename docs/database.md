@@ -267,3 +267,27 @@ before storage I/O and acknowledges only confirmed exact-version absence.
 Concurrent acknowledgements preserve the first `deleted_at`. An uncertain reply
 or process restart leaves durable pending authority. Dataset registration and
 name reservations remain intact after reclamation; no new migration is needed.
+
+## Dataset upload orphan authority (R03r)
+
+Migration `0030` adds immutable `dataset_orphan_upload_tombstones`, separately from
+explicit dataset removal. Sealing a declaration freezes its registered version
+as a permanent exclusion (or null if never registered), project orphan policy,
+declaration clock, expiry, seal time, and a two-minute post-seal cleanup grace.
+The generated upload key remains pinned by foreign key. A caller cannot forge
+eligibility clocks or exclusions; the insertion trigger derives them under locks.
+Populated evidence prevents downgrade. Existing registrations and removal records
+survive upgrade unchanged.
+
+Both sealing and new registration lock project then upload, with read-committed
+dependency checks. The first committed registration is either protected or blocked
+by an earlier seal. Higher isolation levels fail closed to prevent stale-snapshot
+bypasses. Policy updates serialize against sealing; later updates cannot change
+frozen decisions. Disabled projects remain eligible. Store batches accept 1–100
+declarations, skip locked uploads, and bound locking and statement time.
+
+All write-grant replays check sealing, including after signing. Registered
+completion replays and job admission remain available because their exact version
+is protected; late unregistered completion fails before publication. This migration
+records eligibility only. Dataset orphan inventory, deletion, and maintenance
+scheduling remain open.

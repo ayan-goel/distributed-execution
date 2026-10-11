@@ -94,13 +94,5 @@ func datasetBindingError(err error) error {
 }
 
 func CheckDatasetUploadAvailable(ctx context.Context, db rowQuerier, project, upload string) error {
-	var removed bool
-	if err := db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM datasets d JOIN dataset_tombstones t ON t.dataset_id=d.id
-        WHERE d.project_id=$1 AND d.upload_id=$2)`, project, upload).Scan(&removed); err != nil {
-		return err
-	}
-	if removed {
-		return ErrDatasetRemoved
-	}
-	return nil
+	return checkDatasetDeclarationAvailable(ctx, db, project, upload, true)
 }
