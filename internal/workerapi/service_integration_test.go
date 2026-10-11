@@ -43,7 +43,7 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 		t.Helper()
 		metrics = telemetry.New()
 		service := NewServiceWithAssignmentObserver(pool, store.AcquisitionPolicy{}, nil, metrics.ObserveAssignmentQueueWait)
-		server, err := NewServer(pool, serverCert, roots, service, metrics.ObserveWorkerRPC)
+		server, err := NewServerWithObservers(pool, serverCert, roots, service, ServerObservers{RPC: metrics.ObserveWorkerRPC, Result: metrics.ObserveWorkerRejection})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -285,10 +285,21 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	if result, err := client.ReportPhase(ctx, phase); err != nil || result.GetDecision() != pb.Decision_FENCED {
 		t.Fatal("expired phase replay accepted", result, err)
 	}
+	completion := validCompletionWire()
+	completion.Authority = assignment.Authority
+	completion.Reason = pb.FailureReason_TRANSFER_FAILED
+	completion.Outputs = nil
+	signWireCompletion(t, completion)
+	if reply, err := client.CompleteAttempt(ctx, completion); err != nil || reply.GetDecision() != pb.Decision_FENCED {
+		t.Fatal("expired completion accepted", reply, err)
+	}
 	if expired, err := client.RenewLeases(ctx, renewal); err != nil || len(expired.GetResults()) != 1 || expired.Results[0].Decision != pb.Decision_FENCED || expired.Results[0].RemainingMs != 0 || expired.Results[0].PhaseRemainingMs != 0 {
 		t.Fatal("expired renewal returned authority", expired, err)
 	}
 	assertRPCMetric(t, metrics, "renew_leases", "OK", 2)
+	for _, operation := range []string{"acquire_work", "report_phase", "complete_attempt", "renew_leases"} {
+		assertStaleMetric(t, metrics, operation, "attempt_fenced", 1)
+	}
 	assertQueueWaitMetric(t, metrics, "initial", 0)
 	assertQueueWaitMetric(t, metrics, "retry", 0)
 	if page, err := client.ListAssignments(ctx, listing); err != nil || len(page.GetAssignments()) != 0 {
@@ -322,6 +333,9 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	if _, err := client.ReportPhase(ctx, phase); status.Code(err) != codes.FailedPrecondition {
 		t.Fatal("old session replayed phase", err)
 	}
+	for _, operation := range []string{"heartbeat", "acquire_work", "list_assignments", "renew_leases", "report_phase"} {
+		assertStaleMetric(t, metrics, operation, "session_fenced", 1)
+	}
 	if _, err := client.Heartbeat(ctx, &pb.HeartbeatRequest{Session: replacement.Session, RequestId: uuid.NewString(), ReportSequence: 1, RuntimeHealthy: true, ReconciliationComplete: true}); err != nil {
 		t.Fatal("replacement did not reconcile empty fixture inventory", err)
 	}
@@ -344,6 +358,7 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 		t.Fatal("revoked credential replayed renewal", err)
 	}
 	assertRPCMetric(t, metrics, "renew_leases", "Unauthenticated", 1)
+	assertStaleMetric(t, metrics, "renew_leases", "session_fenced", 1)
 	if _, err := client.ReportPhase(ctx, phase); status.Code(err) != codes.Unauthenticated {
 		t.Fatal("revoked credential replayed phase", err)
 	}

@@ -176,12 +176,14 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 	var metrics *telemetry.Metrics
 	var observeWorkerRPC workerapi.RPCObserver
 	var observeAssignment workerapi.AssignmentObserver
+	var observeWorkerResult workerapi.RPCResultObserver
 	if c.metricsListen != "" {
 		// The worker listener and scraper must share one per-server registry.
 		// Disabled monitoring does not collect or retain request observations.
 		metrics = telemetry.New(telemetry.NewPlatformCollector(ctx, pool))
 		observeWorkerRPC = metrics.ObserveWorkerRPC
 		observeAssignment = metrics.ObserveAssignmentQueueWait
+		observeWorkerResult = metrics.ObserveWorkerRejection
 	}
 	var worker *grpc.Server
 	if c.workerListen != "" {
@@ -203,7 +205,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 			return errors.New("worker client CA bundle contains no valid certificates")
 		}
 		service := workerapi.NewServiceWithAssignmentObserver(pool, c.acquisitionPolicy(), objects, observeAssignment)
-		worker, err = workerapi.NewServer(pool, certificate, roots, service, observeWorkerRPC)
+		worker, err = workerapi.NewServerWithObservers(pool, certificate, roots, service, workerapi.ServerObservers{RPC: observeWorkerRPC, Result: observeWorkerResult})
 		if err != nil {
 			return err
 		}

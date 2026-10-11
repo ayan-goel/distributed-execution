@@ -86,9 +86,13 @@ func TestControlPlaneCommandServesHTTPAndMTLSWorkers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &pb.HeartbeatRequest{Session: session.Session, RequestId: uuid.NewString(), ReportSequence: 1, RuntimeHealthy: true, ReconciliationComplete: true}
+	h := &pb.HeartbeatRequest{Session: session.Session, RequestId: uuid.NewString(), ReportSequence: 2, RuntimeHealthy: true, ReconciliationComplete: true}
 	if reply, err := client.Heartbeat(ctx, h); err != nil || reply.GetDrain() || reply.GetReconcile() {
 		t.Fatal("command listener did not register a ready host", err)
+	}
+	staleHeartbeat := &pb.HeartbeatRequest{Session: session.Session, RequestId: uuid.NewString(), ReportSequence: 1, RuntimeHealthy: true, ReconciliationComplete: true}
+	if _, err := client.Heartbeat(ctx, staleHeartbeat); status.Code(err) != codes.Aborted || status.Convert(err).Message() != "STALE_HEARTBEAT" {
+		t.Fatal("old heartbeat sequence was accepted", err)
 	}
 	if _, err := client.AcquireWork(ctx, &pb.AcquireWorkRequest{Session: session.Session, RequestId: uuid.NewString()}); err != nil {
 		t.Fatal(err)
@@ -140,6 +144,9 @@ func TestControlPlaneCommandServesHTTPAndMTLSWorkers(t *testing.T) {
 	if !bytes.Contains(body, []byte(`dispatch_queue_wait_seconds_count{kind="initial"} 1`)) || !bytes.Contains(body, []byte(`dispatch_queue_wait_seconds_count{kind="retry"} 0`)) {
 		t.Fatal("command lost or duplicated committed queue wait", string(body))
 	}
+	if !bytes.Contains(body, []byte("dispatch_worker_stale_rejections_total{operation=\"heartbeat\",reason=\"stale_heartbeat\"} 1\n")) {
+		t.Fatal("command did not share rejection observations", string(body))
+	}
 	stop()
 	_, client, _ = start()
 	response, err = httpClient.Get(metricsAddress)
@@ -153,6 +160,9 @@ func TestControlPlaneCommandServesHTTPAndMTLSWorkers(t *testing.T) {
 	}
 	if !bytes.Contains(body, []byte(`dispatch_queue_wait_seconds_count{kind="initial"} 0`)) {
 		t.Fatal("command restart retained queue-wait observations", string(body))
+	}
+	if bytes.Contains(body, []byte("dispatch_worker_stale_rejections_total{")) {
+		t.Fatal("command restart retained rejection observations", string(body))
 	}
 	if recovered, err := client.RegisterWorker(ctx, r); err != nil || recovered.GetSessionGeneration() != 1 || recovered.GetCleanupRequired() {
 		t.Fatal("command restart lost durable worker session", err)

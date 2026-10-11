@@ -108,7 +108,9 @@ state without project-token authentication; keep access restricted to trusted
 host operators. Acquisition and renewal RPC latency histograms include
 authentication and service handling. Queue-wait histograms measure each newly
 assigned attempt from eligibility, excluding retry backoff; replays do not count
-again. Histograms reset on restart. Lifecycle counters, actual CPU/memory use,
+again. Stale worker rejection counters cover typed fencing, old sessions, and
+out-of-order heartbeats. Histograms and these counters reset on restart.
+Lifecycle counters, actual CPU/memory use,
 transfer, log gaps, and storage cleanup measurements remain pending.
 See [platform metrics](platform-metrics.md)
 for scrape configuration, time limits, and the remaining implementation scope.

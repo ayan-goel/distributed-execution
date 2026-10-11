@@ -10,7 +10,8 @@ user-provided research results in `metrics.json`.
 
 The endpoint exports runtime metrics and durable queue, attempt, reservation,
 and recorded worker-health gauges, plus acquisition/renewal RPC latency and
-per-attempt queue-wait histograms. Lifecycle counters, transfer/log measurements,
+per-attempt queue-wait histograms, and stale worker rejection counters.
+Lifecycle counters, transfer/log measurements,
 storage cleanup backlog, actual host CPU/memory monitoring, and the limit/audit
 reconciliation remain to be implemented.
 R04 remains incomplete until every required measurement has evidence.
@@ -35,7 +36,8 @@ request, object/version, URL, or user-supplied label values.
 Latency histograms use fixed buckets and labels drawn from finite internal enums.
 Resource reservations remain distinct from actual CPU/memory measurements;
 reserved capacity is not observed utilization. In-memory histograms reset on
-server restart, while database snapshots describe current durable state.
+server restart, as do stale-rejection counters. Database snapshots describe
+current durable state.
 
 ## Current endpoint
 
@@ -197,6 +199,51 @@ low sample volume limit precision, and the distribution includes only assigned
 attempts. Tests cover concurrent same-request acquisition, rollback, empty polls,
 backoff exclusion, automatic retry, very old finite eligibility, signing failure,
 replay/inventory recovery, real mTLS traffic, and command-level scrape/restart.
+
+## Stale worker rejections
+
+`dispatch_worker_stale_rejections_total{operation,reason}` counts explicit
+stale-authority and out-of-order heartbeat rejections at the worker RPC boundary.
+The result observer runs after the existing authentication/service handler and
+reads both typed responses and stable protocol errors. A gRPC `OK` response can
+still reject authority. Observation does not alter execution state or replies.
+
+| Reason | Counted evidence |
+| --- | --- |
+| `attempt_fenced` | Typed `FENCED` acquisition, phase, log registration, completion, or renewal result; `UPLOAD_FENCED` error for upload creation, part grants, or finalization |
+| `session_fenced` | `FailedPrecondition` with the exact `SESSION_FENCED` protocol reason; one per rejected RPC |
+| `stale_heartbeat` | `Aborted` with `STALE_HEARTBEAT` from a heartbeat older than the latest accepted report sequence |
+
+`operation` is one of `register_worker`, `heartbeat`, `acquire_work`,
+`list_assignments`, `report_phase`, `renew_leases`, `create_upload`,
+`grant_upload_part`, `finalize_upload`, `register_log_segment`, or
+`complete_attempt`. Only fixed method/error/decision combinations create series.
+Unknown paths, arbitrary error messages, IDs, and signed URLs never become labels.
+Series appear after their first rejection.
+
+For a renewal batch, `attempt_fenced` counts each fenced member, including mixed
+batches with accepted members. A session error rejects the whole batch and adds
+one `session_fenced` observation. Do not interpret the sum as a count of rejected
+RPC calls or unique jobs. Repeated stale requests/replays count each rejection.
+Accepted and `ALREADY_TERMINAL` replays, `STOP_REQUESTED`, heartbeat stop commands,
+same-sequence request conflicts, invalid requests, authentication failures,
+storage failures, and RPC deadlines do not increase these counters. They have
+different meanings and cannot be classified as stale authority merely from an
+unsuccessful gRPC status.
+
+For the observed rejection rate by operation/reason over five minutes:
+
+```promql
+sum by (operation, reason) (rate(dispatch_worker_stale_rejections_total[5m]))
+```
+
+These counters are collected only when metrics are enabled, reset at server
+restart, and do not reconstruct past rejections. They describe server-observed
+outcomes, including replies that a client may not receive. A crash before
+observation can lose a sample. Tests cover fixed labels, mixed renewal results,
+nil/mismatched responses, benign outcomes, wrong error codes, concurrent updates,
+isolated registries, real expired authority and session takeover, credential
+revocation exclusion, actual stale heartbeat traffic, and listener restart.
 
 ## Sources
 

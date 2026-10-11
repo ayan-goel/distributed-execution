@@ -30,6 +30,12 @@ func Identity(ctx context.Context) (store.WorkerIdentity, bool) {
 }
 
 type RPCObserver func(method string, code codes.Code, elapsed time.Duration)
+type RPCResultObserver func(method string, response any, err error)
+
+type ServerObservers struct {
+	RPC    RPCObserver
+	Result RPCResultObserver
+}
 
 func NewServer(pool *pgxpool.Pool, certificate tls.Certificate, clientRoots *x509.CertPool, service pb.WorkerServiceServer, observers ...RPCObserver) (*grpc.Server, error) {
 	if len(observers) > 1 {
@@ -39,6 +45,10 @@ func NewServer(pool *pgxpool.Pool, certificate tls.Certificate, clientRoots *x50
 	if len(observers) == 1 {
 		observer = observers[0]
 	}
+	return NewServerWithObservers(pool, certificate, clientRoots, service, ServerObservers{RPC: observer})
+}
+
+func NewServerWithObservers(pool *pgxpool.Pool, certificate tls.Certificate, clientRoots *x509.CertPool, service pb.WorkerServiceServer, observers ServerObservers) (*grpc.Server, error) {
 	if pool == nil || len(certificate.Certificate) == 0 || certificate.PrivateKey == nil || clientRoots == nil || service == nil {
 		return nil, errors.New("worker server requires database, service, certificate/key, and client CA trust")
 	}
@@ -96,14 +106,21 @@ func NewServer(pool *pgxpool.Pool, certificate tls.Certificate, clientRoots *x50
 		return handler(context.WithValue(ctx, identityKey{}, identity), request)
 	}
 	// Observe outside authentication so capacity, identity, and validation failures
-	// are timed too. The observer cannot replace the handler, context, or response.
+	// are visible too. Metrics inspect completed outcomes without replacing handlers.
 	instrumented := func(ctx context.Context, request any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		if observer == nil {
+		if observers.RPC == nil && observers.Result == nil {
 			return authenticate(ctx, request, info, handler)
 		}
 		started := time.Now()
 		response, err := authenticate(ctx, request, info, handler)
-		observer(info.FullMethod, status.Code(err), time.Since(started))
+		if observers.RPC != nil {
+			observers.RPC(info.FullMethod, status.Code(err), time.Since(started))
+		}
+		// Typed fencing can accompany gRPC OK. Observe the final service result
+		// without changing authentication, authority, or the reply sent to workers.
+		if observers.Result != nil {
+			observers.Result(info.FullMethod, response, err)
+		}
 		return response, err
 	}
 	server := grpc.NewServer(grpc.Creds(credentials.NewTLS(tlsConfig)), grpc.MaxRecvMsgSize(maxWorkerMessageBytes), grpc.MaxSendMsgSize(maxWorkerMessageBytes), grpc.MaxHeaderListSize(16<<10), grpc.MaxConcurrentStreams(64), grpc.ConnectionTimeout(5*time.Second), grpc.UnaryInterceptor(instrumented))

@@ -13,6 +13,7 @@ type Metrics struct {
 	registry  *prometheus.Registry
 	workerRPC *prometheus.HistogramVec
 	queueWait *prometheus.HistogramVec
+	stale     *prometheus.CounterVec
 }
 
 func New(extra ...prometheus.Collector) *Metrics {
@@ -33,12 +34,15 @@ func New(extra ...prometheus.Collector) *Metrics {
 	}, []string{"kind"})
 	queue.WithLabelValues("initial")
 	queue.WithLabelValues("retry")
+	stale := prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "dispatch_worker_stale_rejections_total", Help: "Observed stale worker rejections; fenced renewal members count individually, session and heartbeat errors count per RPC.",
+	}, []string{"operation", "reason"})
 	started := prometheus.NewGauge(prometheus.GaugeOpts{Name: "dispatch_server_start_time_seconds", Help: "Unix timestamp when this server metrics registry started."})
 	started.Set(float64(time.Now().UnixNano()) / float64(time.Second))
 	registry.MustRegister(started, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
-	registry.MustRegister(rpc, queue)
+	registry.MustRegister(rpc, queue, stale)
 	registry.MustRegister(extra...)
-	return &Metrics{registry: registry, workerRPC: rpc, queueWait: queue}
+	return &Metrics{registry: registry, workerRPC: rpc, queueWait: queue, stale: stale}
 }
 
 func (m *Metrics) Handler() http.Handler {

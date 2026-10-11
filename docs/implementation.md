@@ -5203,3 +5203,50 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   unchanged execution authority, and bounded histogram storage. No dependencies,
   migrations, or protocol changes were added.
   Evidence: `.local/verification/platform-queue-{regression,gate,vet}.log`.
+
+### R04e: Stale worker rejection counters
+
+- Added `dispatch_worker_stale_rejections_total` with eleven fixed operations and
+  three reasons: `attempt_fenced`, `session_fenced`, and `stale_heartbeat`.
+  Counts inspect typed fencing responses as well as stable protocol errors;
+  gRPC `OK` alone does not establish acceptance. Fenced renewal members count
+  individually, while an error rejecting the whole session/batch counts once.
+  Repeated stale calls count repeatedly; these are not unique-job counters.
+- Added an explicit server observer bundle while preserving the existing
+  constructor and its zero/one latency-observer behavior. The result callback
+  runs after authentication and the handler return. Compared the complete
+  capacity/authentication/identity/handler body with the preceding commit and
+  verified it is unchanged. No store transitions, schemas, or wire contracts
+  changed. The serve command shares the metrics registry with both observers.
+- Classification accepts only known method, typed response, status code, and
+  exact protocol-reason combinations. Request identities and arbitrary paths,
+  messages, storage diagnostics, or signed URLs cannot create labels. Accepted
+  or already-terminal replays, stop requests, heartbeat stop commands, conflicts,
+  malformed input, revocation/authentication failures, storage errors, and
+  deadlines do not count as stale. Disabled monitoring skips observation, and
+  restart resets counters without reconstructing rejection history.
+- Tests first failed on the missing collector, then the missing observer bundle,
+  then the missing command-level observations. Verified mixed renewal outcomes,
+  typed phase/log/completion/acquisition fencing, upload fencing errors, session
+  fencing, stale heartbeat errors, nil/mismatched responses, invalid error-code
+  combinations, bounded labels, concurrent updates, and independent registries.
+  Real mTLS tests establish expired authority, completion rejection, takeover,
+  old-session rejection, and revocation exclusion. The actual listener observes
+  a stale heartbeat and clears its counters on restart.
+- Corrected a fixture assumption before the final listener red test: a new
+  request at the same heartbeat sequence is a conflict; an older sequence is
+  stale. The corrected fixture first accepts sequence two and then rejects one.
+  Production heartbeat behavior is unchanged. Updated metrics/operator docs,
+  README, and the release checklist. Expired-attempt/retry lifecycle counters,
+  transfer/log-gap/storage-cleanup measurements, actual CPU/memory monitoring,
+  and request-limit/audit reconciliation remain open in R04.
+  Evidence: `.local/verification/platform-stale-{red,green,mtls-red,mtls-green,listener-red-final,paths-green}.log`.
+  Telemetry unit/race checks passed in 3.345 seconds; combined API/listener checks
+  passed in 5.114/3.328 seconds. The earlier listener-red log stopped on the
+  fixture conflict and does not prove the missing observation path.
+- Full race-enabled telemetry, worker API, and server suites passed in
+  3.296/21.159/178.852 seconds. Integration vet, `make test lint smoke`, and
+  diff checks passed. Review verified label bounds, status/typed-result
+  classification, batch counting, authentication preservation, unchanged wire
+  responses, no storage I/O or lifecycle writes, and reset/disabled behavior.
+  Evidence: `.local/verification/platform-stale-{regression,gate,vet}.log`.
