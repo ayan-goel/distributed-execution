@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -36,6 +37,7 @@ type serveConfig struct {
 	workerSoftScratchDev                          bool
 	objectEndpoint, objectRegion, objectBucket    string
 	objectLoopback                                bool
+	metricsListen                                 string
 	retentionInterval                             time.Duration
 	retentionBatch                                int
 }
@@ -64,6 +66,7 @@ func parseServeConfig(args []string) (serveConfig, error) {
 	f.StringVar(&c.objectRegion, "object-region", "", "S3 signing region")
 	f.StringVar(&c.objectBucket, "object-bucket", "", "versioned object bucket")
 	f.BoolVar(&c.objectLoopback, "object-dev-loopback", false, "allow plaintext loopback object storage")
+	f.StringVar(&c.metricsListen, "metrics-listen", "", "optional plaintext loopback Prometheus listener")
 	f.DurationVar(&c.retentionInterval, "retention-interval", time.Minute, "artifact, upload, dataset, and job metadata retention interval; 0 disables automatic cleanup")
 	f.IntVar(&c.retentionBatch, "retention-batch", store.MaxRetentionBatch, "maximum identities examined per retention page or storage cleanup batch")
 	if err := f.Parse(args); err != nil {
@@ -71,6 +74,16 @@ func parseServeConfig(args []string) (serveConfig, error) {
 	}
 	if f.NArg() != 0 {
 		return c, errors.New("unexpected serve arguments")
+	}
+	if c.metricsListen != "" {
+		host, port, err := net.SplitHostPort(c.metricsListen)
+		ip := net.ParseIP(host)
+		number, portErr := strconv.Atoi(port)
+		// INVARIANT: cluster metrics have no project-token authentication. Only
+		// literal loopback is allowed; DNS or wildcard binds would expose them.
+		if err != nil || ip == nil || !ip.IsLoopback() || portErr != nil || number < 0 || number > 65535 {
+			return c, errors.New("--metrics-listen requires a literal loopback IP and port 0-65535")
+		}
 	}
 	// Bound scheduler work and avoid accidental busy loops from tiny intervals.
 	if c.retentionInterval != 0 && (c.retentionInterval < time.Second || c.retentionInterval > 24*time.Hour) || c.retentionBatch < 1 || c.retentionBatch > store.MaxRetentionBatch {
@@ -196,8 +209,18 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 		}
 		defer workerListener.Close()
 	}
+	var metricsServer *http.Server
+	var metricsListener net.Listener
+	if c.metricsListen != "" {
+		metricsListener, err = net.Listen("tcp", c.metricsListen)
+		if err != nil {
+			return err
+		}
+		defer metricsListener.Close()
+		metricsServer = newMetricsServer()
+	}
 	logger := slog.New(slog.NewJSONHandler(out, nil))
-	finished := make(chan error, 2)
+	finished := make(chan error, 3)
 	go func() {
 		if c.cert != "" {
 			finished <- server.ServeTLS(listener, "", "")
@@ -208,7 +231,13 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 	if worker != nil {
 		go func() { finished <- worker.Serve(workerListener) }()
 	}
+	if metricsServer != nil {
+		go func() { finished <- metricsServer.Serve(metricsListener) }()
+	}
 	logger.Info("http_listening", "address", listener.Addr().String(), "tls", c.cert != "")
+	if metricsServer != nil {
+		logger.Info("metrics_listening", "address", metricsListener.Addr().String())
+	}
 	if worker != nil {
 		logger.Info("worker_listening", "address", workerListener.Addr().String(), "mtls", true)
 	}
@@ -275,11 +304,11 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 	<-datasetRetentionDone
 	<-datasetOrphanRetentionDone
 	<-metadataRetentionDone
-	return errors.Join(servingError, shutdownServers(server, worker, 10*time.Second))
+	return errors.Join(servingError, shutdownServers(server, worker, 10*time.Second, metricsServer))
 }
 
-func shutdownServers(server *http.Server, worker *grpc.Server, budget time.Duration) error {
-	// Stop both admission paths before the caller closes their shared pool.
+func shutdownServers(server *http.Server, worker *grpc.Server, budget time.Duration, extra ...*http.Server) error {
+	// Stop every listener before the caller closes the shared pool.
 	// Force-close after one common budget; durable request IDs resolve uncertainty.
 	ctx, cancel := context.WithTimeout(context.Background(), budget)
 	defer cancel()
@@ -289,9 +318,15 @@ func shutdownServers(server *http.Server, worker *grpc.Server, budget time.Durat
 	} else {
 		close(done)
 	}
-	httpErr := server.Shutdown(ctx)
-	if httpErr != nil {
-		_ = server.Close()
+	var httpErr error
+	for _, listener := range append([]*http.Server{server}, extra...) {
+		if listener == nil {
+			continue
+		}
+		if err := listener.Shutdown(ctx); err != nil {
+			_ = listener.Close()
+			httpErr = errors.Join(httpErr, err)
+		}
 	}
 	if worker == nil {
 		return httpErr

@@ -104,6 +104,9 @@ and retries survive restart. [Job metadata retention](docs/job-metadata-retentio
 supports frozen eligibility, expired read/replay responses, and bounded payload
 compaction. The server schedules metadata cleanup after artifact deletion is
 acknowledged, retaining recovery identities and protecting live retries.
+An optional loopback [Prometheus endpoint](docs/platform-metrics.md) exposes
+server runtime/process metrics. Platform queue, worker, and lifecycle measurements
+remain in progress.
 Remaining deployment and release gates are tracked in the
 [release checklist](docs/release-checklist.md).
 

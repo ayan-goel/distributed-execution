@@ -5038,3 +5038,35 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   real storage tests. R03 is complete within the release checklist; dedicated-Linux
   fault validation remains R05. R04 platform metrics is the next implementation
   item. The full v0.1 goal remains active and incomplete.
+
+### R04a: Optional Prometheus listener and runtime metrics
+
+- Added disabled-by-default `--metrics-listen` with literal IPv4/IPv6 loopback
+  validation. Cluster-wide metrics use a separate trusted-host boundary because
+  project tokens cannot authorize access to other projects' aggregate state.
+  Binding fails before any listener advertisement; shutdown closes all listeners
+  under the existing shared deadline, including forced closure of active requests.
+- Each server owns an isolated Prometheus registry with Go/runtime process metrics
+  and `dispatch_server_start_time_seconds`. No job, attempt, project, worker,
+  request, or storage identifiers are labels. One scrape may collect at a time;
+  HTTP responses time out after two seconds. The collector retains its slot until
+  gathering finishes, so future database collectors need their own query deadline.
+- Added the official `client_golang` v1.25.0 dependency and its required module
+  updates, including protobuf runtime v1.36.12 and Go networking/system packages.
+  Generated protocol files and generator pins remain unchanged. Cross-language
+  assignment, multipart, completion digest, and rejection parity checks passed.
+- Tests first failed on missing configuration/registry and then on unavailable
+  listener startup and bind-failure behavior. The startup harness uses a bounded
+  context so a missing implementation cannot hang the test. Verified real HTTP
+  scrapes and shutdown, independent registries, private-label exclusion, loopback
+  validation, overlapping scrape rejection, response timeout, and forced shutdown.
+- Updated platform metrics, running, README, and release-checklist documentation.
+  R04 remains open for durable state gauges, operation latency/lifecycle/transfer/
+  log measurements, and limit/audit reconciliation. These runtime metrics do not
+  measure worker CPU/memory utilization or user-provided research outputs.
+  Evidence: `.local/verification/platform-metrics-endpoint-{red,green,paths}.log`
+  and `platform-metrics-listener-{red-final,green}.log` in the same directory.
+- Full race-enabled PostgreSQL store, admission, API, worker RPC, and server
+  suites passed in 120.925, 2.047, 13.399, 19.522, and 176.398 seconds. Integration
+  vet, `make test lint smoke`, diff checks, and read-only review passed.
+  Evidence: `.local/verification/platform-metrics-endpoint-{regression,vet,gate}.log`.
