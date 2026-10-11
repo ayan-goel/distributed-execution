@@ -18,6 +18,7 @@ import (
 	"dispatch.local/dispatch/internal/admission"
 	"dispatch.local/dispatch/internal/api"
 	"dispatch.local/dispatch/internal/store"
+	"dispatch.local/dispatch/internal/telemetry"
 	"dispatch.local/dispatch/internal/workerapi"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -172,6 +173,14 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 		}
 		server.TLSConfig.Certificates = []tls.Certificate{certificate}
 	}
+	var metrics *telemetry.Metrics
+	var observeWorkerRPC workerapi.RPCObserver
+	if c.metricsListen != "" {
+		// The worker listener and scraper must share one per-server registry.
+		// Disabled monitoring does not collect or retain request observations.
+		metrics = telemetry.New(telemetry.NewPlatformCollector(ctx, pool))
+		observeWorkerRPC = metrics.ObserveWorkerRPC
+	}
 	var worker *grpc.Server
 	if c.workerListen != "" {
 		certificate, err := tls.LoadX509KeyPair(c.workerCert, c.workerKey)
@@ -191,7 +200,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 		if !roots.AppendCertsFromPEM(body) {
 			return errors.New("worker client CA bundle contains no valid certificates")
 		}
-		worker, err = workerapi.NewServer(pool, certificate, roots, workerapi.NewService(pool, c.acquisitionPolicy(), objects))
+		worker, err = workerapi.NewServer(pool, certificate, roots, workerapi.NewService(pool, c.acquisitionPolicy(), objects), observeWorkerRPC)
 		if err != nil {
 			return err
 		}
@@ -217,7 +226,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 			return err
 		}
 		defer metricsListener.Close()
-		metricsServer = newMetricsServer(ctx, pool)
+		metricsServer = newMetricsServer(metrics)
 	}
 	logger := slog.New(slog.NewJSONHandler(out, nil))
 	finished := make(chan error, 3)

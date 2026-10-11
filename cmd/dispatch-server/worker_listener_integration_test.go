@@ -24,7 +24,8 @@ func TestControlPlaneCommandServesHTTPAndMTLSWorkers(t *testing.T) {
 	configureServerTestDatabase(t)
 	p := testWorkerPKI(t)
 	id := provisionTestWorker(t, p)
-	args := []string{"serve", "--dev-insecure", "--listen", "127.0.0.1:0", "--allow-registry", "index.docker.io", "--worker-listen", "127.0.0.1:0", "--worker-tls-cert", p.serverCert, "--worker-tls-key", p.serverKey, "--worker-client-ca", p.ca}
+	args := []string{"serve", "--dev-insecure", "--listen", "127.0.0.1:0", "--metrics-listen", "127.0.0.1:0", "--allow-registry", "index.docker.io", "--worker-listen", "127.0.0.1:0", "--worker-tls-cert", p.serverCert, "--worker-tls-key", p.serverKey, "--worker-client-ca", p.ca}
+	var metricsAddress string
 	start := func() (string, pb.WorkerServiceClient, func()) {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
@@ -33,7 +34,7 @@ func TestControlPlaneCommandServesHTTPAndMTLSWorkers(t *testing.T) {
 		go func() { err := run(ctx, args, writer); _ = writer.CloseWithError(err); done <- err }()
 		decoder := json.NewDecoder(reader)
 		addresses := map[string]string{}
-		for range 2 {
+		for range 3 {
 			var event struct{ Msg, Address string }
 			if err := decoder.Decode(&event); err != nil {
 				cancel()
@@ -41,6 +42,7 @@ func TestControlPlaneCommandServesHTTPAndMTLSWorkers(t *testing.T) {
 			}
 			addresses[event.Msg] = event.Address
 		}
+		metricsAddress = "http://" + addresses["metrics_listening"] + "/metrics"
 		conn, err := grpc.NewClient(addresses["worker_listening"], grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{RootCAs: p.roots, Certificates: []tls.Certificate{p.client}, MinVersion: tls.VersionTLS13})))
 		if err != nil {
 			cancel()
@@ -84,8 +86,32 @@ func TestControlPlaneCommandServesHTTPAndMTLSWorkers(t *testing.T) {
 	if reply, err := client.Heartbeat(ctx, h); err != nil || reply.GetDrain() || reply.GetReconcile() {
 		t.Fatal("command listener did not register a ready host", err)
 	}
+	if _, err := client.AcquireWork(ctx, &pb.AcquireWorkRequest{Session: session.Session, RequestId: uuid.NewString()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.RenewLeases(ctx, &pb.RenewLeasesRequest{Session: session.Session, RequestId: uuid.NewString()}); status.Code(err) != codes.InvalidArgument {
+		t.Fatal("invalid renewal changed its wire result", err)
+	}
+	response, err = httpClient.Get(metricsAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	_ = response.Body.Close()
+	if err != nil || response.StatusCode != 200 || !bytes.Contains(body, []byte(`dispatch_worker_rpc_duration_seconds_count{code="OK",operation="acquire_work"} 1`)) || !bytes.Contains(body, []byte(`dispatch_worker_rpc_duration_seconds_count{code="InvalidArgument",operation="renew_leases"} 1`)) {
+		t.Fatal("command did not share worker observations with metrics listener", response.StatusCode, err, string(body))
+	}
 	stop()
 	_, client, _ = start()
+	response, err = httpClient.Get(metricsAddress)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err = io.ReadAll(io.LimitReader(response.Body, 1<<20))
+	_ = response.Body.Close()
+	if err != nil || response.StatusCode != 200 || bytes.Contains(body, []byte("dispatch_worker_rpc_duration_seconds_count{")) {
+		t.Fatal("command restart retained previous RPC histogram", response.StatusCode, err, string(body))
+	}
 	if recovered, err := client.RegisterWorker(ctx, r); err != nil || recovered.GetSessionGeneration() != 1 || recovered.GetCleanupRequired() {
 		t.Fatal("command restart lost durable worker session", err)
 	}

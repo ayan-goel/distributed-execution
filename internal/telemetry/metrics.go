@@ -9,17 +9,27 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-type Metrics struct{ registry *prometheus.Registry }
+type Metrics struct {
+	registry  *prometheus.Registry
+	workerRPC *prometheus.HistogramVec
+}
 
 func New(extra ...prometheus.Collector) *Metrics {
 	// Each server owns its registry. Process-global registration would mix
 	// observations across embedded servers and collide during tests/restarts.
 	registry := prometheus.NewRegistry()
+	// Millisecond buckets distinguish normal local control-plane calls, while
+	// the upper buckets cover the five-second worker RPC budget and overruns.
+	rpc := prometheus.NewHistogramVec(prometheus.HistogramOpts{
+		Name: "dispatch_worker_rpc_duration_seconds", Help: "Server handling duration for acquisition and batched lease renewal RPCs, including authentication; excludes network transit.",
+		Buckets: []float64{0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10},
+	}, []string{"operation", "code"})
 	started := prometheus.NewGauge(prometheus.GaugeOpts{Name: "dispatch_server_start_time_seconds", Help: "Unix timestamp when this server metrics registry started."})
 	started.Set(float64(time.Now().UnixNano()) / float64(time.Second))
 	registry.MustRegister(started, collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
+	registry.MustRegister(rpc)
 	registry.MustRegister(extra...)
-	return &Metrics{registry: registry}
+	return &Metrics{registry: registry, workerRPC: rpc}
 }
 
 func (m *Metrics) Handler() http.Handler {

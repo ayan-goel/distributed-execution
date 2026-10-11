@@ -9,8 +9,9 @@ the §18 request-limit and operator/token audit checks. These are separate from
 user-provided research results in `metrics.json`.
 
 The endpoint exports runtime metrics and durable queue, attempt, reservation,
-and recorded worker-health gauges. RPC/HTTP latency histograms, lifecycle counters,
-transfer/log measurements, storage cleanup backlog, actual host CPU/memory
+and recorded worker-health gauges, plus acquisition/renewal RPC latency histograms.
+Queue-wait and HTTP latency, lifecycle counters, transfer/log measurements,
+storage cleanup backlog, actual host CPU/memory
 monitoring, and the limit/audit reconciliation remain to be implemented.
 R04 remains incomplete until every required measurement has evidence.
 
@@ -31,11 +32,10 @@ Each server creates an isolated registry, allowing restart/tests without global
 registration collisions. Metrics never contain job, attempt, project, worker,
 request, object/version, URL, or user-supplied label values.
 
-Future latency measurements will use histograms with fixed buckets and
-operation/result labels drawn from finite internal enums. Resource reservations
+Latency histograms use fixed buckets and operation/result labels drawn from
+finite internal enums. Resource reservations
 remain distinct from actual CPU/memory measurements; reserved capacity is not
-observed utilization. In-memory
-request counters/histograms will reset on server restart, while database snapshots
+observed utilization. In-memory request histograms reset on server restart, while database snapshots
 describe current durable state.
 
 ## Current endpoint
@@ -100,6 +100,55 @@ tests cover empty clusters, phase transitions, cancelled jobs, retries, disabled
 projects, quarantine/release, reduced capacity, shared hosts, health flags,
 uncommitted changes, row-lock independence, SQL timeout, and exhausted pools.
 The real listener is tested through a blocked database scrape and recovery.
+
+## Acquisition and lease-renewal latency
+
+`dispatch_worker_rpc_duration_seconds` exports classic histogram `_bucket`,
+`_sum`, and `_count` series. `operation` is `acquire_work` or `renew_leases`;
+`code` is a canonical gRPC status name. Unknown numeric codes become `Unknown`,
+and other RPC methods do not create series. Request IDs, error messages, and
+raw method paths are never labels. Series appear after their first observation.
+
+Timing starts when the server interceptor receives a decoded RPC and ends when
+authentication and the service handler return. It includes capacity checks,
+certificate identity lookup, validation, database work, and assignment input
+grant signing. It excludes the TLS handshake, request decoding, response encoding,
+network transit, and subsequent worker image/input staging. Transport failures
+that never reach the interceptor are outside this measurement.
+
+Each call counts once, including retries/replays and empty queue responses.
+A renewal batch is one call regardless of its number of attempts. `code=OK`
+means the RPC returned successfully; its application decision may still be
+no work, fenced, stop requested, or already terminal. These counts are not new
+assignments, accepted renewals, or stale-report rejection counters. Separate
+lifecycle/outcome instrumentation remains pending.
+
+Bucket boundaries in seconds are `0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025,
+0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10`, plus `+Inf`. They resolve millisecond-scale
+calls and cover the five-second worker RPC budget and overruns. Observation uses
+Go's monotonic elapsed time; every completed call is retained in the distribution.
+The bucket layout is fixed across server instances so their histograms aggregate.
+
+For the approximate p95 of successful calls by operation over five minutes:
+
+```promql
+histogram_quantile(0.95,
+  sum by (le, operation) (
+    rate(dispatch_worker_rpc_duration_seconds_bucket{code="OK"}[5m])
+  )
+)
+```
+
+Check `_count` for sample volume. Quantiles interpolate within buckets, so sparse
+traffic and coarse buckets limit precision; this is not an exact per-call trace.
+See the [Prometheus histogram guidance](https://prometheus.io/docs/practices/histograms/).
+Histograms are held only when `--metrics-listen` is enabled and reset on server
+restart; durable platform gauges still reconstruct state from PostgreSQL.
+
+Tests cover bucket/count/sum values, fixed labels, concurrent observation, isolated
+registries, real mTLS acquisition/renewal/replay/fencing/revocation, a deadline
+while a renewal waits on an attempt lock, and command-level scrape/restart wiring.
+The blocked renewal leaves its lease and durable request history unchanged.
 
 ## Sources
 

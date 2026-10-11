@@ -17,6 +17,7 @@ import (
 	pb "dispatch.local/dispatch/gen/dispatch/worker/v1"
 	"dispatch.local/dispatch/internal/spec"
 	"dispatch.local/dispatch/internal/store"
+	"dispatch.local/dispatch/internal/telemetry"
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -37,9 +38,11 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var metrics *telemetry.Metrics
 	start := func() (pb.WorkerServiceClient, func()) {
 		t.Helper()
-		server, err := NewServer(pool, serverCert, roots, NewService(pool, store.AcquisitionPolicy{}, nil))
+		metrics = telemetry.New()
+		server, err := NewServer(pool, serverCert, roots, NewService(pool, store.AcquisitionPolicy{}, nil), metrics.ObserveWorkerRPC)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,6 +143,36 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	var renewedExpiry time.Time
 	if err = pool.QueryRow(ctx, "SELECT lease_expires_at FROM attempts WHERE id=$1", assignment.Authority.AttemptId).Scan(&renewedExpiry); err != nil {
 		t.Fatal(err)
+	}
+	assertRPCMetric(t, metrics, "acquire_work", "OK", 3)
+	assertRPCMetric(t, metrics, "acquire_work", "PermissionDenied", 1)
+	assertRPCMetric(t, metrics, "renew_leases", "OK", 1)
+	blocker, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer blocker.Rollback(context.Background())
+	if _, err := blocker.Exec(ctx, "SELECT id FROM attempts WHERE id=$1 FOR UPDATE", assignment.Authority.AttemptId); err != nil {
+		t.Fatal(err)
+	}
+	short, cancelShort := context.WithTimeout(ctx, 100*time.Millisecond)
+	blockedRenewal := proto.Clone(renewal).(*pb.RenewLeasesRequest)
+	blockedRenewal.RequestId = uuid.NewString()
+	_, err = client.RenewLeases(short, blockedRenewal)
+	cancelShort()
+	if status.Code(err) != codes.DeadlineExceeded {
+		t.Fatal("blocked renewal did not expire", err)
+	}
+	assertRPCMetric(t, metrics, "renew_leases", "DeadlineExceeded", 1)
+	if err := blocker.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var afterDeadline time.Time
+	var cancelledRequests int
+	if err := pool.QueryRow(ctx, `SELECT lease_expires_at,
+		(SELECT count(*) FROM worker_lease_requests WHERE request_id=$2)
+		FROM attempts WHERE id=$1`, assignment.Authority.AttemptId, blockedRenewal.RequestId).Scan(&afterDeadline, &cancelledRequests); err != nil || !afterDeadline.Equal(renewedExpiry) || cancelledRequests != 0 {
+		t.Fatal("deadline observation changed lease authority or retained a failed request", afterDeadline, cancelledRequests, err)
 	}
 	for _, tc := range []struct {
 		change func(*pb.RenewLeasesRequest)
@@ -250,6 +283,7 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	if expired, err := client.RenewLeases(ctx, renewal); err != nil || len(expired.GetResults()) != 1 || expired.Results[0].Decision != pb.Decision_FENCED || expired.Results[0].RemainingMs != 0 || expired.Results[0].PhaseRemainingMs != 0 {
 		t.Fatal("expired renewal returned authority", expired, err)
 	}
+	assertRPCMetric(t, metrics, "renew_leases", "OK", 2)
 	if page, err := client.ListAssignments(ctx, listing); err != nil || len(page.GetAssignments()) != 0 {
 		t.Fatal("expired assignment appeared in inventory", page, err)
 	}
@@ -286,6 +320,7 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	if _, err := client.RenewLeases(ctx, renewal); status.Code(err) != codes.Unauthenticated {
 		t.Fatal("revoked credential replayed renewal", err)
 	}
+	assertRPCMetric(t, metrics, "renew_leases", "Unauthenticated", 1)
 	if _, err := client.ReportPhase(ctx, phase); status.Code(err) != codes.Unauthenticated {
 		t.Fatal("revoked credential replayed phase", err)
 	}

@@ -5110,3 +5110,42 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   and diff checks passed after that correction. Reviewed snapshot consistency,
   capacity accounting, cancellation, fixed labels, and error privacy.
   Evidence: `.local/verification/platform-state-{regression,gate,vet,final-gate,final-vet}.log`.
+
+### R04c: Acquisition and renewal RPC latency
+
+- Added `dispatch_worker_rpc_duration_seconds` with fixed millisecond-to-ten-second
+  buckets and bounded `operation`/gRPC `code` labels. Only acquisition and batched
+  renewal calls are recorded; arbitrary paths and invalid numeric status values
+  cannot expand cardinality. Counts include replays, no work, typed rejections,
+  validation/authentication failures, and completed deadline failures. A successful
+  transport status is not proof of assignment or accepted renewal.
+- Added an optional observation callback around the existing worker authentication
+  interceptor. It receives only method/status/elapsed time and cannot substitute
+  the handler, context, or response. Existing constructors remain valid; ambiguous
+  multiple observers are rejected. Certificate checks, capacity lanes, timeouts,
+  request identity binding, and service behavior remain in the same order.
+- The serve command shares one per-server registry between worker observations
+  and the loopback scraper. Disabled metrics skip observation; restart clears
+  histograms while durable gauges reconstruct PostgreSQL state. Elapsed time uses
+  Go's monotonic clock and covers authentication/service handling, including grant
+  signing, but excludes TLS/encoding/network time and subsequent worker staging.
+- Tests first failed on the missing observer method, then missing constructor
+  support, then missing command-level observations. Histogram tests verify exact
+  bucket/count/sum values, concurrent updates, label limits, and isolated registries.
+  Real mTLS tests verify assignment/no-work/replay counts, permission denial,
+  successful renewal, typed fencing, and live revocation. A renewal blocked on an
+  attempt row records `DeadlineExceeded` while retaining neither an extended
+  lease nor a failed request row. Command tests verify actual scrape values and
+  histogram reset across restart.
+- Added operator documentation for labels, buckets, measurement boundaries, and
+  an approximate p95 query with sample-volume/precision limits. Updated README and
+  the release checklist. Queue-wait latency, lifecycle/outcome counters, transfers,
+  log gaps, storage cleanup backlog, actual host CPU/memory monitoring, and
+  request-rate/audit reconciliation remain open within R04.
+  Evidence: `.local/verification/platform-rpc-{red,green,mtls-red,mtls-green,deadline,listener-red,listener-green,observer-config}.log`.
+- Full race-enabled telemetry, worker API, and server suites passed in
+  3.443/18.310/176.992 seconds. Integration vet, `make test lint smoke`, the
+  observer-configuration test, and diff checks passed. Review verified the existing
+  authentication/capacity/identity/handler body is byte-identical after extraction;
+  observation preserves responses/errors and cannot introduce unbounded labels.
+  Additional evidence: `.local/verification/platform-rpc-{regression,vet,gate}.log`.

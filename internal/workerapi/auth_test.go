@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"math/big"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +15,12 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+func TestWorkerServerRejectsAmbiguousObservers(t *testing.T) {
+	if _, err := NewServer(nil, tls.Certificate{}, nil, nil, nil, nil); err == nil || !strings.Contains(err.Error(), "at most one") {
+		t.Fatal("ambiguous observer configuration was accepted", err)
+	}
+}
 
 func testCA(t *testing.T) (tls.Certificate, *x509.CertPool) {
 	t.Helper()

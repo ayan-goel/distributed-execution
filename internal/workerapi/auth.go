@@ -29,7 +29,16 @@ func Identity(ctx context.Context) (store.WorkerIdentity, bool) {
 	return id, ok
 }
 
-func NewServer(pool *pgxpool.Pool, certificate tls.Certificate, clientRoots *x509.CertPool, service pb.WorkerServiceServer) (*grpc.Server, error) {
+type RPCObserver func(method string, code codes.Code, elapsed time.Duration)
+
+func NewServer(pool *pgxpool.Pool, certificate tls.Certificate, clientRoots *x509.CertPool, service pb.WorkerServiceServer, observers ...RPCObserver) (*grpc.Server, error) {
+	if len(observers) > 1 {
+		return nil, errors.New("worker server accepts at most one RPC observer")
+	}
+	var observer RPCObserver
+	if len(observers) == 1 {
+		observer = observers[0]
+	}
 	if pool == nil || len(certificate.Certificate) == 0 || certificate.PrivateKey == nil || clientRoots == nil || service == nil {
 		return nil, errors.New("worker server requires database, service, certificate/key, and client CA trust")
 	}
@@ -38,7 +47,7 @@ func NewServer(pool *pgxpool.Pool, certificate tls.Certificate, clientRoots *x50
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{certificate}, ClientCAs: clientRoots.Clone(), ClientAuth: tls.RequireAndVerifyClientCert}
 	slots := make(chan struct{}, 256)
 	largeFinalizations := make(chan struct{}, 4)
-	server := grpc.NewServer(grpc.Creds(credentials.NewTLS(tlsConfig)), grpc.MaxRecvMsgSize(maxWorkerMessageBytes), grpc.MaxSendMsgSize(maxWorkerMessageBytes), grpc.MaxHeaderListSize(16<<10), grpc.MaxConcurrentStreams(64), grpc.ConnectionTimeout(5*time.Second), grpc.UnaryInterceptor(func(ctx context.Context, request any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+	authenticate := func(ctx context.Context, request any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		capacity := slots
 		budget := 5 * time.Second
 		if r, ok := request.(*pb.FinalizeUploadRequest); ok && r.GetObject().GetSizeBytes() > uint64(store.MaxUploadBytes) && r.GetObject().GetSizeBytes() <= uint64(store.MaxMultipartUploadBytes) {
@@ -85,7 +94,19 @@ func NewServer(pool *pgxpool.Pool, certificate tls.Certificate, clientRoots *x50
 			return nil, err
 		}
 		return handler(context.WithValue(ctx, identityKey{}, identity), request)
-	}))
+	}
+	// Observe outside authentication so capacity, identity, and validation failures
+	// are timed too. The observer cannot replace the handler, context, or response.
+	instrumented := func(ctx context.Context, request any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
+		if observer == nil {
+			return authenticate(ctx, request, info, handler)
+		}
+		started := time.Now()
+		response, err := authenticate(ctx, request, info, handler)
+		observer(info.FullMethod, status.Code(err), time.Since(started))
+		return response, err
+	}
+	server := grpc.NewServer(grpc.Creds(credentials.NewTLS(tlsConfig)), grpc.MaxRecvMsgSize(maxWorkerMessageBytes), grpc.MaxSendMsgSize(maxWorkerMessageBytes), grpc.MaxHeaderListSize(16<<10), grpc.MaxConcurrentStreams(64), grpc.ConnectionTimeout(5*time.Second), grpc.UnaryInterceptor(instrumented))
 	pb.RegisterWorkerServiceServer(server, service)
 	return server, nil
 }
