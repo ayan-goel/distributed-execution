@@ -53,7 +53,8 @@ func ResolveDatasetNames(ctx context.Context, pool *pgxpool.Pool, projectID stri
 	if !enabled {
 		return nil, ErrDisabled
 	}
-	rows, err := tx.Query(ctx, `SELECT d.id::text,d.name,u.object_key,u.size_bytes,u.sha256,d.object_version,d.manifest
+	rows, err := tx.Query(ctx, `SELECT d.id::text,d.name,u.object_key,u.size_bytes,u.sha256,d.object_version,d.manifest,
+        EXISTS(SELECT 1 FROM dataset_tombstones t WHERE t.dataset_id=d.id)
 		FROM datasets d JOIN dataset_uploads u ON u.id=d.upload_id AND u.project_id=d.project_id
 		WHERE d.project_id=$1 AND d.name=ANY($2::text[])`, projectID, requested)
 	if err != nil {
@@ -63,10 +64,15 @@ func ResolveDatasetNames(ctx context.Context, pool *pgxpool.Pool, projectID stri
 	for rows.Next() {
 		var binding DatasetBinding
 		var manifest []byte
+		var removed bool
 		if err := rows.Scan(&binding.ID, &binding.Name, &binding.Object.Key, &binding.Object.Size,
-			&binding.Object.SHA256, &binding.Object.Version, &manifest); err != nil {
+			&binding.Object.SHA256, &binding.Object.Version, &manifest, &removed); err != nil {
 			rows.Close()
 			return nil, err
+		}
+		if removed {
+			rows.Close()
+			return nil, ErrDatasetRemoved
 		}
 		if err := json.Unmarshal(manifest, &binding.Manifest); err != nil {
 			rows.Close()

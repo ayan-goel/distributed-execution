@@ -239,3 +239,24 @@ on reapply while preserving active execution ownership and deadlines.
 Real PostgreSQL tests cover singleton/FK/time constraints, populated rollback and
 upgrade, cross-connection rotation, concurrent acquisitions, and rollback when an
 acquisition response write fails after the cursor update.
+
+## Explicit dataset removal (R03o)
+
+Migration `0029` adds durable `dataset_tombstones`. Immutable registrations and
+their generated upload keys remain referenced by foreign keys, preserving exact
+deletion authority. Removal and its operator audit event commit together. Retained
+job input references prevent removal, including terminal jobs whose inputs support
+retries and history. Tombstone identity/time cannot change or disappear; confirmed
+deletion cannot regress. Populated removal evidence prevents downgrade.
+
+Input insertion takes a shared dataset row lock; removal takes an exclusive lock
+before checking references. Checks after lock acquisition use fresh READ COMMITTED
+snapshots. Both triggers reject other isolation levels because an older snapshot
+could hide a reference or removal that committed while waiting. Application
+transactions use the supported default. The trigger covers direct inserts, stale
+resolved IDs, individual jobs, sweep children, and copied retry inputs.
+
+Tests verify both actual lock/commit orders, both stale REPEATABLE READ bypasses,
+unchanged registrations across upgrade, immutable removal evidence, downgrade
+refusal, and rollback of rejected job/sweep admissions. Physical dataset deletion
+is not yet scheduled.

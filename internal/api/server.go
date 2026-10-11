@@ -102,6 +102,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case strings.HasPrefix(r.URL.Path, "/v1/datasets/") && r.Method == http.MethodDelete:
+		s.removeDataset(w, r, p)
 	case r.URL.Path == "/v1/workers" && r.Method == http.MethodGet:
 		s.listWorkers(w, r, p)
 	case r.URL.Path == "/v1/jobs" && r.Method == http.MethodGet:
@@ -258,6 +260,10 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, p store.Principa
 
 func (s *Server) storeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, store.ErrDatasetInUse):
+		fail(w, 409, "DATASET_IN_USE", "dataset is referenced by retained jobs", false)
+	case errors.Is(err, store.ErrDatasetRemoved):
+		fail(w, 410, "DATASET_REMOVED", "dataset has been removed", false)
 	case errors.Is(err, store.ErrConflict):
 		fail(w, 409, "CONFLICT", "idempotency key has a different request", false)
 	case errors.Is(err, store.ErrNotFound):

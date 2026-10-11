@@ -173,7 +173,7 @@ func SubmitJobResolved(ctx context.Context, pool *pgxpool.Pool, key, requestHash
 			WHERE d.id=$5 AND d.project_id=$2 AND d.name=$6`,
 			id, projectID, position, job.Spec.Inputs[position].MountPath, binding.ID, binding.Name)
 		if err != nil {
-			return JobRecord{}, err
+			return JobRecord{}, datasetBindingError(err)
 		}
 		if tag.RowsAffected() != 1 {
 			return JobRecord{}, ErrNotFound

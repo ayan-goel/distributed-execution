@@ -75,7 +75,8 @@ sh scripts/test-objectstore.sh .tools/go/bin/go test -race -tags integration \
 ```
 
 Evidence: `.local/verification/retention-delete-{red,green,storage-final,vet,gate}.log`.
-Dataset removal and metadata expiry remain unimplemented. Scheduled multipart
+Physical dataset cleanup and metadata expiry remain unimplemented; explicit removal
+is covered in R03o. Scheduled multipart
 reconciliation is covered in R03j; completed-object cleanup is covered in R03m–R03n.
 
 ## Verified metadata foundation (R03b)
@@ -172,7 +173,8 @@ eight concurrent processors, bounded arguments, and cancellation after confirmed
 deletion but before database acknowledgement. Evidence:
 `.local/verification/retention-cleanup-{red,green,races,storage-final,store,vet,gate}.log`.
 These batches are connected to periodic server scheduling below. Orphan/multipart
-reconciliation, dataset removal, and metadata expiry still remain required work.
+reconciliation are covered below. Physical dataset cleanup and metadata expiry
+remain required work; explicit removal is covered in R03o.
 
 ## Periodic server scheduling (R03e)
 
@@ -243,8 +245,8 @@ another audit event. Commands have a 20-second budget and redact database failur
 
 Successful and other terminal-attempt artifact periods affect the running cleanup
 loop. The orphan period controls scheduled multipart eligibility/aborts and
-completed-object cleanup (R03h–R03n below). Job metadata expiry and explicit
-dataset removal remain pending.
+completed-object cleanup (R03h–R03n below). Explicit dataset removal is covered in
+R03o; physical dataset cleanup and job metadata expiry remain pending.
 
 PostgreSQL command tests verify defaults, both inclusive bounds, fresh-pool
 persistence, disabled projects, isolation, exact audit counts, unknown projects,
@@ -515,3 +517,38 @@ failure, reclaims a late completed version after restart, and preserves verified
 and neighboring bytes. Unconfigured and disabled modes preserve all fixture bytes.
 The existing real artifact and multipart server gates cover coexistence. Evidence:
 `.local/verification/retention-orphan-server-{red,green,regression,storage-fixed,vet,gate}.log`.
+
+## Explicit dataset removal and reference protection (R03o)
+
+An operator can remove an unreferenced registered dataset with
+`dispatch dataset remove <dataset-id> [--json]` or `DELETE /v1/datasets/{id}`.
+Migration `0029` records an irreversible removal timestamp and a nullable physical
+deletion acknowledgement. Repeating removal returns the original timestamp and
+does not duplicate the audit event. Dataset names and immutable registration
+identity remain reserved. This slice records intent; it does not delete stored
+bytes or schedule dataset cleanup.
+
+Any retained job input blocks removal with `409 DATASET_IN_USE`, including terminal
+history needed for retries. There is no force mode. Removal locks the dataset
+against input admission; database triggers enforce both directions even when a
+job or sweep resolved inputs earlier. These dependency writes require read-committed
+isolation so a check after a lock wait sees the other writer's committed state.
+Higher isolation levels fail closed rather than use a stale snapshot.
+
+Removed datasets return `410 DATASET_REMOVED` during resolution, registration
+replay, and upload-grant replay. Grant issuance rechecks after signing to detect
+removal during storage I/O. Existing signed capabilities still require a grace
+period in the future physical cleanup executor. Stale job and sweep admission
+rolls back all children and idempotency claims. Operator authorization is checked
+and held through removal; cross-project IDs remain inaccessible.
+
+Race-enabled PostgreSQL tests cover both actual lock/commit orders, stale snapshots,
+replay, audit counts, reference preservation, migration preservation, and downgrade
+refusal. HTTP/CLI tests cover scoped roles, empty-body/query contracts, stable
+replays, pending cleanup output, and removal during signing. Full store/API race
+suites, integration vet, `make test lint smoke`, and real dataset registration
+passed. Evidence:
+`.local/verification/retention-dataset-removal-{regression,gate,vet,storage,sweep}.log`.
+
+Next: exact-version dataset deletion and server scheduling. Metadata expiry and
+broader release gates remain open; R03 and v0.1 are incomplete.

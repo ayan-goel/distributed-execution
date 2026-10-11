@@ -95,8 +95,9 @@ with durable retries and rescans for late uploads. Verified versions stay protec
 until their normal artifact retention expires.
 Operators can
 [inspect and replace project retention policies](docs/running.md#project-retention).
-Explicit dataset removal, metadata expiry, and remaining deployment fault gates
-remain open.
+Operators can record idempotent removal of unreferenced datasets; admission and
+upload replays reject removed registrations. Physical dataset deletion, metadata
+expiry, and remaining deployment fault gates remain open.
 
 ## Development
 

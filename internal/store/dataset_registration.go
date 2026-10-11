@@ -189,6 +189,9 @@ func lookupDataset(ctx context.Context, db rowQuerier, projectID, uploadID strin
 	if err != nil {
 		return DatasetRecord{}, false, err
 	}
+	if err := CheckDatasetUploadAvailable(ctx, db, projectID, uploadID); err != nil {
+		return DatasetRecord{}, false, err
+	}
 	if !enabled {
 		return DatasetRecord{}, false, ErrDisabled
 	}

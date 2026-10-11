@@ -33,6 +33,7 @@ const usage = `usage:
   dispatch logs JOB_ID [--follow] [--stream stdout|stderr]
   dispatch artifacts download JOB_ID NAME --output FILE [--json]
   dispatch dataset upload DIRECTORY --name NAME [--request-id UUID] [--resume-version VERSION] [--json]
+  dispatch dataset remove DATASET_ID [--json]
 
 Configure DISPATCH_URL and DISPATCH_TOKEN for server commands.
 Set DISPATCH_DEV_INSECURE=1 only for literal-loopback HTTP development.
@@ -70,6 +71,9 @@ func run(ctx context.Context, args []string, getenv func(string) string, out, er
 		return runSweep(ctx, args, getenv, out, errout)
 	}
 	if args[0] == "dataset" {
+		if args[1] == "remove" {
+			return removeDataset(ctx, args, getenv, out)
+		}
 		return uploadDataset(ctx, args, getenv, out, errout)
 	}
 	if args[0] == "logs" {

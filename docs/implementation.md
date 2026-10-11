@@ -4660,3 +4660,30 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Updated README, operator/development guides, multipart/retention contracts, and
   release checklist. Next: explicit dataset removal with reference protection.
   Metadata expiry and broader release gates remain open; R03 and v0.1 are incomplete.
+
+### R03o: Explicit dataset removal with reference protection
+
+- Migration `0029` persists immutable removal evidence for registered datasets.
+  Operator-only `DELETE /v1/datasets/{id}` and `dispatch dataset remove` return the
+  original timestamp on replay and audit only the first removal. Names remain
+  reserved; any retained job input blocks removal. `deletedAt` remains null until
+  a future executor confirms physical deletion. No storage deletion runs here.
+- Dataset ownership locks serialize removal with job/sweep input insertion.
+  Triggers protect direct writers and stale resolution; rejected admission rolls
+  back children and idempotency claims. Removed datasets reject resolution,
+  registration replay, and upload-grant replay. Signing rechecks availability
+  after storage I/O; live scoped operator authorization is held through removal.
+- Both commit-order tests use observed PostgreSQL lock waits. Review identified
+  a stale-snapshot hole under repeatable-read isolation; both directions reproduced
+  before the fix. Dependency-write triggers now require read-committed isolation,
+  matching application transactions, and both regressions pass. Migration tests
+  preserve existing registration and refuse downgrade once removal evidence exists.
+- Actual HTTP/CLI tests verify roles, project scope, request validation, stable
+  replay, and pending-cleanup output. Full race-enabled store/API suites passed
+  in 81.725/11.822 seconds. Integration vet, `make test lint smoke`, the real
+  storage registration gate (2.807 seconds), and sweep rollback (1.507 seconds)
+  passed. Evidence:
+  `.local/verification/retention-dataset-removal-{regression,gate,vet,storage,sweep}.log`.
+  Updated README, API/database/operator/retention docs, and release checklist.
+  Next: exact-version dataset deletion and server scheduling. Metadata expiry and
+  broader release gates remain open; R03 and v0.1 are incomplete.

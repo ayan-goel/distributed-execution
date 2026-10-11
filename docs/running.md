@@ -208,7 +208,8 @@ visit seeds at most 16 known versions, lists one 16-entry page, and attempts at 
 repeat after one minute to find late writes. Each cleanup domain has a separate
 loop and storage budget. Shutdown cancels and joins all three loops before pool
 closure. Zero disables scheduling without reversing existing expiration decisions.
-Explicit dataset removal and metadata expiry remain pending.
+Dataset removal records are now available through the operator command below;
+physical dataset deletion and metadata expiry remain pending.
 
 ## Submit and inspect from the CLI
 
@@ -335,6 +336,21 @@ verifies it into its private cache, refreshes signed grants before staging, and
 mounts the declared path read-only. Configure versioned object storage for both
 registration and execution. See [HTTP dataset admission](http-api.md) and
 [worker cache configuration](worker-agent.md).
+
+With a project operator token, remove an unreferenced registration using the ID
+returned by upload:
+
+```sh
+bin/dispatch dataset remove DATASET_UUID --json
+```
+
+Any retained job reference blocks removal with `DATASET_IN_USE`, including terminal
+history used for retries. There is no force option. Removal is irreversible and
+idempotent: its name stays reserved, new jobs cannot bind it, and old upload or
+registration replays return `DATASET_REMOVED`. The response distinguishes the
+removal time from nullable `deletedAt`; the CLI reports `cleanup pending` while
+bytes remain. Physical dataset cleanup is the next retention slice and is not
+yet scheduled.
 
 For a successfully completed job with an accepted output named `result`:
 

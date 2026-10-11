@@ -144,7 +144,7 @@ func SubmitSweepResolved(ctx context.Context, pool *pgxpool.Pool, key, requestHa
 				SELECT $1,$2,$3,d.id,$4 FROM datasets d WHERE d.id=$5 AND d.project_id=$2 AND d.name=$6`,
 				childID, projectID, position, child.Spec.Inputs[position].MountPath, binding.ID, binding.Name)
 			if err != nil {
-				return SweepRecord{}, err
+				return SweepRecord{}, datasetBindingError(err)
 			}
 			if tag.RowsAffected() != 1 {
 				return SweepRecord{}, ErrNotFound

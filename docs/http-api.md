@@ -20,6 +20,7 @@
 | `GET /v1/attempts/{id}/logs` | read | Registered log ranges, frozen completion gaps, a stream cursor, and exact-version, 60-second download grants |
 | `POST /v1/datasets/uploads` | submit | Reserve a project-owned dataset key and return a 60-second upload grant |
 | `POST /v1/datasets/uploads/{id}/complete` | submit | Verify one exact object version and register the immutable dataset |
+| `DELETE /v1/datasets/{id}` | operator | Idempotently remove an unreferenced registration from admission and record pending storage cleanup |
 
 Send `Authorization: Bearer <project-token>`. Submission requires `Idempotency-Key`
 (1–128 characters) and one bounded JSON/YAML Job document. New submissions return
@@ -182,6 +183,25 @@ archive and completes registration through these endpoints. Its recovery
 options reuse the request ID and exact uploaded version after an uncertain
 response. A live CLI-to-Docker integration test verifies dataset-backed job
 execution and output download; broader dataset fault coverage remains pending.
+
+`DELETE /v1/datasets/{id}` accepts an empty body and no query parameters. It requires
+an operator token scoped to the dataset's project; missing/foreign IDs return 404,
+read/submit tokens return 403, and references from any retained job return
+409 `DATASET_IN_USE`. Referenced datasets remain available. Successful removal
+returns 200 with `{datasetId,name,removedAt,deletedAt,replayed}`. `removedAt` is the
+durable UTC removal time; nullable `deletedAt` separately reports confirmed physical
+deletion. An identical repeat returns the same identity/time with `replayed: true`
+and creates no additional audit event. Removal also rechecks token revocation and
+project enablement inside the transaction.
+
+Removed names stay reserved and cannot be rebound to new bytes. New resolution,
+old upload-grant replay, and registration replay return 410 `DATASET_REMOVED`.
+Admission rejects stale resolved IDs atomically, including entire sweeps and their
+idempotency claims. Signing rechecks removal before exposing a fresh write grant.
+This slice records removal and pending deletion; dataset storage reclamation is
+not yet scheduled. `dispatch dataset remove DATASET_ID [--json]` exposes the same
+contract and prints `cleanup pending` until physical deletion is confirmed.
+
 `GET /v1/jobs` now lists project-owned summaries with optional `project`, `state`,
 repeated `label=key=value`, `limit` (default 50, maximum 100), and `cursor` query
 parameters. Labels match exactly with AND semantics. The response is

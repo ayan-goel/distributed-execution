@@ -87,6 +87,9 @@ func CreateDatasetUpload(ctx context.Context, pool *pgxpool.Pool, request Datase
 	if savedHash != requestHash {
 		return DatasetUploadRecord{}, ErrConflict
 	}
+	if err := CheckDatasetUploadAvailable(ctx, tx, record.ProjectID, record.ID); err != nil {
+		return DatasetUploadRecord{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return DatasetUploadRecord{}, err
 	}
