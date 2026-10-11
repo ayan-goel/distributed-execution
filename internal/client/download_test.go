@@ -352,3 +352,15 @@ func TestArtifactDownloadBoundsChunkedBodiesAndKeepsOriginalDirectory(t *testing
 		}
 	})
 }
+
+func TestLargeArtifactMetadataAcceptedWithinBound(t *testing.T) {
+	c, _ := downloadFixture(t, nil, func(m map[string]any) { artifactMap(m)["object"].(map[string]any)["sizeBytes"] = int64(8) << 30 })
+	a, _, err := c.acceptedArtifact(context.Background(), downloadJob, "result")
+	if err != nil {
+		t.Fatal("large artifact metadata rejected", err)
+	}
+	a.Object.SizeBytes++
+	if c.validateGrant(a) == nil {
+		t.Fatal("artifact exceeds 8 GiB")
+	}
+}

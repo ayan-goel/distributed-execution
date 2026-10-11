@@ -322,3 +322,30 @@ fn aggregate_limit_counts_all_declared_files() {
         2
     );
 }
+
+#[test]
+fn collects_multipart_sized_output_with_fixed_memory_and_enforces_cap() {
+    let f = Fixture::new();
+    let size = (64 << 20) + 3;
+    fs::File::create(f.0.join("outputs/result"))
+        .unwrap()
+        .set_len(size)
+        .unwrap();
+    let execution = spec(serde_json::json!([output(
+        "/outputs/result",
+        true,
+        8 << 30
+    )]));
+    let files = collect_outputs(&f.workspace(), &execution, CollectionLimits::default()).unwrap();
+    assert_eq!(files[0].size_bytes(), size);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(f.0.join("outputs/result"))
+        .unwrap()
+        .set_len((8 << 30) + 1)
+        .unwrap();
+    assert!(matches!(
+        collect_outputs(&f.workspace(), &execution, CollectionLimits::default()),
+        Err(CollectionError::TooLarge)
+    ));
+}

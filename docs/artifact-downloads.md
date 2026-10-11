@@ -72,8 +72,9 @@ sh scripts/test-objectstore.sh sh scripts/test-store.sh
 
 Native tests, lint, protocol round-trips, and executable smoke checks also pass.
 This establishes authenticated output retrieval through the HTTP boundary and CLI.
-Rust transfer orchestration, multipart objects, and the complete
-multi-host workload-to-download release gate remain separate required work.
+Rust multipart delivery and recovery are also verified with a 64 MiB-plus-three-byte
+output, including accepted client and CLI retrieval. A submitted large-output daemon
+job and the full multi-host workload-to-download release gate remain required.
 
 ## Verified local download client (D11k)
 
@@ -81,16 +82,17 @@ multi-host workload-to-download release gate remain separate required work.
 endpoint, then transfers it with a separate HTTP client. Metadata is bounded to
 4 MiB and 64 entries. It validates job/accepted-attempt/artifact identities, unique
 output names, object key/version/hash/size, GET method, expiry, and agreement between
-the signed URL's key/version and accepted metadata. The current single-part profile
-supports outputs through 64 MiB, including empty files. Multipart support remains
-required for larger v0.1 outputs.
+the signed URL's key/version and accepted metadata. Downloads support accepted
+outputs up to 8 GiB, including empty files, regardless of the original upload plan.
 
 Storage traffic carries no project bearer token or cookies and ignores proxy
 environment variables. HTTPS is required except explicit development mode on a
 literal loopback IP; `localhost` HTTP is not accepted by this client profile. It
 refuses redirects and automatic decompression, permits only matching Host and
 bounded S3 signature headers, and caps response headers at 64 KiB. The transfer has
-a two-minute total timeout and honors caller cancellation. Failed transfers require
+a two-minute total timeout through 64 MiB and a ten-minute timeout for larger files,
+and honors caller cancellation. Grant expiry limits when a transfer may start;
+a new call is required if storage refuses an expired grant. Failed transfers require
 a new call to obtain a fresh grant; no retry reuses an uncertain local file.
 
 A destination must name a new file in an existing directory controlled by the

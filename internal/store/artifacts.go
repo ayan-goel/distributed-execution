@@ -47,7 +47,7 @@ type FinalizeUploadResult struct {
 
 func (r FinalizeUploadRequest) hash(worker string) (string, error) {
 	a, o := r.Authority, r.Object
-	if !canonicalUUID(r.RequestID) || !canonicalUUID(r.UploadID) || !canonicalUUID(a.JobID) || !canonicalUUID(a.AttemptID) || !canonicalUUID(a.SessionID) || a.WorkerID != worker || a.Generation < 1 || len(o.Key) > 1024 || !artifactKeyPattern.MatchString(o.Key) || o.Version == "" || o.Version == "null" || len(o.Version) > 1024 || strings.IndexFunc(o.Version, func(c rune) bool { return c < 33 || c > 126 }) != -1 || o.SizeBytes < 0 || o.SizeBytes > MaxUploadBytes || !hashPattern.MatchString(o.SHA256) {
+	if !canonicalUUID(r.RequestID) || !canonicalUUID(r.UploadID) || !canonicalUUID(a.JobID) || !canonicalUUID(a.AttemptID) || !canonicalUUID(a.SessionID) || a.WorkerID != worker || a.Generation < 1 || len(o.Key) > 1024 || !artifactKeyPattern.MatchString(o.Key) || o.Version == "" || o.Version == "null" || len(o.Version) > 1024 || strings.IndexFunc(o.Version, func(c rune) bool { return c < 33 || c > 126 }) != -1 || o.SizeBytes < 0 || o.SizeBytes > MaxMultipartUploadBytes || !hashPattern.MatchString(o.SHA256) {
 		return "", ErrInvalid
 	}
 	body, err := json.Marshal(r)

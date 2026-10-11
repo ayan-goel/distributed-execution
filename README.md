@@ -82,9 +82,11 @@ The [multipart implementation](docs/multipart-uploads.md) includes verified
 storage operations, recovery after lost completion replies, and durable part plans
 and completion versions. Part retries bind immutable hashes; multipart verification
 requires the stored exact version.
-The authenticated API supports multipart uploads within the current 64 MiB cap.
-Rust workers select multipart delivery above a configurable threshold and journal
-part checksums, ETags, and completion retries. Larger-file support remains in progress.
+Workers collect and publish multipart outputs up to 8 GiB, with streamed verification
+and CLI downloads of the exact accepted version. Single-part uploads stay capped at
+64 MiB. Workers journal part checksums, ETags, and completion retries; larger-file
+recovery is tested against real storage. The submitted daemon-job and cleanup gates
+remain open.
 
 ## Development
 

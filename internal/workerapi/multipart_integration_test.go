@@ -49,18 +49,18 @@ func TestRealMTLSMultipartPartGrantsAndExactFinalization(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	pool, client, request := uploadRPCFixtureWithStorage(t, objects, 16<<20)
-	body := append(bytes.Repeat([]byte("a"), 5<<20), []byte("end")...)
+	pool, client, request := uploadRPCFixtureWithStorage(t, objects, 128<<20)
+	body := append(bytes.Repeat([]byte("a"), 64<<20), []byte("end")...)
 	hash := func(b []byte) string { sum := sha256.Sum256(b); return hex.EncodeToString(sum[:]) }
 	request.SizeBytes = uint64(len(body))
 	request.Sha256 = hash(body)
 	request.PartCount = 2
-	request.PartSizeBytes = 5 << 20
+	request.PartSizeBytes = 64 << 20
 	grant, err := client.CreateUpload(ctx, request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if grant.UploadId == "" || grant.UploadUrl != "" || len(grant.Parts) != 0 || grant.PartCount != 2 || grant.PartSizeBytes != 5<<20 {
+	if grant.UploadId == "" || grant.UploadUrl != "" || len(grant.Parts) != 0 || grant.PartCount != 2 || grant.PartSizeBytes != 64<<20 {
 		t.Fatal("initialization returned unbounded or incorrect grants")
 	}
 	if replay, err := client.CreateUpload(ctx, request); err != nil || !proto.Equal(replay, grant) {
@@ -68,8 +68,8 @@ func TestRealMTLSMultipartPartGrantsAndExactFinalization(t *testing.T) {
 	}
 	var parts []*pb.CompletedPart
 	for number := uint32(1); number <= 2; number++ {
-		start := int(number-1) * (5 << 20)
-		part := body[start:min(start+(5<<20), len(body))]
+		start := int(number-1) * (64 << 20)
+		part := body[start:min(start+(64<<20), len(body))]
 		r := &pb.GrantUploadPartRequest{Authority: request.Authority, UploadId: grant.UploadId, Number: number, Sha256: hash(part)}
 		g, err := client.GrantUploadPart(ctx, r)
 		if err != nil || g.Number != number || g.ExpiresUnixMs <= time.Now().UnixMilli() {
@@ -125,10 +125,8 @@ func TestRealMTLSMultipartPartGrantsAndExactFinalization(t *testing.T) {
 		t.Fatal("multipart lifecycle duplicated or lost metadata", stored, artifacts, partCount, err)
 	}
 	verifyRustUpload(t, pool, client, objects, admin, request, string(body))
-	if _, err := pool.Exec(ctx, "UPDATE jobs SET state='CANCELLING',cancel_requested=true"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := client.GrantUploadPart(ctx, &pb.GrantUploadPartRequest{Authority: request.Authority, UploadId: grant.UploadId, Number: 1, Sha256: parts[0].Sha256}); status.Convert(err).Message() != "UPLOAD_STOP_REQUESTED" {
-		t.Fatal("cancelled multipart reminted a part capability", err)
+	verifyAcceptedDownload(t, pool, client, objects, request.Authority, verified, string(body))
+	if _, err := client.GrantUploadPart(ctx, &pb.GrantUploadPartRequest{Authority: request.Authority, UploadId: grant.UploadId, Number: 1, Sha256: parts[0].Sha256}); status.Convert(err).Message() != "UPLOAD_ALREADY_TERMINAL" {
+		t.Fatal("accepted multipart reminted a part capability", err)
 	}
 }

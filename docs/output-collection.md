@@ -38,10 +38,12 @@ release capacity. Hashing a failed job's file does not make that job successful.
 ## Current transfer limits
 
 Collection enforces each declaration's byte limit and a configurable policy limit.
-The current defaults and maximum policy values are 64 MiB per file and 8 GiB total,
-matching the initial single-part storage path. Zero-byte files are valid. This is
-an intermediate transfer limit; multipart support for larger declared artifacts
-remains required for v0.1.
+The defaults and maximum policy values are 8 GiB per file and 8 GiB total. Zero-byte
+files are valid. Collection streams SHA-256 through a fixed 64 KiB buffer; a sparse
+file above the cap is rejected before reading it. The workspace reservation, declared
+`maxBytes`, and finalization deadline can impose tighter bounds. The server's 8 GiB
+attempt budget also counts log and manifest declarations, so outputs must leave room
+for those uploads when present.
 
 ## Verification
 

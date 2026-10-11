@@ -70,7 +70,7 @@ container exit. It handles stop intent during upload and after a sealed normal
 completion loses the server transaction race, removes the stopped container,
 delivers cancellation, and deletes the workspace before new admission. A normal
 completion accepted first retains its terminal result. Phase-expiry recovery,
-metrics/log publication, multipart files above 64 MiB, and broader local
+metrics/log publication and broader local
 reconciliation remain separate work.
 
 ## Verified scope
@@ -91,5 +91,6 @@ reservation, records the expected reason, and creates no accepted result/artifac
 
 Unit fixtures check fencing before I/O, cancellation during pending finalization,
 and a fixed phase deadline despite continuous fresh grants. These component paths
-are exercised together by `launch_probe`; the production agent's acquisition,
-staging, capacity management, and execution loop still need to call them.
+are exercised together by `launch_probe` and connected to the production agent.
+Multipart collection/publication now permits 8 GiB; a submitted daemon job above
+64 MiB and its deployment fault scenarios remain separate release gates.

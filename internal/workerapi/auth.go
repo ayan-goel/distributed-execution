@@ -10,6 +10,7 @@ import (
 	"time"
 
 	pb "dispatch.local/dispatch/gen/dispatch/worker/v1"
+	"dispatch.local/dispatch/internal/objectstore"
 	"dispatch.local/dispatch/internal/store"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
@@ -36,16 +37,28 @@ func NewServer(pool *pgxpool.Pool, certificate tls.Certificate, clientRoots *x50
 	// from gRPC metadata or a request field. No plaintext fallback is configured.
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{certificate}, ClientCAs: clientRoots.Clone(), ClientAuth: tls.RequireAndVerifyClientCert}
 	slots := make(chan struct{}, 256)
+	largeFinalizations := make(chan struct{}, 4)
 	server := grpc.NewServer(grpc.Creds(credentials.NewTLS(tlsConfig)), grpc.MaxRecvMsgSize(maxWorkerMessageBytes), grpc.MaxSendMsgSize(maxWorkerMessageBytes), grpc.MaxHeaderListSize(16<<10), grpc.MaxConcurrentStreams(64), grpc.ConnectionTimeout(5*time.Second), grpc.UnaryInterceptor(func(ctx context.Context, request any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		// Bound database wait and handler work independently of client deadlines;
-		// overload cannot create an unbounded queue of authentication operations.
+		capacity := slots
+		budget := 5 * time.Second
+		if r, ok := request.(*pb.FinalizeUploadRequest); ok && r.GetObject().GetSizeBytes() > uint64(store.MaxUploadBytes) && r.GetObject().GetSizeBytes() <= uint64(store.MaxMultipartUploadBytes) {
+			// Long storage reads must not consume the capacity needed for lease
+			// renewals. Refuse excess finalizations so workers can retry later.
+			capacity = largeFinalizations
+			budget = objectstore.VerificationBudget(int64(r.GetObject().GetSizeBytes())) + 30*time.Second
+		}
 		select {
-		case slots <- struct{}{}:
-			defer func() { <-slots }()
+		case capacity <- struct{}{}:
+			defer func() { <-capacity }()
 		default:
+			if budget > 5*time.Second {
+				// Unavailable is retryable by existing workers; finalization
+				// retries remain bounded by the supervisor's phase deadline.
+				return nil, status.Error(codes.Unavailable, "large finalization capacity exhausted")
+			}
 			return nil, status.Error(codes.ResourceExhausted, "worker RPC capacity exhausted")
 		}
-		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		ctx, cancel := context.WithTimeout(ctx, budget)
 		defer cancel()
 		remote, ok := peer.FromContext(ctx)
 		if !ok {
@@ -59,7 +72,9 @@ func NewServer(pool *pgxpool.Pool, certificate tls.Certificate, clientRoots *x50
 		if err != nil {
 			return nil, status.Error(codes.Unauthenticated, "valid client certificate required")
 		}
-		identity, err := store.AuthenticateWorker(ctx, pool, sha256.Sum256(leaf.Raw))
+		authCtx, authCancel := context.WithTimeout(ctx, 5*time.Second)
+		identity, err := store.AuthenticateWorker(authCtx, pool, sha256.Sum256(leaf.Raw))
+		authCancel()
 		if errors.Is(err, store.ErrUnauthorized) {
 			return nil, status.Error(codes.Unauthenticated, "worker identity not authorized")
 		}

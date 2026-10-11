@@ -29,7 +29,7 @@ func TestFinalizeUploadIdentityBindsExactObject(t *testing.T) {
 		func(r *FinalizeUploadRequest) { r.Object.Version = "bad\nversion" },
 		func(r *FinalizeUploadRequest) { r.Object.Version = strings.Repeat("x", 1025) },
 		func(r *FinalizeUploadRequest) { r.Object.SizeBytes = -1 },
-		func(r *FinalizeUploadRequest) { r.Object.SizeBytes = MaxUploadBytes + 1 },
+		func(r *FinalizeUploadRequest) { r.Object.SizeBytes = MaxMultipartUploadBytes + 1 },
 		func(r *FinalizeUploadRequest) { r.Object.SHA256 = "bad" },
 		func(r *FinalizeUploadRequest) { r.Authority.Generation = 0 },
 	} {
@@ -50,5 +50,28 @@ func TestFinalizeUploadIdentityBindsExactObject(t *testing.T) {
 		if hash, err := changed.hash(r.Authority.WorkerID); err != nil || hash == first {
 			t.Fatal("changed object retained digest", err)
 		}
+	}
+}
+
+func TestLargeMultipartArtifactIdentity(t *testing.T) {
+	u := uploadRequest()
+	r := FinalizeUploadRequest{Authority: u.Authority, RequestID: uuid.NewString(), UploadID: uuid.NewString(), Object: ArtifactObject{Key: "outputs/result", Version: "exact", SizeBytes: 8 << 30, SHA256: u.SHA256}}
+	if _, err := r.hash(u.Authority.WorkerID); err != nil {
+		t.Fatal("large artifact rejected", err)
+	}
+	completion := MultipartCompletionRequest{Authority: u.Authority, RequestID: r.RequestID, UploadID: r.UploadID, Parts: []MultipartCompletionPart{{Number: 1, ETag: "first", SHA256: u.SHA256}, {Number: 2, ETag: "last", SHA256: u.SHA256}}}
+	expected := r.Object
+	expected.Version = ""
+	completion.Object = &expected
+	if _, err := completion.hash(u.Authority.WorkerID); err != nil {
+		t.Fatal("large completion rejected", err)
+	}
+	r.Object.SizeBytes++
+	expected.SizeBytes++
+	if _, err := r.hash(u.Authority.WorkerID); !errors.Is(err, ErrInvalid) {
+		t.Fatal("artifact cap bypassed", err)
+	}
+	if _, err := completion.hash(u.Authority.WorkerID); !errors.Is(err, ErrInvalid) {
+		t.Fatal("completion cap bypassed", err)
 	}
 }

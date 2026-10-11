@@ -4141,3 +4141,45 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Updated README, worker settings, multipart/transfer guides, and release checklist.
   Larger coherent size policy, a submitted daemon job above 64 MiB, fault coverage,
   and retention/orphan cleanup remain required for R02 and v0.1.
+
+### R02i: Coherent larger-output bounds and verification deadlines
+
+- Extended collection, multipart API admission/completion/publication, exact-version
+  storage verification/signing, and client/CLI download validation to 8 GiB.
+  Single-part uploads and dataset archives retain 64 MiB caps; diagnostics retain
+  their smaller bounds. The aggregate attempt declaration budget remains 8 GiB,
+  including logs/manifests. Migration 0021 already enforces this transfer shape;
+  artifact registration still matches the immutable declaration and stored version.
+- Collection and verification remain streamed with fixed memory. Verification
+  above 64 MiB allows 30 seconds plus one second per started 16 MiB, capped at
+  542 seconds. The server finalization RPC adds 30 seconds for other work, and
+  Rust bounds its local/wire deadline to ten minutes. Earlier caller and live
+  authority/phase deadlines still apply. Large CLI downloads allow ten minutes.
+- Review caught possible renewal starvation from long finalizations occupying
+  shared RPC capacity. Four independent large-finalization slots now preserve
+  the existing 256 short/control slots. Overflow returns retryable Unavailable;
+  authentication keeps its own five-second bound. A real mTLS/PostgreSQL
+  saturation regression failed before the fix, then verified fifth-request
+  refusal and authenticated control access while all four long slots were held.
+- New boundary regressions failed on the original policy. They now cover 8 GiB
+  admission/metadata limits, rejection above the cap, the retained single-part
+  bound, collection above 64 MiB with fixed buffering, early sparse-file rejection,
+  size-based verification budgets, and preservation of earlier caller deadlines.
+- The real mTLS/PostgreSQL/SeaweedFS recovery fixture now uses 64 MiB plus three
+  bytes. It interrupts delivery between parts, skips the acknowledged part on
+  reopen, delays finalization six seconds to cross the old RPC bound, loses its
+  committed reply, deletes the source, and recovers one exact artifact/version.
+  Accepted client and freshly built CLI downloads return the original bytes;
+  overwrite and post-acceptance part grants are rejected. Multipart passed in
+  13.70 seconds and the existing single-part case in 0.50 seconds. The disposable
+  storage fixture uses two 256 MiB volumes within its existing 512 MiB tmpfs.
+- Publication fencing regressions passed for lease/phase expiry, cancellation,
+  and credential revocation during body reads. `make test lint smoke` passed;
+  final read-only review found no remaining blockers. Evidence is in
+  `.local/verification/large-output-{go-red,rust-green,go-green,integration-green,capacity-red,capacity-green,gate,integration-vet}.log`;
+  collection's initial failure is also in `large-output-red.log`.
+- Updated README and collection/upload/publication/storage/download/agent guides.
+  Boundary tests do not establish an actual 8 GiB throughput measurement. The
+  seeded FINALIZING recovery probe does not prove full daemon restart authority.
+  A submitted large-output daemon job on the supported Linux profile, deployment
+  faults, and abandoned-upload retention remain required; R02 and v0.1 stay open.

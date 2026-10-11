@@ -6,8 +6,9 @@ backend. Part plans, initialization identities, and completion intent/version
 are durable. The authenticated worker API coordinates multipart initialization,
 individual part grants, completion recovery, and verified publication. Paired
 Rust client contracts, durable part evidence, and streamed delivery are implemented.
-Larger object limits and the submitted-job demonstration remain required. Public
-uploads retain the 64 MiB cap; R02 is not complete.
+Collection, multipart publication, exact-version verification, and downloads share
+an 8 GiB cap. Single-part uploads retain their 64 MiB cap. The submitted daemon-job
+and cleanup demonstrations remain required; R02 is not complete.
 
 ## Storage lifecycle
 
@@ -104,9 +105,8 @@ accept a job result.
 `FinalizeUpload` and its database guard require multipart artifact verification
 to use this stored version. The existing trusted full-byte verifier and fenced
 artifact transaction still apply. Another version with matching bytes cannot
-substitute for the completed version. These internal paths currently retain the
-64 MiB artifact limit; larger size policy and automatic Rust delivery remain
-pending.
+substitute for the completed version. These paths now permit multipart OUTPUT
+artifacts up to 8 GiB, matching collection, storage, and download bounds.
 
 ## Durable part grants
 
@@ -175,13 +175,32 @@ Worker configuration defaults to a 16 MiB threshold and 8 MiB parts. Both may
 range from 5 to 64 MiB, with part size at most the threshold. Exactly-at-threshold
 outputs use single-part transfer. A saved plan takes precedence over new settings.
 
+## Large-output policy and deadlines
+
+Collection and multipart objects allow 8 GiB per file. The aggregate attempt
+upload budget remains 8 GiB, including diagnostics; dataset archives and single-part
+uploads remain capped at 64 MiB. Migration 0021 already enforces this multipart
+shape, so no schema change is needed.
+
+Server verification reads the full exact version with fixed memory. For files above
+64 MiB, its budget is 30 seconds plus one second per started 16 MiB (at most 542
+seconds); the finalization RPC allows another 30 seconds for completion/metadata.
+The Rust client bounds that RPC to ten minutes. Earlier caller, lease, and phase
+deadlines still apply, and publication rechecks authority after I/O. Ordinary control
+calls and authentication retain five-second deadlines.
+
+Only four large finalizations may run concurrently, using capacity separate from
+256 short control calls. Overflow returns retryable `Unavailable`; worker retries
+remain bounded by their finalization supervisor. A saturated storage queue cannot
+consume every renewal/heartbeat slot. CLI downloads use ten minutes above 64 MiB.
+These limits do not promise that every 8 GiB file finishes on slow storage: reserve
+sufficient workspace/backend space and choose a realistic job finalization timeout.
+
 ## Remaining R02 implementation
 
 1. Reconcile unknown storage creation/binding outcomes and abandoned initializers
    through R03 cleanup without deleting the winning backend identity.
-2. Extend object-size policy together with
-   verification/download bounds; changing only the upload cap is insufficient.
-3. Run a submitted job exceeding the old 64 MiB cap, retrieve its exact result,
+2. Run a submitted job exceeding the old 64 MiB cap, retrieve its exact result,
    and inject lost responses, interrupted transfers, and stale completion.
    Connect abandoned-upload cleanup to R03 retention.
 
@@ -192,9 +211,9 @@ the low-level storage gate alone.
 
 The real mTLS worker test initializes a two-part output, uploads both signed
 checksum-bound parts, rejects changed checksum replay, and verifies the exact
-completed version and stable finalization replay. Cancellation prevents another
-part capability. A focused regression preserves the backend on generic binding
-errors; five Go-to-Rust-to-Go fixtures preserve initialization, part grant, and
+completed version and stable finalization replay. The file is 64 MiB plus three
+bytes. After acceptance, another part capability is refused. A focused regression
+preserves the backend on generic binding errors; five Go-to-Rust-to-Go fixtures preserve initialization, part grant, and
 completion fields.
 
 The real Rust probe uploads the same two-part output through the authenticated

@@ -73,14 +73,16 @@ Artifact declarations obey these rules:
 | `LOG` | `stdout` or `stderr` | STARTING, RUNNING, FINALIZING | 1 MiB; [segment registration](log-catalog.md) required for publication |
 | `MANIFEST` | `result` | FINALIZING | 1 MiB |
 
-Every artifact is at most 64 MiB and uses one part. Each attempt is limited to 1024
-declarations and 8 GiB of declared bytes. Count limits include empty uploads; byte
+Single-part artifacts are at most 64 MiB. Multipart OUTPUT declarations allow up to
+8 GiB with immutable 5–64 MiB parts; LOG and MANIFEST bounds remain unchanged.
+Each attempt is limited to 1024 declarations and 8 GiB of declared bytes. Count limits include empty uploads; byte
 limits include all retained pending/verified declarations. The attempt lock serializes
 the aggregate check and insert. A rejected over-budget request rolls back its record
 and event; an exact replay consumes no additional count or bytes.
 
-These are the initial bounded single-part limits. Multipart transfer and its larger
-object policy remain required for full v0.1; oversized requests are rejected explicitly.
+The worker chooses multipart above its configurable threshold. Oversized requests
+and invalid part plans are rejected explicitly. See [multipart uploads](multipart-uploads.md)
+for exact-version completion, interrupted-part recovery, and remaining release gates.
 Do not prune active declarations to regain budget or erase replay identity. Retention
 and orphan cleanup will follow authoritative references and inactive-attempt policy.
 

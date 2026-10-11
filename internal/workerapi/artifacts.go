@@ -21,7 +21,7 @@ func (s *Service) FinalizeUpload(ctx context.Context, r *pb.FinalizeUploadReques
 		return nil, err
 	}
 	a, o := r.GetAuthority(), r.GetObject()
-	if a.GetGeneration() > math.MaxInt64 || o == nil || o.GetSizeBytes() > uint64(store.MaxUploadBytes) || len(r.GetParts()) == 1 || len(r.GetParts()) > store.MaxUploadParts || len(r.GetParts()) > 0 && o.GetVersionId() != "" {
+	if a.GetGeneration() > math.MaxInt64 || o == nil || o.GetSizeBytes() > uint64(store.MaxMultipartUploadBytes) || len(r.GetParts()) == 0 && o.GetSizeBytes() > uint64(store.MaxUploadBytes) || len(r.GetParts()) == 1 || len(r.GetParts()) > store.MaxUploadParts || len(r.GetParts()) > 0 && o.GetVersionId() != "" {
 		return nil, rpcError(store.ErrInvalid)
 	}
 	if s.objects == nil {

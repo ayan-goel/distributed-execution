@@ -42,3 +42,24 @@ func TestCreateUploadRejectsMissingIdentityAndInvalidWireFields(t *testing.T) {
 		t.Fatal("missing object store was not explicit", err)
 	}
 }
+
+func TestMultipartWireSizePolicy(t *testing.T) {
+	r := &pb.CreateUploadRequest{Kind: pb.ArtifactKind_OUTPUT, SizeBytes: 8 << 30, PartSizeBytes: 8 << 20, PartCount: 1024}
+	if !validWireUploadPlan(r) {
+		t.Fatal("8 GiB multipart output rejected")
+	}
+	r.SizeBytes++
+	if validWireUploadPlan(r) {
+		t.Fatal("multipart output exceeded 8 GiB")
+	}
+	r.PartCount = 1
+	r.PartSizeBytes = 0
+	r.SizeBytes = (64 << 20) + 1
+	if validWireUploadPlan(r) {
+		t.Fatal("oversized single-part upload accepted")
+	}
+	r.SizeBytes = 64 << 20
+	if !validWireUploadPlan(r) {
+		t.Fatal("64 MiB single-part upload rejected")
+	}
+}

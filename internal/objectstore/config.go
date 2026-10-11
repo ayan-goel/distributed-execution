@@ -46,12 +46,12 @@ func New(cfg Config) (*Store, error) {
 		return nil, ErrInvalid
 	}
 	if cfg.MaxObjectBytes == 0 {
-		cfg.MaxObjectBytes = MaxSinglePartBytes
+		cfg.MaxObjectBytes = MaxObjectBytes
 	}
 	if cfg.MaxConcurrent == 0 {
 		cfg.MaxConcurrent = 4
 	}
-	if cfg.MaxObjectBytes < 1 || cfg.MaxObjectBytes > MaxSinglePartBytes || cfg.MaxConcurrent < 1 || cfg.MaxConcurrent > 64 {
+	if cfg.MaxObjectBytes < 1 || cfg.MaxObjectBytes > MaxObjectBytes || cfg.MaxConcurrent < 1 || cfg.MaxConcurrent > 64 {
 		return nil, ErrInvalid
 	}
 	endpoint.Path = ""
@@ -71,7 +71,7 @@ func New(cfg Config) (*Store, error) {
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 		HTTPClient: &http.Client{
 			Transport:     guardedTransport{base: base, origin: *endpoint, maxBytes: cfg.MaxObjectBytes},
-			Timeout:       operationTimeout,
+			Timeout:       10 * time.Minute,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return ErrUnavailable },
 		},
 	})

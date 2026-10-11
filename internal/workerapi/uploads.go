@@ -24,7 +24,7 @@ func (s *Service) CreateUpload(ctx context.Context, r *pb.CreateUploadRequest) (
 		return nil, err
 	}
 	a := r.GetAuthority()
-	if a.GetGeneration() > math.MaxInt64 || r.GetSizeBytes() > uint64(store.MaxUploadBytes) || !validWireUploadPlan(r) || !slices.Contains([]pb.ArtifactKind{pb.ArtifactKind_OUTPUT, pb.ArtifactKind_LOG, pb.ArtifactKind_MANIFEST}, r.GetKind()) {
+	if a.GetGeneration() > math.MaxInt64 || !validWireUploadPlan(r) || !slices.Contains([]pb.ArtifactKind{pb.ArtifactKind_OUTPUT, pb.ArtifactKind_LOG, pb.ArtifactKind_MANIFEST}, r.GetKind()) {
 		return nil, rpcError(store.ErrInvalid)
 	}
 	if s.objects == nil {
@@ -76,10 +76,10 @@ func (s *Service) CreateUpload(ctx context.Context, r *pb.CreateUploadRequest) (
 
 func validWireUploadPlan(r *pb.CreateUploadRequest) bool {
 	if r.GetPartCount() == 1 {
-		return r.GetPartSizeBytes() == 0
+		return r.GetPartSizeBytes() == 0 && r.GetSizeBytes() <= uint64(store.MaxUploadBytes)
 	}
 	size, part := r.GetSizeBytes(), r.GetPartSizeBytes()
-	return r.GetKind() == pb.ArtifactKind_OUTPUT && r.GetPartCount() >= 2 && r.GetPartCount() <= store.MaxUploadParts && size > 0 && part >= uint64(store.MinUploadPartBytes) && part <= uint64(store.MaxUploadBytes) && uint64(r.GetPartCount()) == 1+(size-1)/part
+	return r.GetKind() == pb.ArtifactKind_OUTPUT && r.GetPartCount() >= 2 && r.GetPartCount() <= store.MaxUploadParts && size > 0 && size <= uint64(store.MaxMultipartUploadBytes) && part >= uint64(store.MinUploadPartBytes) && part <= uint64(store.MaxUploadBytes) && uint64(r.GetPartCount()) == 1+(size-1)/part
 }
 
 func uploadAllowed(result store.UploadResult) error {

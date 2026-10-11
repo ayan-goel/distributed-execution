@@ -47,7 +47,7 @@ pub struct CollectionLimits {
 impl Default for CollectionLimits {
     fn default() -> Self {
         Self {
-            max_file_bytes: 64 << 20,
+            max_file_bytes: 8 << 30,
             max_total_bytes: 8 << 30,
         }
     }
@@ -130,7 +130,7 @@ pub fn collect_outputs(
     limits: CollectionLimits,
 ) -> Result<Vec<CollectedOutput>, CollectionError> {
     if limits.max_file_bytes == 0
-        || limits.max_file_bytes > 64 << 20
+        || limits.max_file_bytes > 8 << 30
         || limits.max_total_bytes == 0
         || limits.max_total_bytes > 8 << 30
     {

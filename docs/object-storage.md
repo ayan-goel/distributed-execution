@@ -24,7 +24,9 @@ sh scripts/test-objectstore.sh
 ```
 
 `make integration` includes the same gate. It starts one disposable Docker container
-with a 512-MiB data tmpfs, one CPU, a 1-GiB memory limit, and a 256-PID limit. Only S3
+with a 512-MiB data tmpfs, two volumes capped at 256 MiB each, one CPU, a 1-GiB
+memory limit, and a 256-PID limit. The volumes accommodate two large-output versions
+and pending parts during recovery tests. Only S3
 port 8333 is published, on a dynamically allocated host loopback port. Credentials
 are generated for each test and passed explicitly to that local backend and the
 test client. The script neither reads ambient AWS credentials nor uses cloud APIs.
@@ -50,14 +52,18 @@ filesystem paths belong in artifact metadata, not unvalidated storage keys.
 
 The SDK transport stays on the configured origin, refuses redirects, ignores proxy
 environment variables, and bounds response headers and XML/error bodies to 64 KiB.
-Object bodies are bounded by the configured object cap plus one byte. All operations,
-including waiting for a concurrency slot, have a 30-second maximum and honor earlier
-caller deadlines. SDK automatic retries are disabled so the orchestration layer can
-retry within current attempt/finalization authority.
+Object bodies are bounded by the configured object cap plus one byte. Metadata and
+signing operations have a 30-second maximum, including waiting for capacity. Full
+verification above 64 MiB allows 30 seconds plus one second per started 16 MiB,
+up to 542 seconds at 8 GiB. All operations honor earlier caller deadlines. This
+budget allows a streamed hash without repeated small-RPC timeouts; it is not a
+throughput guarantee. SDK automatic retries are disabled so orchestration retries
+remain within current attempt/finalization authority.
 
-`MaxObjectBytes` defaults to 64 MiB and can be lowered. The current single-part
-implementation rejects larger limits and objects; multipart support remains required
-for the complete v0.1 release. `MaxConcurrent` defaults to four and permits 1–64
+`MaxObjectBytes` defaults to 8 GiB and may be lowered; larger caps are rejected.
+Single-part PUT grants remain capped at 64 MiB even when the object cap is larger.
+Multipart plans, exact-version verification, and download grants share the object cap.
+The backend must have enough space for completed versions and in-flight parts. `MaxConcurrent` defaults to four and permits 1–64
 operations. Verification hashes streamed bytes rather than retaining entire objects
 in memory. SDK errors cross the boundary as stable categories, without URLs or
 credential identifiers. Do not log configuration structs or capability URLs;

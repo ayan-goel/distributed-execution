@@ -47,7 +47,7 @@ func (r MultipartCompletionRequest) hash(worker string) (string, error) {
 			return "", ErrInvalid
 		}
 	}
-	if o := r.Object; o != nil && (o.Version != "" || o.SizeBytes < 0 || o.SizeBytes > MaxUploadBytes || !artifactKeyPattern.MatchString(o.Key) || len(o.Key) > 1024 || !hashPattern.MatchString(o.SHA256)) {
+	if o := r.Object; o != nil && (o.Version != "" || o.SizeBytes < 0 || o.SizeBytes > MaxMultipartUploadBytes || !artifactKeyPattern.MatchString(o.Key) || len(o.Key) > 1024 || !hashPattern.MatchString(o.SHA256)) {
 		return "", ErrInvalid
 	}
 	body, err := json.Marshal(r)

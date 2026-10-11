@@ -76,7 +76,21 @@ func (s *lostUploadReplyService) FinalizeUpload(ctx context.Context, r *pb.Final
 	if s.deny.Load() {
 		return nil, status.Error(codes.Unavailable, "fixture control unavailable")
 	}
-	s.finalization.CompareAndSwap(nil, proto.Clone(r).(*pb.FinalizeUploadRequest))
+	first := s.finalization.CompareAndSwap(nil, proto.Clone(r).(*pb.FinalizeUploadRequest))
+	if r.GetObject().GetSizeBytes() > uint64(store.MaxUploadBytes) {
+		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) <= 5*time.Second || time.Until(deadline) > 10*time.Minute {
+			return nil, status.Error(codes.Internal, "large finalization deadline is not bounded correctly")
+		}
+		if first {
+			// Cross the old five-second RPC limit before committing, so a green
+			// recovery fixture proves both wire and server deadlines allow it.
+			select {
+			case <-time.After(6 * time.Second):
+			case <-ctx.Done():
+				return nil, status.Error(codes.DeadlineExceeded, "large finalization timed out")
+			}
+		}
+	}
 	if !proto.Equal(s.finalization.Load(), r) {
 		return nil, status.Error(codes.Internal, "upload retry changed version evidence")
 	}

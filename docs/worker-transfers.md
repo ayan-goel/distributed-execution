@@ -49,8 +49,9 @@ is saved, retrying never repeats PUT or selects another version.
 
 Create requests require canonical authority/request UUIDs, a positive bounded
 generation, a valid logical name/kind, and lowercase SHA-256. Single-part uploads
-and multipart OUTPUT plans remain bounded to 64 MiB. The server additionally
-validates job declarations and live ownership.
+remain bounded to 64 MiB; multipart OUTPUT plans allow up to 8 GiB. The server
+additionally validates job declarations, the 8 GiB aggregate attempt budget, and
+live ownership.
 Grant validation binds the key to the requested job, attempt, and returned upload
 UUID within the server's project/job/attempt/upload path. It bounds URLs and headers
 and checks multipart plan consistency without accepting inline capabilities. The worker cannot independently infer the project
@@ -63,8 +64,10 @@ SHA-256 values; replies must supply the verified exact version. The reply must
 contain a canonical artifact UUID and match the expected key, size, and checksum.
 The [multipart guide](multipart-uploads.md#rust-journal) describes the durable
 part preparation, delivery, and completion APIs.
-All control RPCs use five-second local
-and wire deadlines. A verified artifact is still subject to the final completion
+Ordinary control RPCs use five-second local and wire deadlines. Finalization above
+64 MiB has a ten-minute client bound and the server's size-based verification budget;
+lease/phase cancellation still stops it. Four separate large-finalization slots keep
+long reads from consuming all control capacity. A verified artifact is still subject to the final completion
 transaction's authority, cancellation, and required-output checks.
 
 ## Storage channel

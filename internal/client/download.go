@@ -21,7 +21,7 @@ import (
 	"github.com/google/uuid"
 )
 
-const maxDownloadBytes int64 = 64 << 20
+const maxDownloadBytes int64 = 8 << 30
 
 var artifactName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$`)
 var objectKey = regexp.MustCompile(`^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*$`)
@@ -183,7 +183,11 @@ func (c *Client) downloadFile(ctx context.Context, root *os.Root, base string, a
 	transport.MaxResponseHeaderBytes = 64 << 10
 	transport.ResponseHeaderTimeout = 10 * time.Second
 	defer transport.CloseIdleConnections()
-	transfer := &http.Client{Transport: transport, Timeout: 2 * time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	budget := 2 * time.Minute
+	if a.Object.SizeBytes > 64<<20 {
+		budget = 10 * time.Minute
+	}
+	transfer := &http.Client{Transport: transport, Timeout: budget, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	response, err := transfer.Do(request)
 	if err != nil {
 		if ctx.Err() != nil {

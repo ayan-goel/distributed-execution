@@ -66,9 +66,11 @@ worker's values):
 Outputs larger than `multipart_threshold_mib` use multipart transfer with
 `multipart_part_mib` parts. These optional settings default to 16 and 8 MiB.
 Both are bounded to 5–64 MiB, and part size cannot exceed the threshold.
-Retries reuse their journaled plan if configuration changes. Outputs remain
-limited to the current 64 MiB collection/publication profile; larger size policy
-is still required for v0.1.
+Retries reuse their journaled plan if configuration changes. Collection and multipart
+publication allow up to 8 GiB per file and in aggregate, subject to the job's declared
+limit and workspace quota. Set `finalizationSeconds` to allow collection, transfer,
+and a second full read for server verification; slow storage can exhaust that deadline.
+The attempt upload budget also includes logs and manifests.
 
 For strict execution, `workspace_root` is the dedicated filesystem root; the worker
 uses its `work/` child and preserves `.dispatch-projects/` across cleanup and restart.

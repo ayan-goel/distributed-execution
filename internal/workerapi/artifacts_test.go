@@ -24,6 +24,7 @@ func TestFinalizeUploadRequiresIdentityAndBoundedSinglePartFields(t *testing.T) 
 		func(r *pb.FinalizeUploadRequest) { r.Authority.Generation = math.MaxUint64 },
 		func(r *pb.FinalizeUploadRequest) { r.Object = nil },
 		func(r *pb.FinalizeUploadRequest) { r.Object.SizeBytes = math.MaxUint64 },
+		func(r *pb.FinalizeUploadRequest) { r.Object.SizeBytes = uint64(store.MaxUploadBytes) + 1 },
 		func(r *pb.FinalizeUploadRequest) { r.Parts = []*pb.CompletedPart{{Number: 1, Etag: "untrusted"}} },
 	} {
 		r := &pb.FinalizeUploadRequest{Authority: &pb.AttemptAuthority{WorkerId: id.WorkerID, Generation: 1}, Object: &pb.ObjectVersion{}}

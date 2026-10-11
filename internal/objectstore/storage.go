@@ -17,6 +17,18 @@ import (
 )
 
 const MaxSinglePartBytes int64 = 64 << 20
+const MaxObjectBytes int64 = 8 << 30
+
+// VerificationBudget allows full SHA-256 reads at 16 MiB/s plus setup time.
+// This is a timeout policy, not a throughput promise; caller deadlines still win.
+func VerificationBudget(size int64) time.Duration {
+	if size <= MaxSinglePartBytes {
+		return operationTimeout
+	}
+	size = min(size, MaxObjectBytes)
+	return operationTimeout + time.Duration(1+(size-1)/(16<<20))*time.Second
+}
+
 const operationTimeout = 30 * time.Second
 
 var (
@@ -51,7 +63,11 @@ type Store struct {
 }
 
 func (s *Store) slot(parent context.Context) (context.Context, func(), error) {
-	ctx, cancel := context.WithTimeout(parent, operationTimeout)
+	return s.slotFor(parent, operationTimeout)
+}
+
+func (s *Store) slotFor(parent context.Context, budget time.Duration) (context.Context, func(), error) {
+	ctx, cancel := context.WithTimeout(parent, budget)
 	if err := ctx.Err(); err != nil {
 		cancel()
 		return nil, nil, err
@@ -90,7 +106,7 @@ func (s *Store) checkVersioning(ctx context.Context) error {
 }
 
 func (s *Store) PresignUpload(ctx context.Context, key string, size int64, checksum string, ttl time.Duration) (Grant, error) {
-	if !validKey(key) || size < 0 || size > s.maxBytes || !validHash(checksum) || !validTTL(ttl) {
+	if !validKey(key) || size < 0 || size > min(s.maxBytes, MaxSinglePartBytes) || !validHash(checksum) || !validTTL(ttl) {
 		return Grant{}, ErrInvalid
 	}
 	ctx, release, err := s.slot(ctx)
@@ -143,7 +159,7 @@ func (s *Store) Verify(ctx context.Context, object Object) error {
 	if !s.validObject(object) {
 		return ErrInvalid
 	}
-	ctx, release, err := s.slot(ctx)
+	ctx, release, err := s.slotFor(ctx, VerificationBudget(object.Size))
 	if err != nil {
 		return err
 	}

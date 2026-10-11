@@ -40,7 +40,7 @@ func TestConfigurationRejectsImplicitCredentialsAndUnscopedEndpoints(t *testing.
 		func(c *Config) { c.SecretKey = "" },
 		func(c *Config) { c.Region = "" },
 		func(c *Config) { c.Bucket = "../bucket" },
-		func(c *Config) { c.MaxObjectBytes = MaxSinglePartBytes + 1 },
+		func(c *Config) { c.MaxObjectBytes = MaxObjectBytes + 1 },
 		func(c *Config) { c.MaxConcurrent = 65 },
 	} {
 		c := config("http://127.0.0.1:1234")
@@ -193,5 +193,58 @@ func TestVerificationDoesNotFollowRedirectsOrWaitBeyondCallerDeadline(t *testing
 	case <-entered:
 		t.Fatal("concurrency bound was exceeded")
 	default:
+	}
+}
+
+func TestLargeObjectPolicyKeepsSinglePartBound(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { versioning(w, "Enabled") }))
+	defer server.Close()
+	cfg := config(server.URL)
+	cfg.MaxObjectBytes = 0
+	store, err := New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := Object{Key: "outputs/result", Version: "exact", Size: 8 << 30, SHA256: checksum("a")}
+	if _, err := store.PresignDownload(context.Background(), o, time.Minute); err != nil {
+		t.Fatal("large exact-version grant rejected", err)
+	}
+	if !store.validMultipartPlan(MultipartUpload{Key: o.Key, Size: o.Size, PartSize: 8 << 20}) {
+		t.Fatal("large multipart plan rejected")
+	}
+	if _, err := store.PresignUpload(context.Background(), o.Key, (64<<20)+1, o.SHA256, time.Minute); !errors.Is(err, ErrInvalid) {
+		t.Fatal("single-part cap bypassed", err)
+	}
+	o.Size++
+	if _, err := store.PresignDownload(context.Background(), o, time.Minute); !errors.Is(err, ErrInvalid) {
+		t.Fatal("object cap bypassed", err)
+	}
+	cfg.MaxObjectBytes = 8<<30 + 1
+	if _, err := New(cfg); !errors.Is(err, ErrInvalid) {
+		t.Fatal("configured cap bypassed", err)
+	}
+}
+
+func TestVerificationBudgetIsSizeBoundedAndHonorsEarlierDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		size int64
+		want time.Duration
+	}{{0, 30 * time.Second}, {64 << 20, 30 * time.Second}, {64<<20 + 1, 35 * time.Second}, {8 << 30, 542 * time.Second}, {1 << 62, 542 * time.Second}} {
+		if got := VerificationBudget(tc.size); got != tc.want {
+			t.Fatalf("size %d budget %s, want %s", tc.size, got, tc.want)
+		}
+	}
+	store, _ := New(config("https://storage.example.org"))
+	parent, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	ctx, release, err := store.slotFor(parent, VerificationBudget(8<<30))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	a, _ := parent.Deadline()
+	b, _ := ctx.Deadline()
+	if !a.Equal(b) {
+		t.Fatal("verification extended caller deadline")
 	}
 }

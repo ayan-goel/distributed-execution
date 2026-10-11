@@ -6,7 +6,8 @@
 a request UUID, an existing upload UUID, and an exact object key/version/byte count/
 SHA-256. The key, size, and hash must match the immutable upload declaration. Versions
 are nonempty printable ASCII, at most 1024 bytes, and cannot be the replaceable `null`
-version. The current bounded profile remains single-part and at most 64 MiB.
+version. Single-part uploads remain capped at 64 MiB; multipart OUTPUT artifacts
+allow up to 8 GiB and must use the version bound by durable multipart completion.
 
 The operation has three stages:
 
@@ -101,8 +102,10 @@ unavailability, including a missing requested version, is retryable
 Invalid object declarations are `InvalidArgument`; raw SDK diagnostics, signed URLs,
 and backend error bodies are never copied into the RPC error.
 
-The existing five-second worker RPC deadline also bounds object reads. A caller
-may set a shorter deadline. Cancellation observed during the object read prevents
+Files through 64 MiB retain the five-second worker RPC deadline. Larger multipart
+outputs use the [size-based verification budget](multipart-uploads.md#large-output-policy-and-deadlines)
+plus 30 seconds for other work; four separate RPC slots bound those long requests.
+A caller may set a shorter deadline. Cancellation observed during the object read prevents
 registration, and the same intent can be retried. Cancellation racing a commit can
 leave an uncertain response; replay resolves it from durable state. A successful exact replay
 requires current ownership but needs no new storage read. This allows recovery of

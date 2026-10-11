@@ -45,14 +45,24 @@ impl ControlClient {
         request: &FinalizeUploadRequest,
     ) -> Result<FinalizeUploadResponse, ClientError> {
         validate_finalization(request)?;
-        let response = tokio::time::timeout(
-            RPC_TIMEOUT,
-            self.inner.finalize_upload(rpc_request(request.clone())),
-        )
-        .await
-        .map_err(|_| ClientError::Deadline)?
-        .map_err(|s| ClientError::Rpc(Box::new(s)))?
-        .into_inner();
+        // Full-object verification can exceed a small-mutation deadline. The
+        // supervisor still cancels this future when lease or phase authority ends.
+        let budget = if request
+            .object
+            .as_ref()
+            .is_some_and(|o| o.size_bytes > 64 << 20)
+        {
+            std::time::Duration::from_secs(600)
+        } else {
+            RPC_TIMEOUT
+        };
+        let mut wire = tonic::Request::new(request.clone());
+        wire.set_timeout(budget);
+        let response = tokio::time::timeout(budget, self.inner.finalize_upload(wire))
+            .await
+            .map_err(|_| ClientError::Deadline)?
+            .map_err(|s| ClientError::Rpc(Box::new(s)))?
+            .into_inner();
         // A reply acknowledges only this immutable object version. It grants no
         // new execution authority and does not mean that a job result is accepted.
         validate_artifact(request, &response)?;
@@ -71,7 +81,8 @@ pub(crate) fn validate_finalization(request: &FinalizeUploadRequest) -> Result<(
         || !canonical_uuid(&request.upload_id)
         || !valid_completion_parts(request)
         || !scoped_key(&o.key, a, &request.upload_id)
-        || o.size_bytes > 64 << 20
+        || o.size_bytes > 8 << 30
+        || (request.parts.is_empty() && o.size_bytes > 64 << 20)
         || !lower_hash(&o.sha256)
         || (request.parts.is_empty() && !valid_version(&o.version_id))
         || (!request.parts.is_empty() && !o.version_id.is_empty())
@@ -121,7 +132,6 @@ pub(crate) fn validate_create(r: &CreateUploadRequest) -> Result<(), ClientError
             Ok(ArtifactKind::Output | ArtifactKind::Log | ArtifactKind::Manifest)
         )
         || !valid_part_plan(r)
-        || r.size_bytes > 64 << 20
         || !lower_hash(&r.sha256)
         || name.is_empty()
         || name.len() > 128
@@ -177,11 +187,12 @@ pub(crate) fn validate_grant(
 
 fn valid_part_plan(r: &CreateUploadRequest) -> bool {
     if r.part_count == 1 {
-        return r.part_size_bytes == 0;
+        return r.part_size_bytes == 0 && r.size_bytes <= 64 << 20;
     }
     r.kind == ArtifactKind::Output as i32
         && (2..=10000).contains(&r.part_count)
         && r.size_bytes > 0
+        && r.size_bytes <= 8 << 30
         && (5 << 20..=64 << 20).contains(&r.part_size_bytes)
         && u64::from(r.part_count) == 1 + (r.size_bytes - 1) / r.part_size_bytes
 }
@@ -266,6 +277,17 @@ mod multipart_tests {
     fn multipart_initialization_accepts_only_matching_bounded_plan() {
         let r = declaration();
         assert!(validate_create(&r).is_ok());
+        let mut large = r.clone();
+        large.size_bytes = 8 << 30;
+        large.part_size_bytes = 8 << 20;
+        large.part_count = 1024;
+        assert!(validate_create(&large).is_ok());
+        large.size_bytes += 1;
+        assert!(validate_create(&large).is_err());
+        large.part_count = 1;
+        large.part_size_bytes = 0;
+        large.size_bytes = (64 << 20) + 1;
+        assert!(validate_create(&large).is_err());
         let a = r.authority.as_ref().unwrap();
         let mut g = CreateUploadResponse {
             upload_id: "00000000-0000-0000-0000-000000000006".into(),
@@ -314,6 +336,15 @@ mod multipart_tests {
             ],
         };
         assert!(validate_finalization(&r).is_ok());
+        let mut large = r.clone();
+        large.object.as_mut().unwrap().size_bytes = 8 << 30;
+        assert!(validate_finalization(&large).is_ok());
+        large.object.as_mut().unwrap().size_bytes += 1;
+        assert!(validate_finalization(&large).is_err());
+        large.parts.clear();
+        large.object.as_mut().unwrap().version_id = "exact".into();
+        large.object.as_mut().unwrap().size_bytes = (64 << 20) + 1;
+        assert!(validate_finalization(&large).is_err());
         let mut object = r.object.clone().unwrap();
         object.version_id = "exact-version".into();
         let mut response = FinalizeUploadResponse {

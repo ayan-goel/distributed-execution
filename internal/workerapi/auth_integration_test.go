@@ -170,3 +170,77 @@ func TestMTLSWorkerIdentityAndLiveRevocation(t *testing.T) {
 		t.Fatal("existing connection ignored revocation", err)
 	}
 }
+
+type saturatedFinalizationService struct {
+	identityService
+	entered chan struct{}
+}
+
+func (s saturatedFinalizationService) FinalizeUpload(ctx context.Context, r *pb.FinalizeUploadRequest) (*pb.FinalizeUploadResponse, error) {
+	s.entered <- struct{}{}
+	<-ctx.Done()
+	return nil, status.Error(codes.Canceled, "fixture released")
+}
+
+func TestLongFinalizationsCannotExhaustControlCapacity(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	pool := workerTestPool(t)
+	ca, roots := testCA(t)
+	cert := testLeaf(t, ca, x509.ExtKeyUsageClientAuth)
+	id, err := store.ProvisionWorker(ctx, pool, store.WorkerProvision{Name: "busy-host", CertificateSHA256: sha256.Sum256(cert.Certificate[0]), Resources: spec.Resources{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384}, Slots: 4, Projects: []string{"research"}, Labels: map[string]string{"os": "linux", "architecture": "arm64"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered := make(chan struct{}, 4)
+	server, err := NewServer(pool, testLeaf(t, ca, x509.ExtKeyUsageServerAuth), roots, saturatedFinalizationService{entered: entered})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(listener) }()
+	defer func() {
+		server.Stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	conn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{RootCAs: roots, Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	worker := pb.NewWorkerServiceClient(conn)
+	request := &pb.FinalizeUploadRequest{Authority: &pb.AttemptAuthority{WorkerId: id.WorkerID}, Object: &pb.ObjectVersion{SizeBytes: (64 << 20) + 1}}
+	stopped := make(chan error, 4)
+	for range 4 {
+		go func() { _, err := worker.FinalizeUpload(ctx, request); stopped <- err }()
+	}
+	for range 4 {
+		select {
+		case <-entered:
+		case <-ctx.Done():
+			t.Fatal("finalizations never filled reserved capacity")
+		}
+	}
+	probe, stop := context.WithTimeout(ctx, time.Second)
+	_, err = worker.FinalizeUpload(probe, request)
+	stop()
+	if status.Code(err) != codes.Unavailable {
+		t.Fatal("large finalizations did not have bounded independent capacity", err)
+	}
+	probe, stop = context.WithTimeout(ctx, time.Second)
+	response, err := worker.RegisterWorker(probe, &pb.RegisterWorkerRequest{WorkerId: id.WorkerID})
+	stop()
+	if err != nil || response.GetSession().GetWorkerId() != id.WorkerID {
+		t.Fatal("long finalizations starved control traffic", err)
+	}
+	cancel()
+	for range 4 {
+		<-stopped
+	}
+}

@@ -9,7 +9,7 @@ docker run --rm -d --name "$container" --memory 1g --cpus 1 --pids-limit 256 \
     -e AWS_ACCESS_KEY_ID="$DISPATCH_TEST_S3_ACCESS_KEY" \
     -e AWS_SECRET_ACCESS_KEY="$DISPATCH_TEST_S3_SECRET_KEY" \
     -e S3_BUCKET=dispatch-test "$image" mini -dir=/data -admin.ui=false \
-    -webdav=false -master.volumeSizeLimitMB=64 -volume.max=2 > /dev/null
+    -webdav=false -master.volumeSizeLimitMB=256 -volume.max=2 > /dev/null
 # This disposable name is the only cleanup target; no shared bucket or user
 # container is inspected or deleted. All object versions live in its tmpfs.
 trap 'docker rm -f "$container" > /dev/null' EXIT INT TERM
