@@ -4598,3 +4598,34 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   storage I/O. Durable discovery progress, exact-version deletion/retry/rescan,
   server scheduling, dataset removal, metadata expiry, and broader release gates
   remain open; R03 and v0.1 are incomplete.
+
+### R03m: Replayable completed-object orphan cleanup
+
+- Migration `0028` persists sealed-key inventory positions/revisions and deletion
+  retry times. Each 1–100-key batch has a 30-second budget; each key seeds at most
+  16 known versions, lists one 16-entry page, and attempts at most 16 deletions.
+  Storage calls have five seconds and hold no transaction or pooled connection.
+- Candidate authority and opaque continuation commit before deletion. Stale pages
+  lose their compare-and-swap race. Known verification/multipart versions remain
+  reclaimable during listing outages. Failed targets rotate, uncertain replies
+  remain replayable, and only confirmed exact-version absence acknowledges work.
+  Completed scans restart after one minute to find late uploads. Populated scan
+  or retry evidence prevents downgrade.
+- Focused PostgreSQL coverage verifies committed discovery, one-connection pools,
+  continuation/restart, cancellation, stale and unscoped pages, bounded failure
+  rotation, concurrent acknowledgement, and migration preservation. Review found
+  inconsistent candidate insertion order. The corrected BEFORE INSERT lock
+  barrier reproduces a deadlock against the old code via a Go source overlay;
+  consistent insert ordering passes without changing backend continuation order.
+- The real backend test initially omitted required multipart part SHA-256 values.
+  Correcting the fixture passes actual completion and cleanup. Injected reply loss
+  follows confirmed real deletion; a fresh adapter drains 18 unknown versions and
+  one stored multipart completion, then reclaims a late version. Verified artifact,
+  live replacement, registered dataset, neighboring bytes, and four delete markers
+  survive. Absence checks require NotFound and perform no corrective deletion.
+- Full race-enabled store regressions passed in 85.363 seconds. Integration-tagged
+  vet, `make test lint smoke`, and read-only review passed. Evidence:
+  `.local/verification/retention-orphan-executor-{green,races,order-red,order-green,storage,regression,vet,gate}.log`.
+  Updated retention contracts and release checklist. Next: completed-object server
+  scheduling. Dataset removal, metadata expiry, and broader release gates remain
+  open; R03 and v0.1 are incomplete.

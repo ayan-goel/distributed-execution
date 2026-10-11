@@ -106,7 +106,7 @@ func TombstoneOrphanVersions(ctx context.Context, pool *pgxpool.Pool, uploadID s
         INSERT INTO orphan_version_tombstones(upload_id,object_version)
         SELECT DISTINCT t.upload_id,v.version FROM orphan_upload_tombstones t CROSS JOIN unnest($2::text[]) AS v(version)
         WHERE t.upload_id=$1 AND t.protected_version IS DISTINCT FROM v.version
-        ON CONFLICT(upload_id,object_version) DO NOTHING RETURNING *
+        ORDER BY v.version ON CONFLICT(upload_id,object_version) DO NOTHING RETURNING *
     ) SELECT t.upload_id::text,u.object_key,t.object_version,t.created_at FROM inserted t
       JOIN artifact_uploads u USING(upload_id) ORDER BY t.object_version`, uploadID, versions)
 	if err != nil {

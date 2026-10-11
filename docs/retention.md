@@ -457,7 +457,35 @@ batches, disabled projects, live replacements, dataset exclusion, migration repl
 and downgrade refusal. Evidence:
 `.local/verification/retention-orphan-policy-{red,green,races,complete,race-final,regression,vet,gate}.log`.
 
-These are durable metadata decisions only. Discovery progress, storage deletion,
-retry/rescan, and server scheduling still need wiring before abandoned completed
-objects are automatically reclaimed. Dataset removal, metadata expiry, and broader
-release gates remain open; R03 and v0.1 are incomplete.
+R03m adds the replayable executor below. Server scheduling is still required
+before abandoned completed objects are automatically reclaimed.
+
+## Completed-object orphan cleanup executor (R03m)
+
+Migration `0028` persists inventory positions and revisions per sealed upload,
+plus deletion retry times per exact version. Each batch visits 1–100 sealed keys
+under a 30-second budget. Each visit seeds at most 16 known verification/completion
+versions, inventories one page of at most 16 entries, and attempts at most 16
+deletions. Individual storage calls have five seconds. Storage I/O holds neither
+a transaction nor a pooled database connection.
+
+Candidate versions and the next opaque inventory position commit together before
+deletion. Compare-and-swap discards stale pages. Database inserts use a consistent
+unique-key order without changing storage positions. Listing outages do not block
+deletion of already recorded or metadata-known targets. Failed deletions rotate
+by last attempt; only confirmed exact-version absence sets `deleted_at`. Lost
+replies and cancellation preserve pending work for safe replay, including with a
+fresh adapter. Completed scans reset and repeat after one minute to find late
+completed uploads. Populated progress prevents downgrade.
+
+Race-enabled PostgreSQL coverage includes restart, cancellation, stale/unscoped
+pages, failure rotation, overlapping discovery/deletion, one-connection pools,
+and migration preservation. The real backend gate reclaims 18 unreferenced data
+versions, one stored multipart completion, and a late version after injected
+deletion reply loss. Exact SHA-256 verification preserves the verified artifact,
+registered dataset, live replacement, and neighboring object; all four delete
+markers remain. Evidence:
+`.local/verification/retention-orphan-executor-{green,races,order-red,order-green,storage,regression,vet,gate}.log`.
+
+This executor is not yet scheduled by the server. Server wiring, dataset removal,
+metadata expiry, and broader release gates remain open; R03 and v0.1 are incomplete.
