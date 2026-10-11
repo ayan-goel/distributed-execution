@@ -91,7 +91,7 @@ func (vm sweepVM) start(t *testing.T, f *sweepDaemonFixture, worker store.Worker
 			t.Error("VM cleanup retained fixture", root, err, string(output))
 		}
 	})
-	config, err := json.Marshal(map[string]any{"worker_id": worker.WorkerID, "server_url": "https://" + endpoint, "ca_cert": root + "/ca.pem", "client_cert": root + "/client.pem", "client_key": root + "/client.key", "journal_dir": root + "/state", "workspace_root": root + "/fs", "docker_socket": "/var/run/docker.sock", "cpu_millis": 500, "memory_mib": 128, "scratch_mib": 64, "execution_slots": 1, "labels": f.labels})
+	config, err := json.Marshal(map[string]any{"worker_id": worker.WorkerID, "server_url": "https://" + endpoint, "ca_cert": root + "/ca.pem", "client_cert": root + "/client.pem", "client_key": root + "/client.key", "journal_dir": root + "/state", "workspace_root": root + "/fs", "docker_socket": "/var/run/docker.sock", "cpu_millis": f.job.Spec.Resources.CPUMillis, "memory_mib": f.job.Spec.Resources.MemoryMiB, "scratch_mib": f.job.Spec.Resources.ScratchMiB, "execution_slots": 1, "labels": f.labels})
 	if err != nil {
 		t.Fatal(err)
 	}

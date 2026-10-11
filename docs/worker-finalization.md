@@ -35,8 +35,12 @@ checks. New grants cannot restart it. Fencing, cancellation, lost renewal, or
 expiry cancels further preparation. Storage or server operations already in flight
 may have committed; durable identities and server fencing resolve that uncertainty.
 
-Each output has at most three delivery rounds, including grant and artifact RPC
-retries, with one second between transient failures. Retryable control errors,
+Single-part outputs have at most three delivery rounds, including grant and
+artifact RPC retries. Multipart outputs allow three consecutive transient failures
+at the current durable position; more acknowledged part ETags or a sealed
+finalization request renew that budget. Grants and prepared checksums alone do not.
+The original phase deadline and live lease still bound the whole operation, with
+one second between transient failures. Retryable control errors,
 transport/deadline failures, expired grants, and HTTP 408/429/5xx can retry while
 authority remains live. A saved version still skips PUT on subsequent rounds.
 Unknown versions and other HTTP failures stop that output without another PUT.
@@ -92,5 +96,9 @@ reservation, records the expected reason, and creates no accepted result/artifac
 Unit fixtures check fencing before I/O, cancellation during pending finalization,
 and a fixed phase deadline despite continuous fresh grants. These component paths
 are exercised together by `launch_probe` and connected to the production agent.
-Multipart collection/publication now permits 8 GiB; a submitted daemon job above
-64 MiB and its deployment fault scenarios remain separate release gates.
+Multipart collection/publication now permits 8 GiB. A submitted strict Linux daemon
+job produces 65 MiB plus its attempt ID in nine parts, recovers lost initialization,
+part-capability, finalization, and completion replies, and returns the exact bytes
+through CLI download. It verifies one backend version and skips the acknowledged
+first part on retry. Interrupted daemon execution, other deployment faults, and
+abandoned-upload cleanup remain separate release gates.

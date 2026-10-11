@@ -73,3 +73,25 @@ These are execution acceptance fixtures with synthetic metrics, not a completed
 research evaluation. Old-worker restart/reconciliation, other fault cases,
 benchmarks, AMD64, deployment/restore checks, and the second-user tutorial remain
 separate release requirements.
+
+## Submitted multipart job
+
+To run the large-output gate with the same setup:
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerPublishesMultipartOutput$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The wrapper still identifies and stages both VMs; this test starts an agent only
+on the second VM. Its submitted container creates 65 MiB of bytes plus the attempt
+ID under a 128 MiB scratch quota. Default threshold/part settings select nine
+parts. The gate discards committed initialization, part-two capability,
+finalization, and completion replies, then checks exact replay, no repeated
+acknowledged part, one backend version, released capacity, and a CLI download with
+the expected full SHA-256 and byte count.
+
+The reviewed local run passed with race detection in 9.82 seconds; evidence is in
+`.local/verification/multipart-daemon-vm-green.log`. Timing includes injected
+failures and backoff and is not a throughput benchmark. This gate does not kill
+the daemon or prove predecessor-incarnation authority can resume after restart.

@@ -84,9 +84,9 @@ and completion versions. Part retries bind immutable hashes; multipart verificat
 requires the stored exact version.
 Workers collect and publish multipart outputs up to 8 GiB, with streamed verification
 and CLI downloads of the exact accepted version. Single-part uploads stay capped at
-64 MiB. Workers journal part checksums, ETags, and completion retries; larger-file
-recovery is tested against real storage. The submitted daemon-job and cleanup gates
-remain open.
+64 MiB. Workers journal part checksums, ETags, and completion retries. A submitted
+65 MiB Linux job survives lost replies and returns a verified CLI download.
+Remaining deployment faults and cleanup gates remain open.
 
 ## Development
 

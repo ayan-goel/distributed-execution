@@ -36,5 +36,5 @@ done
 export DISPATCH_TEST_WORKER_VMS="$hosts"
 export GOCACHE="$repo/.local/go-build" GOPATH="$repo/.local/go" GOTOOLCHAIN=local
 sh scripts/test-objectstore.sh sh scripts/test-store.sh "$repo/.tools/go/bin/go" \
-    test -race -tags integration -run '^TestIndependentLinuxWorkers' \
+    test -race -tags integration -run "${DISPATCH_TEST_VM_RUN:-^TestIndependentLinuxWorkers}" \
     -count=1 -v -timeout 10m ./cmd/dispatch-server

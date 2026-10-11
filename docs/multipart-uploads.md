@@ -7,8 +7,10 @@ are durable. The authenticated worker API coordinates multipart initialization,
 individual part grants, completion recovery, and verified publication. Paired
 Rust client contracts, durable part evidence, and streamed delivery are implemented.
 Collection, multipart publication, exact-version verification, and downloads share
-an 8 GiB cap. Single-part uploads retain their 64 MiB cap. The submitted daemon-job
-and cleanup demonstrations remain required; R02 is not complete.
+an 8 GiB cap. Single-part uploads retain their 64 MiB cap. A submitted 65 MiB job
+on the strict Linux profile now verifies lost-reply recovery and CLI retrieval.
+Cleanup and remaining deployment fault demonstrations are still required; R02 is
+not complete.
 
 ## Storage lifecycle
 
@@ -200,9 +202,9 @@ sufficient workspace/backend space and choose a realistic job finalization timeo
 
 1. Reconcile unknown storage creation/binding outcomes and abandoned initializers
    through R03 cleanup without deleting the winning backend identity.
-2. Run a submitted job exceeding the old 64 MiB cap, retrieve its exact result,
-   and inject lost responses, interrupted transfers, and stale completion.
-   Connect abandoned-upload cleanup to R03 retention.
+2. Extend the submitted large-output job gate to interrupted transfers and stale
+   completion on the supported Linux profile. Lost responses and exact CLI
+   retrieval are verified. Connect abandoned-upload cleanup to R03 retention.
 
 Each step is a verified slice of the same release feature. None is satisfied by
 the low-level storage gate alone.
@@ -224,8 +226,22 @@ recovers the same exact version and artifact. A further reopen works with upload
 RPCs unavailable. Counts require one Rust declaration, artifact, and object version.
 This fixture seeds a FINALIZING assignment and preserves its test session to
 isolate delivery; a full production restart still registers a new incarnation
-and fences unfinished predecessor attempts. A submitted daemon job using the
-configured threshold remains part of the large-output/fault release gate.
+and fences unfinished predecessor attempts.
+
+The strict Linux daemon gate submits a job through the CLI, executes it under a
+128 MiB scratch quota, and publishes 65 MiB plus its attempt ID using the default
+16 MiB threshold and nine 8 MiB-or-smaller parts. It loses committed initialization,
+part-two capability, finalization, and completion replies. Acknowledged part one
+is not requested again; the backend retains one exact object version. The accepted
+artifact and CLI download match the executed attempt's full SHA-256 and byte count.
+This is an ARM64 VM execution test, not an 8 GiB throughput measurement or a
+multipart daemon-restart test. See [the VM gate](independent-workers.md).
+
+Multipart delivery allows three consecutive transient failures at the current
+durable position. More acknowledged part ETags or a sealed finalization request
+renew that budget; new grants and prepared checksums do not. Single-part outputs
+retain three total delivery rounds. The original finalization deadline and live
+lease still bound all output delivery and backoff.
 
 The real storage gate creates two multipart versions of one object, checks each
 with full SHA-256, rejects altered part content, and confirms a wrong full hash

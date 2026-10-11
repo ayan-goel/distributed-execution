@@ -2,7 +2,7 @@
 use crate::{
     control::{completion_digest, ClientError, ControlClient},
     execution::ExecutionSpec,
-    journal::{new_uuid, AsyncJournal, JournalError},
+    journal::{new_uuid, AsyncJournal, JournalError, OutputUpload},
     launch::{CleanupEvidence, FinalizingAttempt},
     log_capture::CapturedChunk,
     log_delivery::{deliver_log, LogDeliveryError},
@@ -26,6 +26,38 @@ use std::{
 
 const MAX_DELIVERY_ATTEMPTS: usize = 3;
 const MAX_FINAL_LOG_BYTES: usize = 1 << 20;
+
+struct DeliveryRetries {
+    failures: usize,
+    progress: usize,
+}
+impl DeliveryRetries {
+    fn new(progress: usize) -> Self {
+        Self {
+            failures: 0,
+            progress,
+        }
+    }
+    fn retry_after_failure(&mut self, progress: usize) -> bool {
+        // Durable progress starts a new consecutive-failure budget. Reissued
+        // grants and prepared checksums cannot keep an outage alive indefinitely.
+        if progress > self.progress {
+            self.failures = 0;
+            self.progress = progress;
+        }
+        self.failures += 1;
+        self.failures < MAX_DELIVERY_ATTEMPTS
+    }
+}
+
+fn multipart_progress(upload: &OutputUpload) -> usize {
+    upload
+        .parts()
+        .iter()
+        .filter(|part| !part.etag.is_empty())
+        .count()
+        + usize::from(upload.finalization().is_some())
+}
 
 #[derive(Debug)]
 pub enum FinalizationError {
@@ -447,9 +479,10 @@ pub async fn prepare_completion<H>(
                     )
                     .await?;
                 let file = output.into_file();
-                let mut round = 0;
+                let progress = saved.outputs().iter().find(|upload| upload.declaration().name == name)
+                    .map_or(0, multipart_progress);
+                let mut retries = DeliveryRetries::new(progress);
                 let reply = loop {
-                    round += 1;
                     let source = file.try_clone().map_err(|error| {
                         FinalizationError::Collection(CollectionError::Io(error.kind()))
                     })?;
@@ -475,11 +508,20 @@ pub async fn prepare_completion<H>(
                             let Some((reason, retryable)) = upload_failure(&error) else {
                                 return Err(FinalizationError::Upload(error));
                             };
-                            // Count whole delivery rounds, including uncertain RPC
-                            // commits. The live phase guard also bounds this backoff.
-                            if retryable && round < MAX_DELIVERY_ATTEMPTS {
-                                tokio::time::sleep(Duration::from_secs(1)).await;
-                                continue;
+                            if retryable {
+                                let progress = if part_size > 0 {
+                                    let current = journal.load_attempt(identity.attempt_id.clone()).await?
+                                        .ok_or(FinalizationError::Identity)?;
+                                    let upload = current.outputs().iter().find(|upload| upload.declaration().name == name)
+                                        .ok_or(FinalizationError::Identity)?;
+                                    multipart_progress(upload)
+                                } else { 0 };
+                                // Each stalled multipart position gets three failures;
+                                // the live phase guard bounds the entire transfer.
+                                if retries.retry_after_failure(progress) {
+                                    tokio::time::sleep(Duration::from_secs(1)).await;
+                                    continue;
+                                }
                             }
                             // A storage outage must not turn known invalid output
                             // into a transfer-retryable workload failure.
@@ -563,6 +605,26 @@ fn upload_failure(error: &UploadError) -> Option<(FailureReason, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn multipart_progress_renews_only_the_consecutive_failure_budget() {
+        let mut retries = DeliveryRetries::new(0);
+        assert!(retries.retry_after_failure(0));
+        assert!(retries.retry_after_failure(0));
+        assert!(retries.retry_after_failure(1));
+        assert!(retries.retry_after_failure(1));
+        assert!(!retries.retry_after_failure(1));
+    }
+
+    #[test]
+    fn unchanged_or_regressed_evidence_cannot_prolong_an_outage() {
+        for progress in [0, 4, 1640] {
+            let mut retries = DeliveryRetries::new(progress);
+            assert!(retries.retry_after_failure(progress));
+            assert!(retries.retry_after_failure(progress.saturating_sub(1)));
+            assert!(!retries.retry_after_failure(progress));
+        }
+    }
+
     #[test]
     fn retry_policy_distinguishes_outages_from_rejection_and_corrupt_evidence() {
         assert_eq!(

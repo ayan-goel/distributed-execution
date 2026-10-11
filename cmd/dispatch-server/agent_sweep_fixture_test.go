@@ -215,7 +215,7 @@ func (f *sweepDaemonFixture) startWorkers(t *testing.T, service pb.WorkerService
 				t.Fatal(err)
 			}
 		}
-		config, err := json.Marshal(map[string]any{"worker_id": worker.WorkerID, "server_url": "https://" + listener.Addr().String(), "ca_cert": pkis[0].ca, "client_cert": pki.clientCert, "client_key": pki.clientKey, "journal_dir": filepath.Join(dir, "state"), "workspace_root": filepath.Join(dir, "work"), "docker_socket": f.socket, "cpu_millis": 500, "memory_mib": 128, "scratch_mib": 64, "execution_slots": 1, "labels": f.labels})
+		config, err := json.Marshal(map[string]any{"worker_id": worker.WorkerID, "server_url": "https://" + listener.Addr().String(), "ca_cert": pkis[0].ca, "client_cert": pki.clientCert, "client_key": pki.clientKey, "journal_dir": filepath.Join(dir, "state"), "workspace_root": filepath.Join(dir, "work"), "docker_socket": f.socket, "cpu_millis": f.job.Spec.Resources.CPUMillis, "memory_mib": f.job.Spec.Resources.MemoryMiB, "scratch_mib": f.job.Spec.Resources.ScratchMiB, "execution_slots": 1, "labels": f.labels})
 		if err != nil {
 			t.Fatal(err)
 		}

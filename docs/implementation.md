@@ -4183,3 +4183,35 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   seeded FINALIZING recovery probe does not prove full daemon restart authority.
   A submitted large-output daemon job on the supported Linux profile, deployment
   faults, and abandoned-upload retention remain required; R02 and v0.1 stay open.
+
+### R02j: Submitted Linux multipart job and progress-aware retries
+
+- Added a CLI-submitted large-output gate running the actual Rust daemon on the
+  second dedicated ARM64 VM with strict ext4 project quotas. The container creates
+  65 MiB plus its attempt ID under a 128 MiB scratch limit; default 16/8 MiB
+  transfer settings select nine parts. Shared fixture configuration now respects
+  the job's declared resources. An optional `DISPATCH_TEST_VM_RUN` selects this
+  gate without changing the wrapper's default two-worker sweep tests.
+- The first real run failed with `TRANSFER_FAILED` despite exit zero and durable
+  upload progress: lost initialization, part capability, and finalization replies
+  consumed the three total delivery rounds. Multipart retries now allow three
+  consecutive failures at the current durable position. Acknowledged ETags or a
+  sealed finalization request renew that budget; grants and prepared checksums
+  do not. Progress is bounded by the part plan, while the original phase deadline
+  and live authority continue to bound the entire transfer. Single-part output
+  and log retry behavior are unchanged.
+- Focused regression tests cover budget renewal after durable progress and
+  exhaustion with unchanged or regressed evidence. The strict Linux gate now
+  recovers committed initialization, part-two capability, finalization, and
+  completion replies; it skips acknowledged part one, proves one backend object
+  version and one accepted artifact/completion, releases capacity, and checks
+  the CLI download's full SHA-256 and 68,157,477-byte length. It passed with race
+  detection in 9.82 seconds, including injected failures and backoff.
+- The full Linux Rust worker suite, integration-tag Go vet, and native
+  `make test lint smoke` passed. Read-only review found no blocker in the retry
+  fix or exact backend-version inventory. Evidence is under ignored
+  `.local/verification/multipart-{daemon-vm,daemon-vm-diagnostic,progress-red,progress-green,progress-linux,daemon-vm-green,daemon-vet,daemon-gate}.log`.
+- Updated README, multipart/finalization/VM guides, and release checklist. This
+  synthetic execution gate does not establish 8 GiB throughput or resumption of
+  predecessor-incarnation authority after a daemon restart. Remaining deployment
+  faults and abandoned-upload retention still keep R02 and v0.1 open.
