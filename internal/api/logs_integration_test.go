@@ -85,11 +85,15 @@ func TestHTTPLogCursorScopesExactVersionGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	var signed int
+	var expireDuringSigning func()
 	h := New(pool, nil, logSigner(func(_ context.Context, object objectstore.Object, ttl time.Duration) (objectstore.Grant, error) {
 		if object.Key != declared.Upload.ObjectKey || object.Version != "log-version" || object.Size != 3 || ttl != time.Minute {
 			t.Fatal("signed wrong object version", object)
 		}
 		signed++
+		if expireDuringSigning != nil {
+			expireDuringSigning()
+		}
 		return objectstore.Grant{URL: "https://storage.example.test/log", Method: http.MethodGet, ExpiresAt: time.Now().Add(ttl)}, nil
 	}))
 	path := "/v1/attempts/" + a.AttemptID + "/logs?stream=stdout&limit=1"
@@ -122,5 +126,49 @@ func TestHTTPLogCursorScopesExactVersionGrants(t *testing.T) {
 	}
 	if w := call(h, http.MethodGet, path, reader, "", nil); w.Code != 401 || signed != 1 {
 		t.Fatal("revoked token received log grant", w.Code, signed)
+	}
+	reader, _, err = store.IssueToken(ctx, pool, "research", store.RoleRead)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var project string
+	if err := pool.QueryRow(ctx, "SELECT project_id::text FROM jobs WHERE id=$1", a.JobID).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RequestCancellation(ctx, pool, project, a.JobID); err != nil {
+		t.Fatal(err)
+	}
+	completion := store.CompletionRequest{Authority: a, CompletionID: uuid.NewString(), Reason: "USER_CANCELLED", Stopped: true, LogsComplete: true}
+	completion.PayloadSHA256, err = store.CompletionDigest(completion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result, err := store.CompleteAttempt(ctx, pool, id, completion); err != nil || result.State != "CANCELLED" {
+		t.Fatal("log retention fixture did not terminate", result, err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE attempts SET finished_at=clock_timestamp()-interval '8 days' WHERE id=$1", a.AttemptID); err != nil {
+		t.Fatal(err)
+	}
+	expireDuringSigning = func() {
+		t.Helper()
+		if expired, err := store.TombstoneExpiredArtifacts(ctx, pool, project, 10); err != nil || len(expired) != 1 {
+			t.Fatal("log retention fixture did not expire", expired, err)
+		}
+	}
+	// The first read races expiration with signing; the second must avoid signing.
+	for range 2 {
+		w := call(h, http.MethodGet, path, reader, "", nil)
+		var body struct {
+			Error APIError `json:"error"`
+		}
+		if w.Code != http.StatusGone || json.Unmarshal(w.Body.Bytes(), &body) != nil || body.Error.Code != "ARTIFACT_EXPIRED" || body.Error.Retryable || signed != 2 || strings.Contains(w.Body.String(), "https://storage.example.test/log") {
+			t.Fatal("expired logs exposed a grant or ambiguous failure", w.Code, w.Body.String(), signed)
+		}
+	}
+	if w := call(h, http.MethodGet, path, foreign, "", nil); w.Code != 404 || signed != 2 {
+		t.Fatal("foreign project discovered expired logs", w.Code, signed)
+	}
+	if w := call(h, http.MethodGet, historyPath, reader, "", nil); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &history) != nil || len(history.Attempts) != 1 || history.Attempts[0].State != "CANCELLED" {
+		t.Fatal("expiration erased attempt history", w.Code, w.Body.String())
 	}
 }

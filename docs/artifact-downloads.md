@@ -50,6 +50,13 @@ If accepted outputs exist but storage is unconfigured, the endpoint returns
 or URLs. Empty artifact lists require no signer. Job inspection continues to expose
 accepted metadata even when download signing is unavailable.
 
+If any accepted output has a [retention tombstone](retention.md), the endpoint
+returns 410 `ARTIFACT_EXPIRED` with `retryable=false` and no grants. Availability is
+checked before signing and after reauthentication, suppressing a tombstone committed
+during signing. This takes precedence over unconfigured storage. The client preserves
+the typed API error and creates no destination file. Job inspection still exposes
+accepted metadata; already returned URLs remain bearer grants until their expiry.
+
 ## Verification
 
 The PostgreSQL/mTLS/HTTP tests check pending and failed outputs are absent, accepted

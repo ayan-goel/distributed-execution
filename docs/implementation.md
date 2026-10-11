@@ -4281,3 +4281,30 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   storage cleanup cycle. Automatic scheduling/deletion, expired download responses,
   operator controls, orphan/multipart reconciliation, dataset removal, and metadata
   expiry still remain; R03 and v0.1 are not complete.
+
+### R03c: Explicit expiration at download boundaries
+
+- Accepted-result and log-page endpoints check project-scoped artifact identities
+  against durable tombstones before signing and again after reauthentication.
+  Pending or acknowledged deletion returns nonretryable HTTP 410
+  `ARTIFACT_EXPIRED` with no capabilities, including when expiration commits
+  during signing. Missing/foreign resources remain 404; log pages never silently
+  skip expired ranges. History and accepted metadata remain intact.
+- The availability query is bounded to one 100-entry page and rejects invalid or
+  duplicate identities. Ownership is checked before reporting expiration, so a
+  mixed missing batch cannot disclose another project's state. Signing holds no
+  database lock. The final snapshot cannot revoke an already returned URL;
+  physical cleanup must respect the existing 60-second grant window.
+- The initial PostgreSQL/mTLS/HTTP regression returned 200 and exposed a grant
+  both before and during expiration. It now returns 410, including with storage
+  unconfigured; the download client preserves its typed API error and creates no
+  destination file. Log tests cover expiration during signing, subsequent reads
+  avoiding signing, foreign reads, and retained attempt history. Store tests cover
+  bounds, identity validation, project isolation, missing batches, and pending/
+  acknowledged tombstones.
+- Focused race tests, complete API/worker API PostgreSQL suites, integration-tagged
+  vet, and `make test lint smoke` passed. Read-only review found no blockers. Evidence:
+  `.local/verification/retention-read-{red,green,focused,api,final,vet,gate}.log`.
+  Updated retention, artifact and log contracts, README, and release checklist.
+  Automatic deletion, operator controls, orphan/multipart reconciliation,
+  dataset removal, and metadata expiry remain open; R03 and v0.1 are incomplete.

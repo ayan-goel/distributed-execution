@@ -52,3 +52,10 @@ known gaps on every page, including empty follow polls. It exposes tail loss
 beyond the last registered object. Completion is read before segments so a
 page never pairs a newly visible completion with an earlier segment snapshot;
 if completion commits during the read, the next poll sees it.
+
+If any segment in the requested page has a [retention tombstone](retention.md),
+the endpoint returns 410 `ARTIFACT_EXPIRED` with `retryable=false`. It checks before
+and after signing, returns no grants on expiration, and never silently skips an
+expired range. Pending and completed deletion have the same response. Attempt
+history remains readable; a cursor already beyond expired ranges can return its
+normal empty page and completion metadata.

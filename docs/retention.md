@@ -7,6 +7,7 @@ them. Registered datasets survive until explicitly removed and unreferenced.
 
 No automatic retention process is enabled yet. Exact-version storage deletion and
 project policy/artifact tombstones are implemented and verified independently.
+Download endpoints recognize committed tombstones and return explicit expiration.
 The sequence below tracks the remaining lifecycle work.
 
 ## Implementation sequence
@@ -109,6 +110,28 @@ verifier after terminal completion. These tests exercise metadata behavior with
 fixture object versions; they do not establish a complete storage cleanup cycle.
 
 Evidence: `.local/verification/retention-policy-{red,green,migration,races,store,gate}.log`.
-The server does not yet schedule batches, delete tombstoned artifacts, or return
-an expiration response from download endpoints. Those behaviors must be connected
-and verified together before automatic artifact cleanup is enabled.
+The server does not yet schedule batches or delete tombstoned artifacts.
+
+## Expiration-aware downloads (R03c)
+
+Accepted-result and log-page endpoints return HTTP 410 `ARTIFACT_EXPIRED` with
+`retryable=false` when any artifact in the requested response has a tombstone.
+Pending deletion and acknowledged deletion have the same read behavior; extending
+a policy does not revive an expired identity. Foreign jobs/attempts remain 404.
+Job and attempt inspection retain their history and accepted result metadata.
+
+Each endpoint checks the scoped artifact identities before signing, then checks
+again after signing and reauthentication. A tombstone committed during signing
+suppresses the entire response's capabilities. No database lock spans signing.
+Empty pages still work without a signer. Expired pages return 410 even when object
+storage is unconfigured. Log pages never silently omit expired ranges.
+
+The final check is a database snapshot, not revocation of already issued URLs.
+Existing bearer grants last up to 60 seconds; the cleanup runner must account for
+this window before physically deleting bytes. That runner is not enabled yet.
+The download client preserves the typed 410 error and creates no destination file.
+
+Race-enabled PostgreSQL/HTTP tests cover expiration before and during signing,
+pending and acknowledged tombstones, validation bounds, project isolation, missing
+identities, preserved history, and token revocation. Evidence:
+`.local/verification/retention-read-{red,green,focused,api,vet,gate}.log`.

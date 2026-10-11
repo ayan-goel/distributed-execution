@@ -46,6 +46,7 @@ func (s *Server) artifacts(w http.ResponseWriter, r *http.Request, p store.Princ
 		return
 	}
 	response := ArtifactList{JobID: job.ID, State: job.State, AcceptedAttemptID: job.AcceptedAttemptID, Artifacts: []ArtifactDownload{}}
+	var artifactIDs []string
 	if job.AcceptedAttemptID != nil {
 		// INVARIANT: capabilities come only from the accepted immutable manifest.
 		// Never sign a caller-provided key or enumerate unaccepted attempt uploads.
@@ -54,6 +55,13 @@ func (s *Server) artifacts(w http.ResponseWriter, r *http.Request, p store.Princ
 		}
 		if err := json.Unmarshal(job.AcceptedManifest, &manifest); err != nil || job.State != "SUCCEEDED" || len(manifest.Outputs) > 64 {
 			fail(w, 503, "UNAVAILABLE", "accepted result unavailable", true)
+			return
+		}
+		for _, a := range manifest.Outputs {
+			artifactIDs = append(artifactIDs, a.ArtifactID)
+		}
+		if err := store.CheckArtifactAvailability(r.Context(), s.pool, p.ProjectID, artifactIDs); err != nil {
+			s.storeError(w, err)
 			return
 		}
 		if len(manifest.Outputs) > 0 && s.objects == nil {
@@ -87,6 +95,11 @@ func (s *Server) artifacts(w http.ResponseWriter, r *http.Request, p store.Princ
 	}
 	if current.ProjectID != p.ProjectID || !current.Allows(store.RoleRead) {
 		fail(w, 403, "FORBIDDEN", "project access denied", false)
+		return
+	}
+	// Suppress every grant if retention committed while signing was in progress.
+	if err := store.CheckArtifactAvailability(r.Context(), s.pool, p.ProjectID, artifactIDs); err != nil {
+		s.storeError(w, err)
 		return
 	}
 	writeJSON(w, 200, response)

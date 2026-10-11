@@ -110,6 +110,14 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request, p store.Principal)
 		return
 	}
 	response := LogList{AttemptID: parsed.String(), Stream: strings.ToLower(stream), Segments: []LogSegmentDownload{}, NextCursor: cursor, HasMore: page.More, Completion: page.Completion}
+	artifactIDs := make([]string, 0, len(page.Segments))
+	for _, segment := range page.Segments {
+		artifactIDs = append(artifactIDs, segment.ArtifactID)
+	}
+	if err := store.CheckArtifactAvailability(r.Context(), s.pool, p.ProjectID, artifactIDs); err != nil {
+		s.storeError(w, err)
+		return
+	}
 	if len(page.Segments) > 0 && s.objects == nil {
 		fail(w, 503, "OBJECT_STORAGE_NOT_CONFIGURED", "log downloads are not configured", false)
 		return
@@ -142,6 +150,11 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request, p store.Principal)
 	}
 	if current.ProjectID != p.ProjectID || !current.Allows(store.RoleRead) {
 		fail(w, 403, "FORBIDDEN", "project access denied", false)
+		return
+	}
+	// Preserve missing log ranges as an explicit error, never a partial grant page.
+	if err := store.CheckArtifactAvailability(r.Context(), s.pool, p.ProjectID, artifactIDs); err != nil {
+		s.storeError(w, err)
 		return
 	}
 	writeJSON(w, 200, response)

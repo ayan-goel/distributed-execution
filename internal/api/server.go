@@ -262,6 +262,8 @@ func (s *Server) storeError(w http.ResponseWriter, err error) {
 		fail(w, 409, "CONFLICT", "idempotency key has a different request", false)
 	case errors.Is(err, store.ErrNotFound):
 		fail(w, 404, "NOT_FOUND", "resource not found", false)
+	case errors.Is(err, store.ErrArtifactExpired):
+		fail(w, http.StatusGone, "ARTIFACT_EXPIRED", "artifact retention has expired", false)
 	case errors.Is(err, store.ErrQuota):
 		fail(w, 422, "QUOTA_EXCEEDED", "job exceeds project resource limits", false)
 	case errors.Is(err, store.ErrDisabled):
