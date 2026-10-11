@@ -5,9 +5,9 @@ metadata, 30 days for successful artifacts, 7 days for failed-attempt artifacts,
 and 24 hours for incomplete/orphan uploads after active work no longer references
 them. Registered datasets survive until explicitly removed and unreferenced.
 
-No automatic retention process is enabled yet. Exact-version storage deletion and
-project policy/artifact tombstones are implemented and verified independently.
-Download endpoints recognize committed tombstones and return explicit expiration.
+No automatic retention process is enabled yet. Project policies, tombstones,
+expiration responses, and bounded deletion batches are implemented. A real-storage
+cycle verifies deletion/replay and preservation of registered dataset bytes.
 The sequence below tracks the remaining lifecycle work.
 
 ## Implementation sequence
@@ -20,7 +20,7 @@ The sequence below tracks the remaining lifecycle work.
    durable cleanup records. Eligibility must come from database references and
    lifecycle state, with transaction-time exclusion of active work and datasets.
    Verify migrations, rollback, policy boundaries, and concurrent publication.
-3. **Artifact cleanup loop.** Claim bounded batches of eligible tombstones,
+3. **Artifact cleanup loop.** Read bounded batches of eligible tombstones,
    delete their exact versions outside transactions, and acknowledge progress
    durably. Read/download APIs must expose expiration rather than fall back to a
    newer version. Verify worker restarts, failed deletion, and lost acknowledgements.
@@ -75,7 +75,7 @@ sh scripts/test-objectstore.sh .tools/go/bin/go test -race -tags integration \
 
 Evidence: `.local/verification/retention-delete-{red,green,storage-final,vet,gate}.log`.
 Dataset removal, metadata expiry, orphan reconciliation, and automatic
-artifact/multipart cleanup remain unimplemented.
+artifact/multipart scheduling remain unimplemented.
 
 ## Verified metadata foundation (R03b)
 
@@ -110,7 +110,7 @@ verifier after terminal completion. These tests exercise metadata behavior with
 fixture object versions; they do not establish a complete storage cleanup cycle.
 
 Evidence: `.local/verification/retention-policy-{red,green,migration,races,store,gate}.log`.
-The server does not yet schedule batches or delete tombstoned artifacts.
+The server does not yet schedule tombstoning or deletion batches.
 
 ## Expiration-aware downloads (R03c)
 
@@ -135,3 +135,40 @@ Race-enabled PostgreSQL/HTTP tests cover expiration before and during signing,
 pending and acknowledged tombstones, validation bounds, project isolation, missing
 identities, preserved history, and token revocation. Evidence:
 `.local/verification/retention-read-{red,green,focused,api,vet,gate}.log`.
+
+## Replayable artifact deletion batches (R03d)
+
+`DeleteTombstonedArtifacts` accepts a bounded batch size (1–100) and an optional
+artifact UUID cursor. Only pending tombstones at least two minutes old are eligible.
+This allows existing 60-second public grants plus response-delivery margin to
+expire; it does not guarantee completion of transfers already in progress.
+
+Each pass has a 30-second deadline, with at most five seconds per storage deletion.
+It releases database rows and connections before calling storage. Only successful
+exact-version deletion and confirmed absence permit `deleted_at` acknowledgement.
+Storage errors increment the failed count and leave durable pending records.
+Database/cancellation errors return without claiming durable success.
+
+The cursor advances past attempted failures, then wraps at the end of the scan.
+The caller must retain the returned cursor between passes to keep a failing first
+object from blocking later ones. Restarting from an empty cursor is safe; tombstones
+retain all pending work. Concurrent processors can repeat exact-version deletion;
+acknowledgement is idempotent and preserves its original timestamp. There is no
+exclusive claim lease or network I/O inside a database transaction.
+
+The disposable PostgreSQL/SeaweedFS gate registers and accepts a verified output,
+overwrites its key with another version, and registers an actual tar dataset. It
+checks the grant grace, commits deletion while losing acknowledgement, reconstructs
+the adapter, and replays the pending identity. Full-byte verification proves the
+replacement version and dataset survive; inventory proves only the target version
+is removed and no delete marker is created. Accepted history and the expiration
+response remain intact. Fixture-only timestamp adjustment exercises grace eligibility
+without waiting two minutes; it never runs against a shared database.
+
+PostgreSQL tests cover failure/cursor wrap, progress past a failed first target,
+eight concurrent processors, bounded arguments, and cancellation after confirmed
+deletion but before database acknowledgement. Evidence:
+`.local/verification/retention-cleanup-{red,green,races,storage-final,store,vet,gate}.log`.
+The next slice connects these batches to server startup/shutdown and periodic
+scheduling. Operator controls, orphan/multipart reconciliation, dataset removal,
+and metadata expiry still remain required work.

@@ -4308,3 +4308,37 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Updated retention, artifact and log contracts, README, and release checklist.
   Automatic deletion, operator controls, orphan/multipart reconciliation,
   dataset removal, and metadata expiry remain open; R03 and v0.1 are incomplete.
+
+### R03d: Bounded, replayable exact-version cleanup batches
+
+- Added `DeleteTombstonedArtifacts` for pending immutable tombstones at least two
+  minutes old. The grace covers public 60-second grants plus delivery margin;
+  it does not guarantee completion of transfers already in progress. Batches
+  validate a 1–100 limit and an optional canonical artifact UUID cursor, enforce
+  a 30-second pass deadline and five-second deletion deadline, and release all
+  database resources before storage I/O.
+- A confirmed-absent exact key/version is acknowledged durably with an idempotent
+  timestamp. Storage failures retain the tombstone and advance the cursor so later
+  identities can progress. End-of-scan wraps for retry; restart needs only the
+  durable catalog. Concurrent callers can duplicate exact deletion safely without
+  an exclusive claim lease. Cancellation or an uncertain database write does not
+  report that target as acknowledged.
+- PostgreSQL tests cover fresh-grace exclusion, failed deletion, cursor wrap,
+  progress past a failed first identity, eight concurrent acknowledgements,
+  cancellation, invalid arguments, and restart after storage success followed by
+  cancellation before database acknowledgement. Initial acceptance tests failed
+  because the cleanup operation did not exist.
+- The combined disposable PostgreSQL/SeaweedFS gate accepts a fully verified
+  result, creates another version at its key, and registers a valid tar dataset.
+  It verifies grace exclusion, actual deletion followed by an injected lost
+  acknowledgement, fresh-adapter replay, exact-version disappearance, unchanged
+  replacement and dataset bytes, no delete marker, retained accepted history,
+  and persistent expiration. The final fixture passed in 0.51 seconds; this is
+  correctness evidence, not a cleanup-throughput benchmark.
+- Full race-enabled PostgreSQL store tests passed in 66.065 seconds, along with
+  integration-tagged vet and `make test lint smoke`. Read-only review found no
+  blockers. Evidence:
+  `.local/verification/retention-cleanup-{red,green,races,storage-final,store,vet,gate}.log`.
+  Updated README, retention guide, and release checklist. Server scheduling is
+  next; operator controls, orphan/multipart reconciliation, dataset removal, and
+  metadata expiry remain open. R03 and v0.1 are incomplete.

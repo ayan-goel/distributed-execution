@@ -88,7 +88,8 @@ and CLI downloads of the exact accepted version. Single-part uploads stay capped
 65 MiB Linux job survives lost replies and returns a verified CLI download.
 [Retention](docs/retention.md) has verified project policy, artifact tombstones,
 explicit expired-download responses, and exact-version deletion;
-automatic cleanup and remaining deployment fault gates remain open.
+replayable cleanup batches preserve other versions and registered datasets.
+Automatic scheduling and remaining deployment fault gates remain open.
 
 ## Development
 
