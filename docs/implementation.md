@@ -4796,3 +4796,31 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Evidence: `.local/verification/retention-dataset-orphan-executor-{red,green,races,storage,regression,vet,gate}.log`.
   Server scheduling is the next slice. Metadata expiry and broader release gates
   remain open; R03 and v0.1 are incomplete.
+
+### R03t: Scheduled dataset orphan cleanup
+
+- Added the fifth independent maintenance loop with separate project/upload cursors.
+  Eligibility scans at most ten projects under a ten-second budget, sealing at most
+  the configured batch per project, including disabled projects. Durable storage
+  work keeps its independent 30-second budget even when eligibility fails. The
+  executor's page/deletion limits, frozen exclusions, grant grace, retry rotation,
+  and rescan interval remain unchanged.
+- Server startup enables it only with configured storage and a nonzero retention
+  interval, after listener/TLS validation. Shutdown cancels and joins it before
+  closing the pool. Zero interval and missing storage perform no automatic sealing
+  or cleanup. Logs expose stages/counts without backend identities or diagnostics.
+- The executable-server test failed before wiring existed (6.836 seconds), then
+  automatic sealing, post-seal grace, failure/restart, blocked-I/O cancellation,
+  log redaction, and disabled-project cursor wrap passed in 7.299 seconds. All five
+  controlled retention domains passed together in 24.012 seconds.
+- All five real storage domains passed together in 39.550 seconds. The strengthened
+  dataset gate passed in 14.910 seconds: unconfigured/disabled modes preserve bytes
+  and catalogs; failed deletion and pagination survive restart; disabled projects
+  still reclaim abandoned and late versions; exact absence is checked directly.
+  Registered data, a fresh dataset, neighbors, and four real delete markers survive.
+- Lifecycle/configuration, command restart, lease reaping, HTTP/mTLS startup,
+  invalid worker TLS, and shutdown gates passed in 4.868 seconds. Integration vet
+  and `make test lint smoke` passed. Read-only review found no material blockers.
+  Evidence: `.local/verification/retention-dataset-orphan-server-{red,green,controlled,storage,storage-final,lifecycle,vet,gate}.log`.
+  Updated README, retention/database/operator docs, and release checklist. Metadata
+  expiry and broader release gates remain open; R03 and v0.1 are incomplete.

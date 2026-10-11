@@ -222,6 +222,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 	multipartRetentionDone := make(chan struct{})
 	orphanRetentionDone := make(chan struct{})
 	datasetRetentionDone := make(chan struct{})
+	datasetOrphanRetentionDone := make(chan struct{})
 	// Start only after both listeners and TLS settings are valid. No storage
 	// configuration means no automatic retention decisions or storage cleanup.
 	if objects != nil && c.retentionInterval > 0 {
@@ -241,11 +242,16 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 			defer close(datasetRetentionDone)
 			runDatasetRetention(reaperCtx, pool, objects, c.retentionInterval, c.retentionBatch, logger)
 		}()
+		go func() {
+			defer close(datasetOrphanRetentionDone)
+			runDatasetOrphanRetention(reaperCtx, pool, objects, c.retentionInterval, c.retentionBatch, logger)
+		}()
 	} else {
 		close(retentionDone)
 		close(multipartRetentionDone)
 		close(orphanRetentionDone)
 		close(datasetRetentionDone)
+		close(datasetOrphanRetentionDone)
 	}
 	var servingError error
 	select {
@@ -261,6 +267,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 	<-multipartRetentionDone
 	<-orphanRetentionDone
 	<-datasetRetentionDone
+	<-datasetOrphanRetentionDone
 	return errors.Join(servingError, shutdownServers(server, worker, 10*time.Second))
 }
 

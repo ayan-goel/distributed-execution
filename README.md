@@ -98,9 +98,10 @@ Operators can
 Operators can record idempotent removal of unreferenced datasets; admission and
 upload replays reject removed registrations. The server reclaims their registered
 exact versions after a grant grace period, with durable retries across restart.
-Dataset orphan cleanup also has verified eligibility, registration fencing, and
-replayable exact-version deletion that preserves registered content. Scheduling
-that executor, metadata expiry, and remaining deployment fault gates remain open.
+The server also reclaims abandoned dataset uploads and extra versions on old
+dataset keys, preserving registered content and fresh uploads. Durable inventory
+and retries survive restart. Metadata expiry and remaining deployment fault gates
+remain open.
 
 ## Development
 

@@ -685,5 +685,36 @@ bytes, fresh uploads, neighbors, and four real delete markers. The existing arti
 orphan real-storage gate passes alongside it. Evidence:
 `.local/verification/retention-dataset-orphan-executor-{red,green,races,storage,regression,vet,gate}.log`.
 
-This executor is not yet scheduled by server maintenance. Dataset orphan scheduling,
-metadata expiry, and broader release gates remain open; R03 and v0.1 are incomplete.
+R03t schedules this executor below. Metadata expiry and broader release gates
+remain open; R03 and v0.1 are incomplete.
+
+
+## Scheduled dataset orphan cleanup (R03t)
+
+Configured storage and nonzero `--retention-interval` enable a fifth independent
+maintenance loop after listener/TLS validation. The existing default one-minute
+interval and `--retention-batch` (1–100, default 100) apply. Missing storage or zero
+interval performs neither dataset sealing nor cleanup. Shutdown cancels and joins
+the loop before pool closure.
+
+Eligibility visits at most ten projects per pass with its own ten-second budget
+and project cursor, including disabled projects. Within each project it seals at
+most the configured batch of old declarations. Durable deletion receives its own
+30-second budget and upload cursor even when eligibility fails. Executor limits,
+post-seal grace, registered-version exclusions, fair retries, and one-minute rescans
+remain unchanged. Other cleanup domains and lease recovery have separate loops.
+
+Logs expose only stages/counts: `dataset_orphan_retention_failed`,
+`dataset_orphan_cleanup_pending`, and `dataset_orphan_retention_progress`. Object
+keys, versions, credentials, and private backend diagnostics stay out of logs.
+
+Executable-server tests verify actual automatic sealing, grace, failed deletion,
+restart, blocked-I/O cancellation, redacted logs, and project cursor wrap. Real
+storage tests preserve bytes/catalogs in disabled and unconfigured modes, resume
+pending versions and pagination after restart, and reclaim abandoned and late
+versions even for disabled projects. Exact-version absence is checked directly;
+registered content, a fresh dataset, neighboring bytes, and real delete markers
+remain intact. All five controlled and real storage cleanup domains pass together.
+Evidence: `.local/verification/retention-dataset-orphan-server-{red,green,controlled,storage,storage-final,lifecycle,vet,gate}.log`.
+
+Metadata expiry and broader release gates remain open; R03 and v0.1 are incomplete.

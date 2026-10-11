@@ -194,7 +194,7 @@ terminal-attempt artifacts to seven days, with live jobs protected. Use
 `--retention-interval 0s` to disable automatic cleanup, or adjust
 `--retention-interval` (`1s`–`24h`) and `--retention-batch` (`1`–`100`, default `100`).
 The batch limit applies separately to artifacts, multipart declarations,
-completed-upload declarations, and removed datasets.
+completed-upload declarations, removed datasets, and dataset upload declarations.
 Multipart cleanup defaults to 24 hours after an attempt ends, with a two-minute
 minimum under shorter policies. It aborts only that declaration's backend uploads,
 keeps durable retry/scan progress, and rescans completed inventories for late
@@ -206,14 +206,17 @@ version, neighboring keys, delete markers, and live replacement uploads. Each
 visit seeds at most 16 known versions, lists one 16-entry page, and attempts at most
 16 pending deletions. Durable positions/retries survive restart; completed scans
 repeat after one minute to find late writes. Each cleanup domain has a separate
-loop and storage budget. Shutdown cancels and joins all four loops before pool
+loop and storage budget. Shutdown cancels and joins all five loops before pool
 closure. Zero disables scheduling without reversing existing expiration decisions.
 Explicitly removed datasets use the same interval and their own cleanup cursor.
 Only the registered exact version is reclaimed after the two-minute grant grace;
-unremoved registrations remain protected. A separately verified dataset orphan
-executor reclaims abandoned and extra versions on sealed dataset keys while
-preserving registered content; its automatic scheduling remains pending. Metadata
-expiry is also pending.
+unremoved registrations remain protected. Dataset orphan cleanup uses a fifth
+independent loop: declarations age under the orphan policy (default 24 hours),
+then seal with a separate two-minute grant grace before inventory/deletion. It
+reclaims abandoned and extra versions while permanently excluding registered
+content. Per key, each visit lists one 16-entry page and attempts 16 pending
+deletions; completed scans repeat after one minute. Pending work and pagination
+survive restart, including for disabled projects. Metadata expiry remains pending.
 
 ## Submit and inspect from the CLI
 

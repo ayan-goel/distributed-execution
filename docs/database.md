@@ -290,7 +290,7 @@ All write-grant replays check sealing, including after signing. Registered
 completion replays and job admission remain available because their exact version
 is protected; late unregistered completion fails before publication. This migration
 records eligibility only; migration `0031` adds the executor evidence below.
-Maintenance scheduling remains open.
+R03t schedules this executor through server maintenance.
 
 
 ## Dataset orphan cleanup progress (R03s)
