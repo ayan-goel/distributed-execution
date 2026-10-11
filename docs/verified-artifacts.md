@@ -43,7 +43,7 @@ Migration 0010 adds `artifact_finalizations` and `artifacts`:
   upload and finalization records retain pending intent. Migration 0024 adds
   [retention tombstones](retention.md) that reference this immutable identity;
   download endpoints reject tombstoned artifacts with HTTP 410 `ARTIFACT_EXPIRED`.
-  Automatic deletion remains pending.
+  Periodic exact-version cleanup respects the download-grant grace period.
 - Each attempt may retain at most 1024 finalization requests, independently of its
   upload count/byte budgets. This prevents unbounded request history targeting one
   upload. The attempt lock serializes the aggregate check; identical retries cost

@@ -4342,3 +4342,42 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Updated README, retention guide, and release checklist. Server scheduling is
   next; operator controls, orphan/multipart reconciliation, dataset removal, and
   metadata expiry remain open. R03 and v0.1 are incomplete.
+
+### R03e: Periodic server artifact retention
+
+- `dispatch-server serve` now schedules artifact retention when object storage is
+  configured. `--retention-interval` defaults to one minute, accepts one second
+  through 24 hours, and allows zero to disable both automatic tombstoning and
+  deletion. `--retention-batch` defaults to 100 and accepts 1–100 artifacts.
+  Startup still requires explicit credentials and a reachable versioned bucket.
+- Each pass visits at most ten projects with a stable UUID cursor, including
+  disabled projects. It creates bounded tombstone batches under an independent
+  ten-second metadata budget, then gives deletion its own existing 30-second
+  budget. Project failures advance that cursor; deletion retains its cursor across
+  passes. A busy metadata phase cannot consume the deletion budget. Restart
+  recovers durable pending identities; overlapping servers can repeat safe
+  exact-version deletion and idempotent acknowledgement.
+- Scheduling starts after TLS/listener validation and waits one interval before
+  its first pass. The lease reaper remains independent. Shutdown cancels and joins
+  both maintenance loops before shared-pool closure. Progress/failure JSON events
+  contain counts and a stage, without backend/database diagnostics, object keys,
+  signed capabilities, or credentials. Project policy operator commands and
+  backlog metrics remain open.
+- PostgreSQL/server tests verify periodic tombstoning, grace exclusion, retry
+  after restart, redacted failures, and shutdown cancellation during a blocked
+  delete. The real SeaweedFS/server gate resumes a pending tombstone after restart
+  and confirms exact-version disappearance; unconfigured and disabled scheduling
+  preserve bytes. Grace is exercised with disposable fixture timestamp adjustment.
+  Project cursor tests cover 13 projects, disabled entries, pagination, and bounds.
+  The initial acceptance tests failed because retention flags were absent. A
+  fixture-only SQL parameter type error was corrected before its cursor gate passed.
+- Server submission/restart, reaping, operator, storage configuration, actual
+  HTTP/mTLS listener startup and invalid-worker-TLS regressions passed. The real
+  server gate passed in 5.17 seconds; timing is fixture evidence, not a benchmark.
+  Integration-tagged vet and `make test lint smoke` passed. Read-only code review
+  found no blockers. Evidence:
+  `.local/verification/retention-server-{red,green,projects,storage,regression,listeners,vet,gate}.log`.
+  Updated README, operator/development guides, artifact identity guide, retention
+  controls, and release checklist. Project policy controls, orphan/multipart
+  reconciliation, dataset removal, and metadata expiry remain required; R03 and
+  v0.1 are incomplete.

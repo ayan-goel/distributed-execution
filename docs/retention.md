@@ -5,9 +5,10 @@ metadata, 30 days for successful artifacts, 7 days for failed-attempt artifacts,
 and 24 hours for incomplete/orphan uploads after active work no longer references
 them. Registered datasets survive until explicitly removed and unreferenced.
 
-No automatic retention process is enabled yet. Project policies, tombstones,
-expiration responses, and bounded deletion batches are implemented. A real-storage
-cycle verifies deletion/replay and preservation of registered dataset bytes.
+With object storage configured, the server schedules artifact retention every
+minute by default. Project policies, tombstones, expiration responses, and bounded
+deletion batches are implemented. Real-storage gates verify deletion/replay,
+preservation of registered dataset bytes, and server restart recovery.
 The sequence below tracks the remaining lifecycle work.
 
 ## Implementation sequence
@@ -74,8 +75,8 @@ sh scripts/test-objectstore.sh .tools/go/bin/go test -race -tags integration \
 ```
 
 Evidence: `.local/verification/retention-delete-{red,green,storage-final,vet,gate}.log`.
-Dataset removal, metadata expiry, orphan reconciliation, and automatic
-artifact/multipart scheduling remain unimplemented.
+Dataset removal, metadata expiry, and orphan/multipart reconciliation remain
+unimplemented.
 
 ## Verified metadata foundation (R03b)
 
@@ -110,7 +111,7 @@ verifier after terminal completion. These tests exercise metadata behavior with
 fixture object versions; they do not establish a complete storage cleanup cycle.
 
 Evidence: `.local/verification/retention-policy-{red,green,migration,races,store,gate}.log`.
-The server does not yet schedule tombstoning or deletion batches.
+The server schedules these tombstoning decisions with the deletion batches below.
 
 ## Expiration-aware downloads (R03c)
 
@@ -127,8 +128,8 @@ Empty pages still work without a signer. Expired pages return 410 even when obje
 storage is unconfigured. Log pages never silently omit expired ranges.
 
 The final check is a database snapshot, not revocation of already issued URLs.
-Existing bearer grants last up to 60 seconds; the cleanup runner must account for
-this window before physically deleting bytes. That runner is not enabled yet.
+Existing bearer grants last up to 60 seconds; the cleanup runner accounts for
+this window before physically deleting bytes.
 The download client preserves the typed 410 error and creates no destination file.
 
 Race-enabled PostgreSQL/HTTP tests cover expiration before and during signing,
@@ -169,6 +170,45 @@ PostgreSQL tests cover failure/cursor wrap, progress past a failed first target,
 eight concurrent processors, bounded arguments, and cancellation after confirmed
 deletion but before database acknowledgement. Evidence:
 `.local/verification/retention-cleanup-{red,green,races,storage-final,store,vet,gate}.log`.
-The next slice connects these batches to server startup/shutdown and periodic
-scheduling. Operator controls, orphan/multipart reconciliation, dataset removal,
-and metadata expiry still remain required work.
+These batches are connected to periodic server scheduling below. Project policy
+operator controls, orphan/multipart reconciliation, dataset removal, and metadata
+expiry still remain required work.
+
+## Periodic server scheduling (R03e)
+
+`dispatch-server serve` enables artifact retention when object storage is
+configured and its startup versioning check succeeds. Settings:
+
+| Option | Default | Accepted values |
+| --- | --- | --- |
+| `--retention-interval` | `1m` | `0` to disable, otherwise `1s`–`24h` |
+| `--retention-batch` | `100` | `1`–`100` artifacts per project or deletion batch |
+
+The first pass runs after one interval, after TLS validation and listener startup.
+Each pass scans up to ten projects and creates at most the configured batch size
+of tombstones in each. A UUID cursor cycles through all projects, including disabled
+projects, so disabling admission does not strand cleanup. The metadata phase has
+a ten-second budget. Deletion gets its independent 30-second budget and retains its
+artifact cursor across passes. A slow metadata phase cannot consume the deletion
+budget; only one retention pass runs at a time.
+
+Storage errors leave pending records for retry. Project errors advance that cursor
+and retry after wrap. Restart starts scans from the beginning and recovers durable
+pending identities. Multiple servers can repeat safe exact-version deletions.
+The lease reaper runs independently. Shutdown cancels and joins both maintenance
+tasks before closing their shared database pool. No storage configuration or a zero
+interval means neither automatic tombstoning nor deletion. Disabling scheduling
+does not revive an already tombstoned artifact.
+
+JSON events report `artifact_retention_progress` counts, `artifact_cleanup_pending`
+for failed storage attempts, and `artifact_retention_failed` with a `metadata` or
+`deletion` stage. They omit raw backend/database errors, object keys, signed grants,
+and credentials. Backlog metrics remain part of R04.
+
+The executable-server PostgreSQL/controlled-storage gate verifies periodic
+tombstoning, grace exclusion, failure logging, restart retry, and prompt cancellation
+of an in-flight deletion. The SeaweedFS gate verifies real exact-version deletion
+after server restart and preservation in unconfigured/disabled modes. Fixture-only
+timestamp adjustment exercises the two-minute grace without waiting in tests.
+Project cursor tests cover pagination, disabled projects, and argument bounds.
+Evidence: `.local/verification/retention-server-{red,green,projects,storage,regression,listeners,vet,gate}.log`.

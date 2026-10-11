@@ -168,6 +168,16 @@ completions and delivers verified outputs for live jobs in the development path.
 `GET /v1/jobs/{id}/artifacts` uses the same storage adapter for
 project-authorized output download grants; see [artifact downloads](artifact-downloads.md).
 
+Configured storage also enables [artifact retention](retention.md): by default,
+the server scans every minute and deletes expired exact versions after a two-minute
+download-grant grace. Successful-attempt artifacts default to 30 days and other
+terminal-attempt artifacts to seven days, with live jobs protected. Use
+`--retention-interval 0s` to disable automatic tombstoning/deletion, or adjust
+`--retention-interval` (`1s`–`24h`) and `--retention-batch` (`1`–`100`, default `100`).
+Existing tombstones remain expired when scheduling is disabled. Shutdown cancels
+cleanup; restart resumes durable pending work. Project policy commands, metadata
+expiry, and orphan/multipart cleanup remain pending.
+
 ## Submit and inspect from the CLI
 
 Validate the CPU example without a server or credentials:

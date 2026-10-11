@@ -36,6 +36,8 @@ type serveConfig struct {
 	workerSoftScratchDev                          bool
 	objectEndpoint, objectRegion, objectBucket    string
 	objectLoopback                                bool
+	retentionInterval                             time.Duration
+	retentionBatch                                int
 }
 
 func flags(name string) *flag.FlagSet {
@@ -62,11 +64,17 @@ func parseServeConfig(args []string) (serveConfig, error) {
 	f.StringVar(&c.objectRegion, "object-region", "", "S3 signing region")
 	f.StringVar(&c.objectBucket, "object-bucket", "", "versioned object bucket")
 	f.BoolVar(&c.objectLoopback, "object-dev-loopback", false, "allow plaintext loopback object storage")
+	f.DurationVar(&c.retentionInterval, "retention-interval", time.Minute, "artifact retention interval; 0 disables automatic cleanup")
+	f.IntVar(&c.retentionBatch, "retention-batch", store.MaxRetentionBatch, "maximum artifacts per project and deletion batch")
 	if err := f.Parse(args); err != nil {
 		return c, err
 	}
 	if f.NArg() != 0 {
 		return c, errors.New("unexpected serve arguments")
+	}
+	// Bound scheduler work and avoid accidental busy loops from tiny intervals.
+	if c.retentionInterval != 0 && (c.retentionInterval < time.Second || c.retentionInterval > 24*time.Hour) || c.retentionBatch < 1 || c.retentionBatch > store.MaxRetentionBatch {
+		return c, errors.New("retention requires interval 0 or 1s-24h and batch 1-100")
 	}
 	if c.objectEndpoint != "" || c.objectRegion != "" || c.objectBucket != "" || c.objectLoopback {
 		if c.objectEndpoint == "" || c.objectRegion == "" || c.objectBucket == "" {
@@ -210,6 +218,17 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 		defer close(reaperDone)
 		runLeaseReaper(reaperCtx, pool, logger)
 	}()
+	retentionDone := make(chan struct{})
+	// Start only after both listeners and TLS settings are valid. No storage
+	// configuration means no automatic tombstoning or deletion of user artifacts.
+	if objects != nil && c.retentionInterval > 0 {
+		go func() {
+			defer close(retentionDone)
+			runArtifactRetention(reaperCtx, pool, objects, c.retentionInterval, c.retentionBatch, logger)
+		}()
+	} else {
+		close(retentionDone)
+	}
 	var servingError error
 	select {
 	case err := <-finished:
@@ -220,6 +239,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 	}
 	stopReaper()
 	<-reaperDone
+	<-retentionDone
 	return errors.Join(servingError, shutdownServers(server, worker, 10*time.Second))
 }
 

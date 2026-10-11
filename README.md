@@ -89,7 +89,8 @@ and CLI downloads of the exact accepted version. Single-part uploads stay capped
 [Retention](docs/retention.md) has verified project policy, artifact tombstones,
 explicit expired-download responses, and exact-version deletion;
 replayable cleanup batches preserve other versions and registered datasets.
-Automatic scheduling and remaining deployment fault gates remain open.
+The server schedules artifact cleanup when storage is configured. Orphan/multipart
+cleanup, metadata expiry, and remaining deployment fault gates remain open.
 
 ## Development
 
