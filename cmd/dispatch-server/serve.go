@@ -64,8 +64,8 @@ func parseServeConfig(args []string) (serveConfig, error) {
 	f.StringVar(&c.objectRegion, "object-region", "", "S3 signing region")
 	f.StringVar(&c.objectBucket, "object-bucket", "", "versioned object bucket")
 	f.BoolVar(&c.objectLoopback, "object-dev-loopback", false, "allow plaintext loopback object storage")
-	f.DurationVar(&c.retentionInterval, "retention-interval", time.Minute, "artifact retention interval; 0 disables automatic cleanup")
-	f.IntVar(&c.retentionBatch, "retention-batch", store.MaxRetentionBatch, "maximum artifacts per project and deletion batch")
+	f.DurationVar(&c.retentionInterval, "retention-interval", time.Minute, "artifact and multipart retention interval; 0 disables automatic cleanup")
+	f.IntVar(&c.retentionBatch, "retention-batch", store.MaxRetentionBatch, "maximum artifacts or multipart declarations per project and cleanup batch")
 	if err := f.Parse(args); err != nil {
 		return c, err
 	}
@@ -219,15 +219,21 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 		runLeaseReaper(reaperCtx, pool, logger)
 	}()
 	retentionDone := make(chan struct{})
+	multipartRetentionDone := make(chan struct{})
 	// Start only after both listeners and TLS settings are valid. No storage
-	// configuration means no automatic tombstoning or deletion of user artifacts.
+	// configuration means no automatic artifact or multipart cleanup.
 	if objects != nil && c.retentionInterval > 0 {
 		go func() {
 			defer close(retentionDone)
 			runArtifactRetention(reaperCtx, pool, objects, c.retentionInterval, c.retentionBatch, logger)
 		}()
+		go func() {
+			defer close(multipartRetentionDone)
+			runMultipartRetention(reaperCtx, pool, objects, c.retentionInterval, c.retentionBatch, logger)
+		}()
 	} else {
 		close(retentionDone)
+		close(multipartRetentionDone)
 	}
 	var servingError error
 	select {
@@ -240,6 +246,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 	stopReaper()
 	<-reaperDone
 	<-retentionDone
+	<-multipartRetentionDone
 	return errors.Join(servingError, shutdownServers(server, worker, 10*time.Second))
 }
 

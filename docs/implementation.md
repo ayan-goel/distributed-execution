@@ -4509,3 +4509,36 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   scheduling for multipart eligibility/execution. Unverified completed-object
   orphan cleanup, dataset removal, metadata expiry, and broader release gates
   remain open; R03 and v0.1 are incomplete.
+
+### R03j: Scheduled multipart retention in the server lifecycle
+
+- Configured storage now starts a separate multipart maintenance loop after
+  listener/TLS validation, using the existing retention interval and batch flags.
+  Defaults remain one minute and 100; zero disables artifact and multipart cleanup.
+  Each loop waits one interval before its first pass. Missing storage seals no
+  multipart decisions and performs no aborts.
+- Each pass visits at most ten projects, including disabled projects, under a
+  ten-second metadata budget. It then gives the durable executor an independent
+  30-second budget and declaration cursor. Backend scan positions and pending
+  aborts survive restart. Artifact deletion and lease recovery retain independent
+  loops; shutdown cancels and joins all maintenance before shared-pool closure.
+  Multipart logs contain stage/counts without backend IDs, object keys, capabilities,
+  credentials, or backend/database diagnostics.
+- The acceptance test first failed because the server never scheduled multipart
+  work. It now passes periodic eligibility, failed abort retry, durable restart,
+  log redaction, and cancellation during a blocked abort. A 13-project test
+  verifies bounded pagination, wrap, disabled-project eligibility, and replay.
+- The real SeaweedFS/server gate discovers an unbound backend initialization,
+  records a failed abort, resumes it after restart, and rescans a late initialization.
+  Unconfigured and disabled modes preserve catalog state and backend uploads.
+  The rescan deadline is aged only in the disposable fixture. Its initial compile
+  failure was an unused test import, removed before the gate passed in 6.10 seconds.
+- Existing real artifact cleanup/restart passed in 5.26 seconds. Server retention,
+  operator, lease-recovery, and submission/restart regressions passed in 13.698
+  seconds; HTTP/mTLS startup and invalid TLS passed. Integration-tagged vet,
+  `make test lint smoke`, and read-only review passed. Evidence:
+  `.local/verification/retention-multipart-server-{red,green,storage-fixed,storage-regression,regression,listeners,vet,gate}.log`.
+  Updated README, running/development guides, multipart/retention contracts, and
+  release checklist. Unverified completed-object orphan cleanup, explicit dataset
+  removal, metadata expiry, and broader release fault gates remain open; R03 and
+  v0.1 are incomplete.

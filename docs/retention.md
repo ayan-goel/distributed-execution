@@ -5,7 +5,7 @@ metadata, 30 days for successful artifacts, 7 days for failed-attempt artifacts,
 and 24 hours for incomplete/orphan uploads after active work no longer references
 them. Registered datasets survive until explicitly removed and unreferenced.
 
-With object storage configured, the server schedules artifact retention every
+With object storage configured, the server schedules artifact and multipart retention every
 minute by default. Project policy commands, tombstones, expiration responses, and
 bounded deletion batches are implemented. Real-storage gates verify deletion/replay,
 preservation of registered dataset bytes, and server restart recovery.
@@ -75,8 +75,8 @@ sh scripts/test-objectstore.sh .tools/go/bin/go test -race -tags integration \
 ```
 
 Evidence: `.local/verification/retention-delete-{red,green,storage-final,vet,gate}.log`.
-Dataset removal, metadata expiry, and orphan/multipart reconciliation remain
-unimplemented.
+Dataset removal, metadata expiry, and cleanup of unverified completed objects
+remain unimplemented. Scheduled multipart reconciliation is covered in R03j below.
 
 ## Verified metadata foundation (R03b)
 
@@ -242,9 +242,9 @@ use `get` to confirm state before retrying. Each successful repeated `set` creat
 another audit event. Commands have a 20-second budget and redact database failures.
 
 Successful and other terminal-attempt artifact periods affect the running cleanup
-loop. The orphan period also controls durable multipart eligibility (R03h below),
-but automatic orphan cleanup and job metadata expiry remain pending, along with
-explicit dataset removal.
+loop. The orphan period controls scheduled multipart eligibility and aborts
+(R03h–R03j below). Unverified completed-object cleanup and job metadata expiry
+remain pending, along with explicit dataset removal.
 
 PostgreSQL command tests verify defaults, both inclusive bounds, fresh-pool
 persistence, disabled projects, isolation, exact audit counts, unknown projects,
@@ -287,8 +287,8 @@ evidence, not a benchmark. Unit tests cover marker variants, neighbor-only pages
 opaque ID order, input bounds, malformed inventory, cancellation, deadline while
 queued, redacted backend errors, and no implicit retries. Evidence:
 `.local/verification/retention-inventory-{red,green,markers,storage-verified,vet,gate}.log`.
-Automatic orphan/multipart reconciliation, dataset removal, and metadata expiry
-remain incomplete.
+Scheduled multipart reconciliation is covered below. Unverified completed-object
+cleanup, dataset removal, and metadata expiry remain incomplete.
 
 ## Durable multipart abort eligibility (R03h)
 
@@ -357,6 +357,37 @@ tests cover cursor/revision races, cancellation, durable replay, bounds, failure
 rotation, exact-key scope, and migration preservation. Evidence:
 `.local/verification/retention-multipart-executor-{red,green,races,storage-verified,regression,vet,gate}.log`.
 
-The executor is not yet scheduled by `dispatch-server serve`. Server integration,
-unverified completed-object orphan cleanup, dataset removal, and metadata expiry
+The executor is scheduled by `dispatch-server serve` as described below.
+Unverified completed-object orphan cleanup, dataset removal, and metadata expiry
 remain open; this does not complete R03 or v0.1.
+
+## Scheduled multipart cleanup (R03j)
+
+Configured object storage now enables a separate multipart maintenance loop using
+the existing `--retention-interval` and `--retention-batch` settings. The default
+interval is one minute; zero disables both artifact and multipart maintenance.
+Each loop waits one interval before its first pass. Startup validates storage,
+listeners, and TLS before scheduling. Missing storage leaves both catalogs alone.
+
+Each multipart pass visits up to ten projects with a stable UUID cursor, including
+disabled projects, and seals at most the configured batch size per project. This
+metadata phase has ten seconds. Reconciliation then gets its own 30-second budget
+and declaration cursor, preserving durable backend scan positions and abort work
+across restart. The batch flag limits declarations separately from artifact
+deletions; each declaration retains the executor's 16-entry/16-abort visit limits.
+
+Artifact deletion, multipart reconciliation, and lease recovery run independently.
+They share the bounded storage adapter/database pool rather than opening unbounded
+parallel requests. Shutdown cancels and joins all maintenance loops before pool
+closure. Multipart logs report stage/count fields only: no object keys, backend
+IDs, signed URLs, credentials, or backend/database diagnostics.
+
+The controlled executable-server gate verifies automatic eligibility, failed abort
+retry, restart, log redaction, and cancellation during a blocked abort. The real
+SeaweedFS/server gate discovers an unbound initialization, persists failed abort
+work, resumes it after restart, and reclaims a late initialization on rescan.
+Unconfigured storage and disabled scheduling preserve catalog state and uploads.
+The one-minute rescan delay is aged only in the disposable fixture. Project tests
+verify a 13-project scan, cursor wrap, and disabled-project eligibility. The existing
+real artifact cleanup gate and HTTP/mTLS startup regressions also pass. Evidence:
+`.local/verification/retention-multipart-server-{red,green,storage-fixed,storage-regression,regression,listeners,vet,gate}.log`.

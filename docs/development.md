@@ -32,9 +32,9 @@ bin/dispatch-server serve --dev-insecure --listen 127.0.0.1:8080 \
   --object-bucket "$DISPATCH_OBJECT_BUCKET" --object-dev-loopback
 ```
 
-Configured storage enables periodic artifact retention using the documented
+Configured storage enables periodic artifact and multipart retention using the documented
 30-day successful and seven-day failed-attempt defaults. Add
-`--retention-interval 0s` to suspend automatic tombstoning/deletion; see
+`--retention-interval 0s` to suspend automatic artifact and multipart cleanup; see
 [retention controls](retention.md) for batch limits, grace, and restart behavior.
 
 This task starts dependencies only. Real execution also requires an enrolled

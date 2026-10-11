@@ -79,7 +79,8 @@ inventory, not evidence that work is inactive or permission to abort it. Durable
 abort eligibility now comes from terminal-attempt tombstones in migration `0025`;
 see [retention controls](retention.md#durable-multipart-abort-eligibility-r03h).
 Durable scan progress, bounded abort retry, and repeated scans now run through
-`ReconcileMultipartCleanup`; server scheduling remains pending. Completed versions
+`ReconcileMultipartCleanup`, scheduled by the server when storage and retention are
+enabled. Completed versions
 are outside this abort-only executor.
 
 Sources: [S3 listing markers](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListMultipartUploads.html),
@@ -104,7 +105,9 @@ storage I/O outside the transaction, and binds afterward. A confirmed losing or
 fenced initializer aborts its unused backend upload with a separate bounded
 context. A generic binding error can hide a successful database commit, so it
 preserves the backend for replay or reconciliation. Ambiguous storage creation
-responses and automatic orphan cleanup remain unresolved.
+responses are resolved by scheduled discovery and abort/retry/rescan after the
+attempt ends and orphan retention expires. Unverified completed-object cleanup
+remains open.
 The initialization UUID alone is not proof of a completed storage version.
 Only the winning backend identity may receive part grants or completion calls;
 unused initializers must be aborted. Recovery rejects multiple completed versions
@@ -227,14 +230,12 @@ sufficient workspace/backend space and choose a realistic job finalization timeo
 
 ## Remaining R02 implementation
 
-1. Reconcile unknown storage creation/binding outcomes and abandoned initializers
-   through R03 cleanup without deleting the winning backend identity.
-2. Extend the submitted large-output job gate to interrupted transfers and stale
-   completion on the supported Linux profile. Lost responses and exact CLI
-   retrieval are verified. Connect abandoned-upload cleanup to R03 retention.
-
-Each step is a verified slice of the same release feature. None is satisfied by
-the low-level storage gate alone.
+Extend the submitted large-output job gate to interrupted transfers and stale
+completion on the supported Linux profile. Lost responses and exact CLI retrieval
+are verified. Abandoned initializers now use R03 retention's scheduled durable
+discovery/abort/retry/rescan executor, which preserves active uploads and completed
+versions. The remaining worker fault gates require submitted Linux workloads;
+the storage gate alone does not satisfy them.
 
 ## Observed evidence
 
