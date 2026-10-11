@@ -242,8 +242,9 @@ use `get` to confirm state before retrying. Each successful repeated `set` creat
 another audit event. Commands have a 20-second budget and redact database failures.
 
 Successful and other terminal-attempt artifact periods affect the running cleanup
-loop. Job metadata and orphan periods are persisted configuration; their cleanup
-implementations remain pending, along with explicit dataset removal.
+loop. The orphan period also controls durable multipart eligibility (R03h below),
+but automatic orphan cleanup and job metadata expiry remain pending, along with
+explicit dataset removal.
 
 PostgreSQL command tests verify defaults, both inclusive bounds, fresh-pool
 persistence, disabled projects, isolation, exact audit counts, unknown projects,
@@ -259,8 +260,8 @@ before opening the database. Evidence:
 The storage adapter now supports bounded discovery of backend uploads for one
 declaration's exact object key. This covers the storage side of unknown
 initialization outcomes: a successful backend create can lose its reply before
-the server receives an upload ID to bind or abort. The next reconciliation slice
-must establish durable eligibility from lifecycle state before using this inventory.
+the server receives an upload ID to bind or abort. R03h establishes durable
+eligibility from lifecycle state; storage execution remains a separate next slice.
 
 `ListMultipartUploadsForKey` reads one prefix page of 1–16 entries, excludes
 neighboring keys from its returned candidates, and returns an opaque key/upload
@@ -288,3 +289,34 @@ queued, redacted backend errors, and no implicit retries. Evidence:
 `.local/verification/retention-inventory-{red,green,markers,storage-verified,vet,gate}.log`.
 Automatic orphan/multipart reconciliation, dataset removal, and metadata expiry
 remain incomplete.
+
+## Durable multipart abort eligibility (R03h)
+
+Migration `0025` adds immutable `multipart_cleanup_tombstones`.
+`TombstoneAbandonedMultipartUploads` creates at most 100 decisions per project
+transaction, after an attempt has reached `SUCCEEDED`, `FAILED`, `LOST`, or
+`CANCELLED` and its orphan retention period has elapsed. Missing or nonfinite
+completion timestamps cannot authorize cleanup. A two-minute minimum after the
+attempt ends protects short-lived grant delivery under shorter policies; it does
+not guarantee that an in-flight backend initialization has finished.
+
+Each decision freezes the declaration's upload identity, any bound backend upload
+ID, the selected policy, and completion/expiry timestamps. The declaration's object
+key and initialization UUID remain immutable. Database guards recheck eligibility
+under ownership, policy, and binding locks. Policy updates serialize with decisions;
+extending a policy protects undecided uploads but cannot replace an existing
+snapshot. An unbound declaration cannot acquire a winning binding after sealing.
+Downgrade refuses to erase populated cleanup state.
+
+An ended attempt may become eligible while its job retries: the replacement uses
+a separate immutable upload key and remains protected. These decisions authorize
+multipart abort only. They neither tombstone nor delete completed versions, expire
+accepted artifacts, nor include registered datasets or single-part declarations.
+
+This slice performs no storage I/O and is not connected to the server maintenance
+loop. The executor still needs durable scan progress, bounded abort/retry, and
+repeated scans for late initialization after an empty inventory. Focused
+race-enabled PostgreSQL tests cover real terminal transitions, active/replacement
+protection, short policies, immutable snapshots, invalid timestamps, concurrent
+policy/binding changes, project isolation, bounded batches, and migration replay.
+Evidence: `.local/verification/retention-multipart-policy-{fixed,complete,regression,vet,gate}.log`.

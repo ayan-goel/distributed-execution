@@ -4445,3 +4445,33 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   orphan eligibility, tombstones, retry/rescan, and server scheduling. Dataset
   removal, metadata expiry, and broader release gates remain open; R03 and v0.1
   are incomplete.
+
+### R03h: Durable multipart abort eligibility
+
+- Migration `0025` records immutable multipart cleanup decisions after an actual
+  terminal attempt and elapsed project orphan policy. Decisions freeze upload and
+  optional backend identity, policy, and finite completion/expiry timestamps.
+  A two-minute minimum protects short grant delivery under shorter policies;
+  in-flight backend initialization still requires repeated discovery.
+- The bounded store action creates at most 100 decisions per project transaction.
+  Database guards recheck ownership, policy, and binding under lifecycle locks.
+  Concurrent policy updates serialize with decisions; existing snapshots survive
+  extension. Unbound declarations cannot gain a winning binding after sealing.
+  Populated cleanup state prevents downgrade.
+- Old terminal attempts can become eligible while their jobs retry, because a
+  replacement has a separate immutable upload key. Active attempts, single-part
+  declarations, registered datasets, and completed object versions cannot be
+  targeted by this abort-only catalog. Accepted artifact availability is unchanged.
+- Initial tests exposed fixture attempts to rewrite immutable terminal outcomes.
+  Fixtures now reach success, cancellation, and worker loss through real lifecycle
+  APIs and adjust only clock evidence. Focused race-enabled PostgreSQL checks pass
+  for eligibility, replay, short policies, invalid timestamps, concurrent policy
+  extension/late binding, project isolation, bounded batches, replacement protection,
+  accepted artifacts, migration replay, and downgrade refusal.
+- Full race-enabled store regressions, integration-tagged vet, and
+  `make test lint smoke` passed. Read-only review found no blockers. Evidence:
+  `.local/verification/retention-multipart-policy-{red,fixed,complete,regression,vet,gate}.log`.
+  Updated retention/multipart contracts and the release checklist. This slice
+  performs no storage I/O and is not scheduled by the server. Durable scan progress,
+  abort/retry/rescan execution, dataset removal, metadata expiry, and broader release
+  gates remain open; R03 and v0.1 are incomplete.

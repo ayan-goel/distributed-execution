@@ -76,7 +76,9 @@ truncated responses fail without returning partial candidates. Discovery uses th
 existing 30-second/concurrency and bounded XML budgets, is independent of current
 upload size caps, and requires `s3:ListBucketMultipartUploads`. This is storage
 inventory, not evidence that work is inactive or permission to abort it. Durable
-orphan eligibility, replay records, and periodic reconciliation remain pending.
+abort eligibility now comes from terminal-attempt tombstones in migration `0025`;
+see [retention controls](retention.md#durable-multipart-abort-eligibility-r03h).
+Storage scan progress, abort retry, and periodic reconciliation remain pending.
 
 Sources: [S3 listing markers](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListMultipartUploads.html),
 [pinned SeaweedFS listing implementation](https://github.com/seaweedfs/seaweedfs/blob/4.47/weed/s3api/filer_multipart.go#L1038-L1088).
