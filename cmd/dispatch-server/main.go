@@ -51,7 +51,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if len(args) == 0 {
-		return errors.New("usage: dispatch-server serve|migrate|project create|token create|token revoke|worker create|worker revoke|worker takeover")
+		return errors.New("usage: dispatch-server serve|migrate|project create|project retention get|project retention set|token create|token revoke|worker create|worker revoke|worker takeover")
 	}
 	if args[0] == "serve" {
 		c, err := parseServeConfig(args[1:])
@@ -70,6 +70,9 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	}
 	if args[0] == "worker" {
 		return workerOperator(ctx, args, out)
+	}
+	if len(args) >= 2 && args[0] == "project" && args[1] == "retention" {
+		return projectRetentionOperator(ctx, args, out)
 	}
 	return operator(ctx, args, out)
 }

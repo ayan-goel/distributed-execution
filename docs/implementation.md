@@ -4381,3 +4381,33 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   controls, and release checklist. Project policy controls, orphan/multipart
   reconciliation, dataset removal, and metadata expiry remain required; R03 and
   v0.1 are incomplete.
+
+### R03f: Project retention operator commands
+
+- Added `dispatch-server project retention get|set --project NAME`, using the
+  existing direct-database operator authority. Both return project identity and
+  the policy as JSON. `set` requires all four explicit integer-second periods,
+  validates 1–315,360,000 before database access, and replaces the policy without
+  a read-modify-write merge. Disabled projects remain configurable.
+- The existing store operation commits the complete policy and audit event
+  together, serialized against expiration decisions. The setter reports its own
+  committed policy even if another operator later replaces it. Database failures
+  are redacted; output errors propagate, including when delivery fails after a
+  successful commit. Operators can confirm with `get` before retrying.
+- Argument tests first failed because the commands did not exist. Race-enabled
+  PostgreSQL command tests verify default/boundary values, fresh-pool persistence,
+  project isolation, disabled projects, exact audit counts, missing projects,
+  writer failures, and atomic rollback/redaction under an injected database
+  exception. A real failed-attempt artifact aged eight days stays available under
+  a ten-day policy, expires after changing to seven days, and stays expired after
+  extension to ten days. No new storage deletion behavior is introduced.
+- Command, existing worker operator, and server submission/restart regressions
+  passed in 2.898 seconds. Integration-tagged vet and `make test lint smoke`
+  passed. The initial repository gate hit a sandbox loopback-listener denial;
+  rerunning with the required permission passed. Read-only review found no
+  blockers. Evidence:
+  `.local/verification/retention-operator-{red,integration-red,green,integration-green,regression,vet,gate}.log`.
+  Updated README, running/retention guides, and release checklist. Job metadata
+  and orphan periods are persisted settings, but their cleanup remains pending.
+  Orphan/multipart reconciliation, dataset removal, metadata expiry, and the other
+  release gates remain required; R03 and v0.1 are incomplete.

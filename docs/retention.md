@@ -6,8 +6,8 @@ and 24 hours for incomplete/orphan uploads after active work no longer reference
 them. Registered datasets survive until explicitly removed and unreferenced.
 
 With object storage configured, the server schedules artifact retention every
-minute by default. Project policies, tombstones, expiration responses, and bounded
-deletion batches are implemented. Real-storage gates verify deletion/replay,
+minute by default. Project policy commands, tombstones, expiration responses, and
+bounded deletion batches are implemented. Real-storage gates verify deletion/replay,
 preservation of registered dataset bytes, and server restart recovery.
 The sequence below tracks the remaining lifecycle work.
 
@@ -84,7 +84,8 @@ Migration 0024 adds the four project policy durations with the specification
 defaults. Each accepts 1–315,360,000 seconds (ten years), rejecting zero/negative
 durations and bounding interval arithmetic. The trusted
 operator store action `SetRetentionPolicy` validates all fields and writes an
-audit event in the same transaction. HTTP/CLI configuration is not wired yet.
+audit event in the same transaction. Direct-database operator commands are
+documented below; there is no project policy HTTP endpoint.
 
 `TombstoneExpiredArtifacts` selects at most 100 verified artifacts in one project.
 Both the job and attempt must be terminal; an old artifact on a retry-wait or live
@@ -170,9 +171,8 @@ PostgreSQL tests cover failure/cursor wrap, progress past a failed first target,
 eight concurrent processors, bounded arguments, and cancellation after confirmed
 deletion but before database acknowledgement. Evidence:
 `.local/verification/retention-cleanup-{red,green,races,storage-final,store,vet,gate}.log`.
-These batches are connected to periodic server scheduling below. Project policy
-operator controls, orphan/multipart reconciliation, dataset removal, and metadata
-expiry still remain required work.
+These batches are connected to periodic server scheduling below. Orphan/multipart
+reconciliation, dataset removal, and metadata expiry still remain required work.
 
 ## Periodic server scheduling (R03e)
 
@@ -212,3 +212,44 @@ after server restart and preservation in unconfigured/disabled modes. Fixture-on
 timestamp adjustment exercises the two-minute grace without waiting in tests.
 Project cursor tests cover pagination, disabled projects, and argument bounds.
 Evidence: `.local/verification/retention-server-{red,green,projects,storage,regression,listeners,vet,gate}.log`.
+
+## Project policy commands (R03f)
+
+Operators with `DISPATCH_DATABASE_URL` access can inspect or replace a project's
+policy, including for a disabled project:
+
+```sh
+bin/dispatch-server project retention get --project research
+bin/dispatch-server project retention set --project research \
+  --job-seconds 7776000 --success-seconds 2592000 \
+  --failure-seconds 604800 --orphan-seconds 86400
+```
+
+`set` requires all four integer periods in seconds, each 1–315,360,000 inclusive.
+The example restores the specification defaults. A complete replacement avoids
+implicitly resetting omitted values or merging against a stale read. Both commands
+output `{projectId,project,policy}` JSON; `policy` contains `jobSeconds`,
+`successfulArtifactSeconds`, `failedArtifactSeconds`, and `orphanUploadSeconds`.
+These are server operator commands using direct database authority, not commands
+authenticated by a project bearer token.
+
+Updates commit the policy and `RETENTION_POLICY_UPDATED` audit event together,
+serializing with expiry decisions. Shortening a period can expire more artifacts
+on the next scan. Extending it protects artifacts not yet tombstoned, but never
+revives existing tombstones. Concurrent replacements use the last committed policy;
+the setter reports the policy it committed. Output delivery can fail after commit;
+use `get` to confirm state before retrying. Each successful repeated `set` creates
+another audit event. Commands have a 20-second budget and redact database failures.
+
+Successful and other terminal-attempt artifact periods affect the running cleanup
+loop. Job metadata and orphan periods are persisted configuration; their cleanup
+implementations remain pending, along with explicit dataset removal.
+
+PostgreSQL command tests verify defaults, both inclusive bounds, fresh-pool
+persistence, disabled projects, isolation, exact audit counts, unknown projects,
+output failures after commit, and rollback/redaction after an injected database
+error. A failed-attempt artifact aged eight days stays available under a ten-day
+policy, expires under seven days, and remains expired after extension to ten days.
+Argument tests reject missing fields, invalid periods, and unsupported commands
+before opening the database. Evidence:
+`.local/verification/retention-operator-{red,integration-red,green,integration-green,regression,vet,gate}.log`.

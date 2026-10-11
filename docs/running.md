@@ -38,6 +38,25 @@ bin/dispatch-server token revoke --project research --id TOKEN_UUID
 
 Revocation is idempotent and takes effect on subsequent authenticated requests.
 
+## Project retention
+
+Inspect or replace a project's policy using direct `DISPATCH_DATABASE_URL` access:
+
+```sh
+bin/dispatch-server project retention get --project research
+bin/dispatch-server project retention set --project research \
+  --job-seconds 7776000 --success-seconds 2592000 \
+  --failure-seconds 604800 --orphan-seconds 86400
+```
+
+All four periods are required integer seconds from 1 through 315,360,000. The
+example uses defaults of 90, 30, 7, and 1 days. Both commands return
+`{projectId,project,policy}` JSON. Updates are audited and apply to subsequent
+expiration scans; extending retention cannot restore already expired artifacts.
+Job metadata and orphan cleanup remain pending even though their periods can be
+configured. See [retention](retention.md#project-policy-commands-r03f) for behavior,
+concurrent updates, and output failure handling.
+
 ## Worker operator commands
 
 Enroll the public client-authentication certificate for a dedicated Linux host:
@@ -175,8 +194,8 @@ terminal-attempt artifacts to seven days, with live jobs protected. Use
 `--retention-interval 0s` to disable automatic tombstoning/deletion, or adjust
 `--retention-interval` (`1s`–`24h`) and `--retention-batch` (`1`–`100`, default `100`).
 Existing tombstones remain expired when scheduling is disabled. Shutdown cancels
-cleanup; restart resumes durable pending work. Project policy commands, metadata
-expiry, and orphan/multipart cleanup remain pending.
+cleanup; restart resumes durable pending work. Metadata expiry and orphan/multipart
+cleanup remain pending.
 
 ## Submit and inspect from the CLI
 
