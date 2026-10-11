@@ -41,18 +41,24 @@ func ListLogSegments(ctx context.Context, pool *pgxpool.Pool, projectID, attempt
 	if !canonicalUUID(projectID) || !canonicalUUID(attemptID) || !slices.Contains([]string{"STDOUT", "STDERR"}, stream) || after > math.MaxInt64 || limit < 1 || limit > MaxLogPageSize {
 		return LogSegmentPage{}, ErrInvalid
 	}
-	var exists bool
-	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM attempts a JOIN jobs j ON j.id=a.job_id WHERE a.id=$1 AND j.project_id=$2)`, attemptID, projectID).Scan(&exists); err != nil {
+	// Keep the expiry decision, completion summary, and ranges on one snapshot.
+	// Concurrent compaction must not return a false completion or truncate a page.
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
 		return LogSegmentPage{}, err
 	}
-	if !exists {
-		return LogSegmentPage{}, ErrNotFound
+	defer rollback(tx)
+	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='4s'"); err != nil {
+		return LogSegmentPage{}, err
+	}
+	if err := checkAttemptMetadata(ctx, tx, projectID, attemptID); err != nil {
+		return LogSegmentPage{}, err
 	}
 	page := LogSegmentPage{Segments: []LogSegment{}}
-	// Read completion first. If it is visible, all accepted registrations
-	// preceded it; if it commits later, the next follow poll observes it.
+	// A visible completion includes all prior accepted registrations. A completion
+	// committed after this snapshot is observed by the next follow poll.
 	var manifest []byte
-	err := pool.QueryRow(ctx, `SELECT c.manifest_json FROM attempt_completions c JOIN attempts a ON a.id=c.attempt_id JOIN jobs j ON j.id=a.job_id WHERE c.attempt_id=$1 AND j.project_id=$2`, attemptID, projectID).Scan(&manifest)
+	err = tx.QueryRow(ctx, `SELECT c.manifest_json FROM attempt_completions c JOIN attempts a ON a.id=c.attempt_id JOIN jobs j ON j.id=a.job_id WHERE c.attempt_id=$1 AND j.project_id=$2`, attemptID, projectID).Scan(&manifest)
 	if err == nil {
 		var completion LogCompletion
 		if err := json.Unmarshal(manifest, &completion); err != nil {
@@ -65,7 +71,7 @@ func ListLogSegments(ctx context.Context, pool *pgxpool.Pool, projectID, attempt
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return LogSegmentPage{}, err
 	}
-	rows, err := pool.Query(ctx, `SELECT s.artifact_id::text,s.first_sequence,s.last_sequence,s.gaps,s.created_at,u.object_key,a.object_version,u.size_bytes,u.sha256
+	rows, err := tx.Query(ctx, `SELECT s.artifact_id::text,s.first_sequence,s.last_sequence,s.gaps,s.created_at,u.object_key,a.object_version,u.size_bytes,u.sha256
 		FROM log_segments s JOIN artifacts a ON a.id=s.artifact_id JOIN artifact_uploads u ON u.upload_id=s.upload_id
 		JOIN attempts at ON at.id=s.attempt_id JOIN jobs j ON j.id=at.job_id
 		WHERE s.attempt_id=$1 AND j.project_id=$2 AND s.stream=$3 AND s.last_sequence>$4
@@ -94,6 +100,9 @@ func ListLogSegments(ctx context.Context, pool *pgxpool.Pool, projectID, attempt
 	if len(page.Segments) > limit {
 		page.More = true
 		page.Segments = page.Segments[:limit]
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return LogSegmentPage{}, err
 	}
 	return page, nil
 }

@@ -98,6 +98,10 @@ func (s *Server) artifacts(w http.ResponseWriter, r *http.Request, p store.Princ
 		return
 	}
 	// Suppress every grant if retention committed while signing was in progress.
+	if err := store.CheckJobMetadataAvailability(r.Context(), s.pool, p.ProjectID, job.ID); err != nil {
+		s.storeError(w, err)
+		return
+	}
 	if err := store.CheckArtifactAvailability(r.Context(), s.pool, p.ProjectID, artifactIDs); err != nil {
 		s.storeError(w, err)
 		return

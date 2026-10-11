@@ -44,20 +44,24 @@ func GetJob(ctx context.Context, pool *pgxpool.Pool, projectID, id string) (JobR
 	var job JobRecord
 	var diagnostics QueueDiagnostics
 	var history []byte
+	var expired bool
 	// Scope the lookup in SQL and follow only the accepted completion pointer.
 	// Partial uploads and failed-attempt diagnostics must never become canonical.
 	// One statement keeps lifecycle, attempt counter, and retained history on the
 	// same database snapshot; a second read could mix observations across a retry.
 	err := pool.QueryRow(ctx, `SELECT j.id::text,j.project_id::text,j.state,j.spec,j.spec_hash,j.created_at,j.accepted_attempt_id::text,c.manifest_json,
-		clock_timestamp(),j.attempt_counter,(`+queueBlockerHistorySQL+`)
+		clock_timestamp(),j.attempt_counter,(`+queueBlockerHistorySQL+`),`+metadataExpiredJobSQL+`
 		FROM jobs j LEFT JOIN attempt_completions c ON c.job_id=j.id AND c.attempt_id=j.accepted_attempt_id AND c.state='SUCCEEDED'
 		WHERE j.id=$1 AND j.project_id=$2`, id, projectID).Scan(&job.ID, &job.ProjectID, &job.State, &job.Spec, &job.SpecHash, &job.CreatedAt, &job.AcceptedAttemptID, &job.AcceptedManifest,
-		&diagnostics.AsOf, &diagnostics.AttemptCounter, &history)
+		&diagnostics.AsOf, &diagnostics.AttemptCounter, &history, &expired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job, ErrNotFound
 	}
 	if err != nil {
 		return job, err
+	}
+	if expired {
+		return JobRecord{}, ErrMetadataExpired
 	}
 	if err = json.Unmarshal(history, &diagnostics.Observations); err != nil {
 		return JobRecord{}, err
@@ -75,11 +79,12 @@ func LookupSubmission(ctx context.Context, pool *pgxpool.Pool, project, key, req
 func lookupSubmission(ctx context.Context, q rowQuerier, project, key, requestHash string) (JobRecord, error) {
 	var job JobRecord
 	var existingHash string
-	err := q.QueryRow(ctx, `SELECT j.id::text,j.project_id::text,j.state,j.spec,j.spec_hash,j.created_at,k.request_hash,j.accepted_attempt_id::text,c.manifest_json
+	var expired bool
+	err := q.QueryRow(ctx, `SELECT j.id::text,j.project_id::text,j.state,j.spec,j.spec_hash,j.created_at,k.request_hash,j.accepted_attempt_id::text,c.manifest_json,`+metadataExpiredJobSQL+`
 		FROM idempotency_keys k JOIN projects p ON p.id=k.project_id JOIN jobs j ON j.id=k.response_reference
 		LEFT JOIN attempt_completions c ON c.job_id=j.id AND c.attempt_id=j.accepted_attempt_id AND c.state='SUCCEEDED'
 		WHERE p.name=$1 AND k.endpoint='/v1/jobs' AND k.key=$2`, project, key).Scan(
-		&job.ID, &job.ProjectID, &job.State, &job.Spec, &job.SpecHash, &job.CreatedAt, &existingHash, &job.AcceptedAttemptID, &job.AcceptedManifest)
+		&job.ID, &job.ProjectID, &job.State, &job.Spec, &job.SpecHash, &job.CreatedAt, &existingHash, &job.AcceptedAttemptID, &job.AcceptedManifest, &expired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return job, ErrNotFound
 	}
@@ -88,6 +93,9 @@ func lookupSubmission(ctx context.Context, q rowQuerier, project, key, requestHa
 	}
 	if existingHash != requestHash {
 		return JobRecord{}, ErrConflict
+	}
+	if expired {
+		return JobRecord{}, ErrMetadataExpired
 	}
 	job.CreatedAt = job.CreatedAt.UTC()
 	job.Replayed = true

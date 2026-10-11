@@ -11,7 +11,33 @@ import (
 
 	"dispatch.local/dispatch/internal/spec"
 	"dispatch.local/dispatch/internal/store"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+func ageAPIMetadataJobs(t *testing.T, pool *pgxpool.Pool, ids []string) {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// Only this disposable fixture bypasses the immutable clock; sealing still
+	// validates the actual project, terminal state, age, and artifact obligations.
+	if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE;
+		ALTER TABLE jobs DISABLE TRIGGER protect_job_terminal_clock`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "UPDATE jobs SET terminal_at=clock_timestamp()-interval '91 days' WHERE id=ANY($1::uuid[]) AND terminal_at IS NOT NULL", ids); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, "ALTER TABLE jobs ENABLE TRIGGER protect_job_terminal_clock"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestHTTPMetadataRetentionFencesNewRetriesAndKeepsAdmittedReplay(t *testing.T) {
 	pool := apiPool(t)
@@ -49,26 +75,7 @@ func TestHTTPMetadataRetentionFencesNewRetriesAndKeepsAdmittedReplay(t *testing.
 	if before.Code != 201 {
 		t.Fatal(before.Code, before.Body.String())
 	}
-	tx, err := pool.Begin(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback(ctx)
-	// Simulate elapsed retention in this disposable database; production clocks
-	// remain immutable and the real seal still checks the entire source sweep.
-	if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL IMMEDIATE;
-		ALTER TABLE jobs DISABLE TRIGGER protect_job_terminal_clock`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(ctx, "UPDATE jobs SET terminal_at=clock_timestamp()-interval '91 days' WHERE sweep_id=$1", source.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(ctx, "ALTER TABLE jobs ENABLE TRIGGER protect_job_terminal_clock"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
-	}
+	ageAPIMetadataJobs(t, pool, source.ChildIDs)
 	if _, err := store.SealJobMetadataExpiry(ctx, pool, source.ProjectID, source.ChildIDs[0]); err != nil {
 		t.Fatal(err)
 	}

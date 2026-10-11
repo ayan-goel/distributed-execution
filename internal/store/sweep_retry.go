@@ -174,9 +174,11 @@ func retrySweepSpec(source []byte, sweepID string, parents []string) ([]byte, st
 func lookupSweepRetry(ctx context.Context, q rowQuerier, projectID, sweepID, endpoint, key, requestHash string) (SweepRetryRecord, error) {
 	var result SweepRetryRecord
 	var savedHash string
-	err := q.QueryRow(ctx, `SELECT s.id::text,s.project_id::text,s.parent_sweep_id::text,s.spec_hash,s.max_concurrent,s.created_at,k.request_hash
+	var expired bool
+	err := q.QueryRow(ctx, `SELECT s.id::text,s.project_id::text,s.parent_sweep_id::text,s.spec_hash,s.max_concurrent,s.created_at,k.request_hash,
+		EXISTS(SELECT 1 FROM metadata_retention_tombstones WHERE sweep_id=s.id)
 		FROM idempotency_keys k JOIN sweeps s ON s.id=k.response_reference AND s.project_id=k.project_id
-		WHERE k.project_id=$1 AND k.endpoint=$2 AND k.key=$3 AND s.parent_sweep_id=$4`, projectID, endpoint, key, sweepID).Scan(&result.ID, &result.ProjectID, &result.ParentSweepID, &result.SpecHash, &result.MaxConcurrent, &result.CreatedAt, &savedHash)
+		WHERE k.project_id=$1 AND k.endpoint=$2 AND k.key=$3 AND s.parent_sweep_id=$4`, projectID, endpoint, key, sweepID).Scan(&result.ID, &result.ProjectID, &result.ParentSweepID, &result.SpecHash, &result.MaxConcurrent, &result.CreatedAt, &savedHash, &expired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SweepRetryRecord{}, ErrNotFound
 	}
@@ -185,6 +187,9 @@ func lookupSweepRetry(ctx context.Context, q rowQuerier, projectID, sweepID, end
 	}
 	if savedHash != requestHash {
 		return SweepRetryRecord{}, ErrConflict
+	}
+	if expired {
+		return SweepRetryRecord{}, ErrMetadataExpired
 	}
 	result.Children, err = sweepRetryChildren(ctx, q, result.ID)
 	result.Replayed, result.CreatedAt = true, result.CreatedAt.UTC()

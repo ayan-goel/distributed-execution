@@ -48,6 +48,14 @@ An initial global limit of 200 requests per one-second window bounds API pressur
 429 responses include Retry-After. This global cap does not claim per-project fairness.
 Responses disable caching and MIME sniffing; TLS responses set HSTS.
 
+Durable metadata expiry returns authenticated `410 METADATA_EXPIRED` with
+`retryable:false` for owned job/sweep inspection, histories, logs, artifacts, and
+cancellation. Foreign identities remain `404`. Matching original job/sweep
+submission replays also return `410`; changed requests under retained keys still
+return `409`, before registry or input resolution. Job listings omit expired rows,
+and sweep exports fail before writing output. Sealing is currently a trusted store
+action with no automatic caller; physical payload reclamation is still pending.
+
 ## Sweep admission
 
 `POST /v1/sweeps` accepts a bounded JSON/YAML Sweep document with the full Job
@@ -91,7 +99,8 @@ change. A new key creates another retry, subject to current project quotas.
 Retrying a retry uses its ID as the source and preserves immediate parent links.
 A source with a durable metadata eligibility seal rejects new retry keys with
 `410 METADATA_EXPIRED` and `retryable:false`. A retry admitted before its source
-was sealed remains replayable under its original key. Foreign projects still
+was sealed remains replayable under its original key while the result itself is
+live; an expired result returns `410`. Foreign projects still
 receive `404`. Eligibility requires every child to be terminal for at least the
 effective project period (minimum 24 hours), with artifact deletion acknowledged.
 Sealing is currently a trusted store action; automatic scheduling and payload

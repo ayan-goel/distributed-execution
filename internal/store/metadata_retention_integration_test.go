@@ -66,6 +66,15 @@ func TestMetadataRetentionDoesNotAliasJobAndSweepUUIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := GetSweep(ctx, pool, source.ProjectID, source.ID, -1, 100); err != nil {
+		t.Fatal("standalone seal falsely expired sweep reads", err)
+	}
+	if _, err := GetJob(ctx, pool, source.ProjectID, source.ChildIDs[0]); err != nil {
+		t.Fatal("standalone seal falsely expired child reads", err)
+	}
+	if _, err := GetJob(ctx, pool, source.ProjectID, source.ID); !errors.Is(err, ErrMetadataExpired) {
+		t.Fatal("standalone seal did not expire its own reads", err)
+	}
 	if _, err := SealJobMetadataExpiry(ctx, pool, source.ProjectID, source.ChildIDs[0]); !errors.Is(err, ErrConflict) {
 		t.Fatal("standalone seal bypassed live sweep eligibility", err)
 	}
@@ -218,10 +227,10 @@ func TestMetadataRetentionEligibilityFreezesPolicyAndProtectsRetryHorizon(t *tes
 		SELECT project_id,id,spec,spec_hash,cpu_millis,memory_mib,scratch_mib FROM jobs WHERE id=$1`, created.ID); err == nil {
 		t.Fatal("expired parent admitted a direct retry")
 	}
-	// A retained submission key must still identify its original work. Payload
-	// reclamation and expired read responses are a subsequent slice.
-	if replay, err := SubmitJob(ctx, pool, "metadata-source", hash, job); err != nil || !replay.Replayed || replay.ID != created.ID {
-		t.Fatal("sealing recreated a submitted job", replay, err)
+	// Retained keys report expiry rather than recreating submitted work. Hash
+	// comparison still precedes expiry, so a changed request remains a conflict.
+	if _, err := SubmitJob(ctx, pool, "metadata-source", hash, job); !errors.Is(err, ErrMetadataExpired) {
+		t.Fatal("sealed submission did not return metadata expiry", err)
 	}
 }
 

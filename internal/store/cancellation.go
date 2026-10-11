@@ -20,12 +20,16 @@ func RequestCancellation(ctx context.Context, pool *pgxpool.Pool, projectID, job
 	}
 	defer rollback(tx)
 	var state string
-	err = tx.QueryRow(ctx, "SELECT state FROM jobs WHERE id=$1 AND project_id=$2 FOR UPDATE", jobID, projectID).Scan(&state)
+	var expired bool
+	err = tx.QueryRow(ctx, `SELECT state,`+metadataExpiredJobSQL+` FROM jobs j WHERE id=$1 AND project_id=$2 FOR UPDATE`, jobID, projectID).Scan(&state, &expired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return JobRecord{}, ErrNotFound
 	}
 	if err != nil {
 		return JobRecord{}, err
+	}
+	if expired {
+		return JobRecord{}, ErrMetadataExpired
 	}
 	// Terminal jobs and repeated requests retain their first durable outcome.
 	// Active capacity stays reserved until the worker confirms a physical stop

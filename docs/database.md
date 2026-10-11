@@ -320,7 +320,7 @@ because old records do not always prove terminalization time. Existing live
 execution authority and immutable result evidence remain unchanged.
 
 See [job metadata retention](job-metadata-retention.md) for backfill/downgrade
-behavior and the remaining expiry contract, payload reclamation, and scheduling
+behavior, the implemented expiry contract, and remaining payload reclamation/scheduling
 work. This migration does not expire or hide job metadata.
 
 ## Metadata eligibility seals (R03v)
@@ -337,4 +337,6 @@ sealed scopes. Dependency checks require READ COMMITTED so stale snapshots canno
 hide a seal committed while waiting. The trusted store action is idempotent;
 populated seals prevent downgrade. Existing identity, inputs, payloads, and cleanup
 catalogs remain present. See [job metadata retention](job-metadata-retention.md)
-for the remaining reclamation and scheduling work.
+for the scoped expired read/replay contract and remaining reclamation/scheduling
+work. Public multi-query histories check seals and read payloads in the same
+repeatable-read snapshot; listings exclude sealed rows in their selection query.

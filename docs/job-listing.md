@@ -61,6 +61,11 @@ access. Each page is a live database statement snapshot. Changes in state-filter
 membership between requests can change what later pages contain; a scan is not
 a frozen historical snapshot.
 
+Jobs with a durable metadata expiry seal are excluded in that same SQL snapshot.
+Continuation still works when the anchor expires between pages, because its tuple
+is carried by the cursor. Expired intervening rows are skipped without consuming
+the page's row limit.
+
 ## Bounds and schema
 
 Pages stop at either the requested row count or an 8 MiB encoded JSON budget,

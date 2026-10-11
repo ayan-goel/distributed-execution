@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -28,16 +29,20 @@ func ListAttempts(ctx context.Context, pool *pgxpool.Pool, projectID, jobID stri
 	if !canonicalUUID(projectID) || !canonicalUUID(jobID) {
 		return AttemptHistory{}, ErrInvalid
 	}
-	var exists bool
-	// Check the project-scoped parent even when it has no attempts. A foreign
-	// or unknown job must never reveal whether another project's workers ran.
-	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE id=$1 AND project_id=$2)`, jobID, projectID).Scan(&exists); err != nil {
+	// Expiry, ownership, and history share a snapshot so compaction cannot turn
+	// a readable history into a partial result between its checks and row query.
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
 		return AttemptHistory{}, err
 	}
-	if !exists {
-		return AttemptHistory{}, ErrNotFound
+	defer rollback(tx)
+	if _, err := tx.Exec(ctx, "SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='4s'"); err != nil {
+		return AttemptHistory{}, err
 	}
-	rows, err := pool.Query(ctx, `SELECT a.id::text,a.attempt_number,a.state,a.reason,a.exit_code,a.worker_id::text,a.cleanup_pending,a.created_at,a.finished_at
+	if err := checkJobMetadata(ctx, tx, projectID, jobID); err != nil {
+		return AttemptHistory{}, err
+	}
+	rows, err := tx.Query(ctx, `SELECT a.id::text,a.attempt_number,a.state,a.reason,a.exit_code,a.worker_id::text,a.cleanup_pending,a.created_at,a.finished_at
         FROM attempts a JOIN jobs j ON j.id=a.job_id
         WHERE a.job_id=$1 AND j.project_id=$2 ORDER BY a.attempt_number`, jobID, projectID)
 	if err != nil {
@@ -59,6 +64,10 @@ func ListAttempts(ctx context.Context, pool *pgxpool.Pool, projectID, jobID stri
 		history.Attempts = append(history.Attempts, attempt)
 	}
 	if err := rows.Err(); err != nil {
+		return AttemptHistory{}, err
+	}
+	rows.Close()
+	if err := tx.Commit(ctx); err != nil {
 		return AttemptHistory{}, err
 	}
 	return history, nil

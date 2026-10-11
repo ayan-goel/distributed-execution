@@ -97,6 +97,7 @@ func ListJobs(ctx context.Context, pool *pgxpool.Pool, projectID string, filter 
 	rows, err := tx.Query(ctx, `SELECT j.id::text,j.project_id::text,j.spec->'metadata'->>'name',j.state,
 		COALESCE(j.spec->'metadata'->'labels','{}'::jsonb),j.priority,j.created_at
 		FROM jobs j WHERE j.project_id=$1 AND ($2='' OR j.state::text=$2)
+		AND NOT `+metadataExpiredJobSQL+`
 		AND COALESCE(j.spec->'metadata'->'labels','{}'::jsonb) @> $3::jsonb
 		AND ($4::timestamptz IS NULL OR (j.created_at,j.id)<($4::timestamptz,$5::uuid))
 		ORDER BY j.created_at DESC,j.id DESC LIMIT $6`, projectID, filter.State, labelJSON, afterTime, afterID, limit+1)

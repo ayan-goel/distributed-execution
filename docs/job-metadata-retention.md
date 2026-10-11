@@ -4,10 +4,11 @@
 
 The project policy stores a configurable job metadata retention period (default
 90 days). Migration `0032` adds the terminal clock; migration `0033` adds durable
-eligibility seals and new-retry fencing. **Payload reclamation, general expired
-read/replay responses, and maintenance scheduling are not implemented yet.**
+eligibility seals and new-retry fencing. Public reads and submission replays now
+honor those seals. **Payload reclamation and maintenance scheduling are not
+implemented yet.**
 Sealing is currently a trusted store action with no public endpoint or automatic
-caller. Existing reads and submission replays remain available.
+caller. Seals currently hide payloads without reclaiming their stored bytes.
 
 ## Terminal clock (R03u)
 
@@ -68,11 +69,34 @@ parent-job/parent-sweep inserts and new membership in a sealed sweep are also
 rejected. These dependency writes require READ COMMITTED: repeatable-read snapshots
 can miss a newly committed seal even after obtaining an unchanged parent's lock.
 
-Submission keys/hashes remain retained indefinitely. In this slice, original job
-and sweep submission replays still return their retained records; changed hashes
-still conflict. The later payload/read slice must return an explicit expired
-response without deleting keys or admitting duplicate work. Seals alone reclaim no
-bytes and release no dataset references.
+Submission keys/hashes remain retained indefinitely. Matching original job/sweep
+submission replays now return an explicit expired response; changed hashes still
+conflict. Seals alone reclaim no bytes and release no dataset references.
+
+## Expired read and replay contract (R03w)
+
+Authenticated point reads for sealed jobs, sweeps, attempts, events, artifacts,
+and logs return `410 METADATA_EXPIRED` with `retryable:false`. Cancellation of a
+sealed job returns the same response. Unknown and foreign identities remain `404`;
+authentication and ordinary request validation still apply.
+
+Matching original submission keys return `410` before registry or input resolution.
+A changed request under a retained key still returns `409`, preserving the original
+key/hash contract without creating new work. An admitted sweep retry remains
+replayable after its source expires while its independent result is live; once the
+result expires, replay returns `410` too.
+
+Job listings omit sealed jobs. Their value-based creation-time/UUID cursors still
+resume when the anchor expires, without requiring the anchor's payload. Multi-query
+history, sweep, and log reads check expiry and read payloads in one repeatable-read
+snapshot. A read started before sealing can finish with its complete old snapshot;
+a fresh read receives the expired response. Download handlers recheck metadata
+availability after external signing and reauthorization, alongside artifact expiry,
+before returning a grant.
+
+Sweep JSON/CSV exports propagate expiry errors before writing their buffered output.
+These contracts prepare for compaction; they do not schedule sealing, reclaim bytes,
+or release dataset references.
 
 ## Remaining expiry work
 
@@ -89,19 +113,18 @@ job rows would erase or require relocating durable cleanup authority.
 
 Implement the following as verified slices before closing R03:
 
-1. Extend authenticated expired responses to job/sweep reads, histories, logs,
-   exports, cancellation replay, and submission/retry-result replay. Preserve
-   same-key/different-hash conflicts and retained keys across payload compaction.
-2. Fence late payload writes before reclaiming metadata. Eligibility and new-retry
+1. Fence late payload writes and adapt worker assignment/completion replays before
+   reclaiming metadata. Preserve the verified public read/replay contract through
+   compaction. Eligibility and new-retry
    fencing are implemented above; existing descendants keep their independent
    frozen inputs and lifecycle.
-3. Reclaim every payload copy: job specs, accepted/completion manifests, sweep
+2. Reclaim every payload copy: job specs, accepted/completion manifests, sweep
    templates, events, log ranges/gaps, and queue diagnostics. Release `job_inputs`
    atomically with expiry so datasets become unreferenced only after retry fencing.
    Retain reconciliation authority for quarantined reservations and cleanup targets.
-4. Keep the implemented artifact-obligation gate during compaction. Pending storage
+3. Keep the implemented artifact-obligation gate during compaction. Pending storage
    deletion and indefinite orphan reconciliation authority must never be forgotten.
-5. Schedule bounded, restart-safe maintenance and prove cancellation, concurrent
+4. Schedule bounded, restart-safe maintenance and prove cancellation, concurrent
    retry/expiry commit orders, project isolation, policy changes, replay behavior,
    dataset removal after reference release, and physical payload reclamation.
 
@@ -124,3 +147,11 @@ stale-snapshot bypass reproduction and rejection, deliberate job/sweep UUID
 collision, project isolation, and downgrade refusal. The HTTP test proves scoped `410` responses, admitted retry replay, and
 absence of a new idempotency claim after expiry. Evidence:
 `.local/verification/retention-metadata-seal-{red,green,paths,snapshot-red,namespace-red,final,regression-final,vet-final,gate-final}.log`.
+
+R03w adds project-scoped expired reads/replays, changed-hash conflicts, retained-key
+counts, live retry-result independence, typed UUID namespaces, listing continuation
+past expired anchors/rows, and a barrier-controlled log read across sealing and
+catalog deletion. HTTP/CLI tests prove `410`/`404`/`401`, unchanged resolver/signer
+counts, and empty JSON/CSV output on expiry. Full race-enabled store/API suites
+passed in 110.167/12.824 seconds; integration vet and `make test lint smoke` passed.
+Evidence: `.local/verification/retention-metadata-reads-{red,green,paths,final,regression,vet,gate}.log`.

@@ -171,4 +171,16 @@ func TestHTTPLogCursorScopesExactVersionGrants(t *testing.T) {
 	if w := call(h, http.MethodGet, historyPath, reader, "", nil); w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &history) != nil || len(history.Attempts) != 1 || history.Attempts[0].State != "CANCELLED" {
 		t.Fatal("expiration erased attempt history", w.Code, w.Body.String())
 	}
+	ageAPIMetadataJobs(t, pool, []string{a.JobID})
+	if _, err := pool.Exec(ctx, "UPDATE artifact_tombstones SET deleted_at=clock_timestamp()"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SealJobMetadataExpiry(ctx, pool, project, a.JobID); err != nil {
+		t.Fatal(err)
+	}
+	for _, endpoint := range []string{path, historyPath} {
+		if w := call(h, http.MethodGet, endpoint, reader, "", nil); w.Code != 410 || !strings.Contains(w.Body.String(), "METADATA_EXPIRED") || signed != 2 {
+			t.Fatal("metadata expiry exposed logs/history or signed another grant", w.Code, w.Body.String(), signed)
+		}
+	}
 }

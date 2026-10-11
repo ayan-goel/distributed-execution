@@ -153,6 +153,10 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request, p store.Principal)
 		return
 	}
 	// Preserve missing log ranges as an explicit error, never a partial grant page.
+	if err := store.CheckAttemptMetadataAvailability(r.Context(), s.pool, p.ProjectID, parsed.String()); err != nil {
+		s.storeError(w, err)
+		return
+	}
 	if err := store.CheckArtifactAvailability(r.Context(), s.pool, p.ProjectID, artifactIDs); err != nil {
 		s.storeError(w, err)
 		return

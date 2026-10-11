@@ -41,12 +41,8 @@ func ListJobEvents(ctx context.Context, pool *pgxpool.Pool, projectID, jobID str
 	if _, err = tx.Exec(ctx, "SET LOCAL lock_timeout='2s'; SET LOCAL statement_timeout='4s'"); err != nil {
 		return page, err
 	}
-	var exists bool
-	if err = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM jobs WHERE id=$1 AND project_id=$2)", jobID, projectID).Scan(&exists); err != nil {
+	if err := checkJobMetadata(ctx, tx, projectID, jobID); err != nil {
 		return page, err
-	}
-	if !exists {
-		return page, ErrNotFound
 	}
 	// A cursor is only a sequence position. Repeat authenticated project scope
 	// in SQL so a forged cursor cannot disclose another project's history.

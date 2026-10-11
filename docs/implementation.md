@@ -4906,3 +4906,29 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Sealing currently has no automatic caller and reclaims no payloads or input
   references. General expired read/replay contracts, physical compaction, scheduling,
   and the broader release gates remain open. R03 and v0.1 are incomplete.
+
+### R03w: Scoped metadata expiry reads and retained-key recovery
+
+- Public job/sweep inspection, attempt/event/log histories, artifacts, and
+  cancellation now honor durable metadata seals. Owned expired identities return
+  `410 METADATA_EXPIRED`; foreign identities remain `404`. Matching original
+  job/sweep keys and expired retry-result replays return expiry without admitting
+  work. Changed hashes still conflict first. A live retry result remains replayable
+  after source expiry. Typed job/sweep references preserve separate UUID namespaces.
+- Multi-query histories check expiry and fetch payloads in one repeatable-read
+  snapshot. Download handlers recheck metadata after signing and reauthorization,
+  alongside existing artifact expiry. Listings exclude expired rows and resume
+  past expired cursor anchors. Existing buffered JSON/CSV exports emit no output
+  when inspection returns expiry.
+- Tests first failed on missing expiry checks, then focused store/API paths passed
+  in 4.142/2.610 seconds. Added deterministic log-read overlap with sealing and
+  catalog deletion, namespace isolation, cursor-anchor expiry, retained-key counts,
+  unchanged registry/signer counts, and real HTTP/CLI error/output coverage.
+  Full final race-enabled PostgreSQL store/API suites passed in 110.167/12.824
+  seconds. Integration vet, `make test lint smoke`, and read-only review passed.
+- Updated metadata/API/history/listing/database/retention docs, README, and release
+  checklist. Evidence:
+  `.local/verification/retention-metadata-reads-{red,green,paths,final,regression,vet,gate}.log`.
+  Seals still have no automatic caller and reclaim no payloads or input references.
+  Next work must fence late worker payload writes/replays before physical compaction,
+  then schedule bounded maintenance. R03 and the broader v0.1 release remain open.

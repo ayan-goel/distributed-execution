@@ -22,6 +22,9 @@ be quarantined; a terminal attempt alone does not prove its container was remove
 including current state, failure reason, exit code, worker ID, cleanup status,
 and timestamps. A job with no attempt returns an empty array. The lookup first
 checks the caller's project, so unknown and foreign jobs both return 404.
+An owned job with a durable metadata expiry seal returns `410 METADATA_EXPIRED`.
+The ownership/expiry check and history use one repeatable-read snapshot, so sealing
+or later compaction cannot produce a partial history within that read.
 
 The endpoint requires project read permission. The job spec caps retries at
 ten attempts, so v0.1 returns the full history without a cursor. This read

@@ -30,10 +30,12 @@ func LookupSweepSubmission(ctx context.Context, pool *pgxpool.Pool, project, key
 func lookupSweepSubmission(ctx context.Context, q rowQuerier, project, key, requestHash string) (SweepRecord, error) {
 	var sweep SweepRecord
 	var existingHash string
-	err := q.QueryRow(ctx, `SELECT s.id::text,s.project_id::text,s.spec,s.spec_hash,s.max_concurrent,s.created_at,k.request_hash
+	var expired bool
+	err := q.QueryRow(ctx, `SELECT s.id::text,s.project_id::text,s.spec,s.spec_hash,s.max_concurrent,s.created_at,k.request_hash,
+		EXISTS(SELECT 1 FROM metadata_retention_tombstones WHERE sweep_id=s.id)
 		FROM idempotency_keys k JOIN projects p ON p.id=k.project_id JOIN sweeps s ON s.id=k.response_reference
 		WHERE p.name=$1 AND k.endpoint='/v1/sweeps' AND k.key=$2`, project, key).Scan(
-		&sweep.ID, &sweep.ProjectID, &sweep.Spec, &sweep.SpecHash, &sweep.MaxConcurrent, &sweep.CreatedAt, &existingHash)
+		&sweep.ID, &sweep.ProjectID, &sweep.Spec, &sweep.SpecHash, &sweep.MaxConcurrent, &sweep.CreatedAt, &existingHash, &expired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SweepRecord{}, ErrNotFound
 	}
@@ -42,6 +44,9 @@ func lookupSweepSubmission(ctx context.Context, q rowQuerier, project, key, requ
 	}
 	if existingHash != requestHash {
 		return SweepRecord{}, ErrConflict
+	}
+	if expired {
+		return SweepRecord{}, ErrMetadataExpired
 	}
 	sweep.ChildIDs, err = sweepChildIDs(ctx, q, sweep.ID)
 	if err != nil {

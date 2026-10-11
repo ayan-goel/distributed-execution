@@ -70,6 +70,10 @@ func GetSweep(ctx context.Context, pool *pgxpool.Pool, projectID, sweepID string
 		return SweepPage{}, err
 	}
 	page := SweepPage{Children: []SweepChild{}, NextIndex: after}
+	if err := checkMetadataRead(tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM metadata_retention_tombstones WHERE sweep_id=s.id)
+		FROM sweeps s WHERE s.id=$1 AND s.project_id=$2`, sweepID, projectID)); err != nil {
+		return SweepPage{}, err
+	}
 	s := &page.Sweep
 	p := &s.Progress
 	err = tx.QueryRow(ctx, `SELECT s.id::text,s.project_id::text,s.name,s.spec_hash,s.max_concurrent,
