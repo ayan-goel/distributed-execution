@@ -10,8 +10,8 @@ user-provided research results in `metrics.json`.
 
 The endpoint exports runtime metrics and durable queue, attempt, reservation,
 and recorded worker-health gauges, plus acquisition/renewal RPC latency and
-per-attempt queue-wait histograms, and stale worker rejection counters.
-Lifecycle counters, transfer/log measurements,
+per-attempt queue-wait histograms, stale worker rejection counters, and durable
+attempt outcome/retry/lease-expiry totals. Transfer/log measurements,
 storage cleanup backlog, actual host CPU/memory monitoring, and the limit/audit
 reconciliation remain to be implemented.
 R04 remains incomplete until every required measurement has evidence.
@@ -37,7 +37,7 @@ Latency histograms use fixed buckets and labels drawn from finite internal enums
 Resource reservations remain distinct from actual CPU/memory measurements;
 reserved capacity is not observed utilization. In-memory histograms reset on
 server restart, as do stale-rejection counters. Database snapshots describe
-current durable state.
+current durable state, including lifecycle totals that survive server restart.
 
 ## Current endpoint
 
@@ -244,6 +244,73 @@ observation can lose a sample. Tests cover fixed labels, mixed renewal results,
 nil/mismatched responses, benign outcomes, wrong error codes, concurrent updates,
 isolated registries, real expired authority and session takeover, credential
 revocation exclusion, actual stale heartbeat traffic, and listener restart.
+
+## Durable lifecycle counters
+
+Migration `0035` adds a fixed-size counter table. Completion, lease/phase reaping,
+and session recovery update totals in the same transaction as attempt outcomes,
+retry decisions, reservations, and events. Rolled-back transitions leave
+counts unchanged. If a commit acknowledgement is lost, totals follow the actual
+database outcome. Concurrent completion replays and repeated reaper/recovery
+runs cannot count the same committed transition again. These counters are
+maintained even when the metrics listener is disabled.
+
+| Metric | Meaning |
+| --- | --- |
+| `dispatch_attempts_finished_total{reason}` | Committed attempt outcomes; `NONE` means success, otherwise the recorded failure/cancellation reason |
+| `dispatch_retries_scheduled_total{reason}` | Automatic retry decisions entering `RETRY_WAIT`, including backoff and retries never subsequently assigned |
+| `dispatch_expired_leases_total{reason}` | Fencing transitions whose lease was expired at the database fencing-decision clock, classified by final outcome reason |
+| `dispatch_lifecycle_counters_start_time_seconds` | Installation time of counter storage; earlier history is not backfilled |
+
+Finished-attempt reasons are `NONE`, `WORKER_LOST`, `RUNTIME_UNAVAILABLE`,
+`TRANSFER_FAILED`, `APPLICATION_EXIT`, `OOM`, `STARTUP_TIMEOUT`,
+`EXECUTION_TIMEOUT`, `OUTPUT_INVALID`, `USER_CANCELLED`, and
+`FINALIZATION_TIMEOUT`. Retry reasons are the three supported automatic retry
+classes: `WORKER_LOST`, `RUNTIME_UNAVAILABLE`, and `TRANSFER_FAILED`. Lease-expiry
+reasons are `WORKER_LOST`, `USER_CANCELLED`, and the three timeout classes.
+The schema permits at most nineteen counter rows, and the collector emits all
+nineteen series, including zeros. User-provided identifiers and reasons cannot
+expand this set.
+
+A phase timeout can terminalize an attempt while its lease is still live; that
+increments the finished count and leaves lease-expiry totals unchanged. If both
+deadlines have passed, the lease-expiry counter increments even when the earlier
+phase deadline determines the timeout reason. An approved takeover of a live
+session can record `WORKER_LOST` and schedule retry without being lease expiry.
+`dispatch_expired_leases_pending` separately counts expired active authority not
+yet reaped; a pending count is not a completed fencing transition.
+
+Retry totals count scheduling decisions, so later cancellation does not subtract
+them. Manual job/sweep retries create fresh jobs and do not increment automatic
+retry totals. Queue-only cancellation creates no attempt outcome. Accepted
+completion replays, stale reports, phase/renewal updates, and cleanup
+acknowledgements create no additional lifecycle observations.
+
+The scrape reads these bounded rows within the same read-only statement and
+deadline as the durable gauges. It does not scan historical events or take
+scheduler row locks. Counter writes precede completion's final authority clock;
+waiting on a counter lock cannot let an expired completion publish. Metadata
+expiry and compaction preserve totals even after job events are reclaimed.
+
+Server restart and monitoring disable/enable preserve totals and the installation
+timestamp. Installing this migration starts counters at zero without inventing
+counts from incomplete historical evidence. Downgrade drops only operational
+counter storage; execution/results/cleanup authority are unchanged. Re-upgrade
+starts a new zero-count epoch. A database restore can also move totals backwards;
+interpret changes alongside the counter installation timestamp and recovery
+history. PostgreSQL lifecycle records remain the source of execution authority.
+
+For the automatic retry scheduling rate by reason over five minutes:
+
+```promql
+sum by (reason) (rate(dispatch_retries_scheduled_total[5m]))
+```
+
+Tests cover concurrent completion and reaper calls, replay, success, retryable
+and permanent failures, retry exhaustion, cancellation, phase/lease ordering,
+live takeover, event rollback, expiry while blocked on reference/counter locks,
+metadata compaction, bounded storage/labels, snapshot isolation, populated schema
+upgrade/downgrade, monitoring disabled at startup, and actual scrape/restart.
 
 ## Sources
 

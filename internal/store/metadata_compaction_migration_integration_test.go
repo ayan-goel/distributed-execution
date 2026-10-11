@@ -13,6 +13,7 @@ import (
 
 func rollbackMetadataCompaction(t *testing.T, ctx context.Context, tx pgx.Tx) {
 	t.Helper()
+	rollbackLifecycleCounters(t, ctx, tx)
 	down, err := os.ReadFile("../../migrations/0034_metadata_compaction.down.sql")
 	if err != nil {
 		t.Fatal(err)

@@ -180,6 +180,9 @@ func fenceLostAttempt(ctx context.Context, tx pgx.Tx, a recoveryAttempt, now tim
 		jobState = "RETRY_WAIT"
 		nextEligible = now.Add(retryDelay(job.Spec.Retry, number, a.ID))
 	}
+	if err = recordAttemptOutcome(ctx, tx, reason, jobState == "RETRY_WAIT", !lease.After(now)); err != nil {
+		return err
+	}
 	if _, err = tx.Exec(ctx, "UPDATE attempts SET state=$2,reason=$3,cleanup_pending=true,finished_at=$4 WHERE id=$1", a.ID, attemptState, reason, now); err != nil {
 		return err
 	}

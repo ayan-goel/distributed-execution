@@ -181,6 +181,11 @@ func CompleteAttempt(ctx context.Context, pool *pgxpool.Pool, id WorkerIdentity,
 			return CompletionResult{}, err
 		}
 	}
+	// Counter writes precede the final authority clock. Waiting on metrics rows
+	// must not allow an expired completion to publish from an earlier time sample.
+	if err = recordAttemptOutcome(ctx, tx, r.Reason, jobState == "RETRY_WAIT", false); err != nil {
+		return CompletionResult{}, err
+	}
 	// Result/reference validation can take time or wait on foreign-key locks.
 	// Recheck immediately before terminal mutations; expiry rolls back the intent
 	// and references too, rather than publishing from the earlier time sample.

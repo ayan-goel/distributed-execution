@@ -362,3 +362,19 @@ metadata seal, including partial clearing without a receipt; unsealed populated
 databases can downgrade and re-upgrade without changing existing authority.
 Compaction reclaims payloads logically. PostgreSQL MVCC and vacuum determine disk
 space reuse; this migration does not run vacuum or schedule maintenance.
+
+## Lifecycle metric totals (R04f)
+
+Migration `0035` adds `platform_lifecycle_counters`, keyed by fixed kind/reason
+enums with nonnegative bigint totals. The allowed combinations cap storage at
+nineteen rows independently of execution history. Completion, expiry reaping,
+and session recovery increment these totals inside their existing transition
+transaction. Replay and transaction rollback cannot add observations.
+The scrape reads the counters and migration installation clock in its existing
+bounded, read-only platform snapshot; it never aggregates the full event history.
+
+Existing live/terminal authority is unchanged, and pre-installation history is
+not backfilled. Counters persist across monitoring disable/enable, server restart,
+and metadata compaction. Downgrade deliberately discards operational totals only;
+re-upgrade starts a new zero-count epoch. See [platform metrics](platform-metrics.md)
+for reason sets, deadline classification, and retry semantics.

@@ -109,9 +109,11 @@ host operators. Acquisition and renewal RPC latency histograms include
 authentication and service handling. Queue-wait histograms measure each newly
 assigned attempt from eligibility, excluding retry backoff; replays do not count
 again. Stale worker rejection counters cover typed fencing, old sessions, and
-out-of-order heartbeats. Histograms and these counters reset on restart.
-Lifecycle counters, actual CPU/memory use,
-transfer, log gaps, and storage cleanup measurements remain pending.
+out-of-order heartbeats. Histograms and stale-rejection counters reset on restart.
+Attempt outcome, automatic retry, and reaped lease-expiry counters persist in
+PostgreSQL across restart and metadata cleanup; they start at migration `0035`
+without historical backfill. Actual CPU/memory use, transfer, log gaps, and
+storage cleanup measurements remain pending.
 See [platform metrics](platform-metrics.md)
 for scrape configuration, time limits, and the remaining implementation scope.
 

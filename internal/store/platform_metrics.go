@@ -14,6 +14,8 @@ type PlatformSnapshot struct {
 	Capacity, Reserved                                                    WorkerCapacity
 	RuntimeUnhealthy, ReconciliationPending, DiskPressure, DrainRequested int64
 	ExpiredLeases, CleanupPending                                         int64
+	LifecycleSince                                                        time.Time
+	Finished, Retries, LeaseExpirations                                   map[string]int64
 }
 
 func ReadPlatformSnapshot(ctx context.Context, pool *pgxpool.Pool) (PlatformSnapshot, error) {
@@ -53,12 +55,16 @@ func ReadPlatformSnapshot(ctx context.Context, pool *pgxpool.Pool) (PlatformSnap
 		count(*) FILTER (WHERE NOT w.runtime_healthy),count(*) FILTER (WHERE NOT w.reconciliation_complete),
 		count(*) FILTER (WHERE w.disk_pressure),count(*) FILTER (WHERE w.drain_requested),
 		(SELECT count(*) FROM a WHERE state IN ('ASSIGNED','STARTING','RUNNING','FINALIZING') AND lease_expires_at<=statement_timestamp()),
-		(SELECT count(*) FROM a WHERE cleanup_pending)
+		(SELECT count(*) FROM a WHERE cleanup_pending),
+		(SELECT applied_at FROM schema_migrations WHERE name='0035_lifecycle_counters.up.sql'),
+		coalesce((SELECT jsonb_object_agg(reason,value) FROM platform_lifecycle_counters WHERE kind='attempt_finished'),'{}'::jsonb),
+		coalesce((SELECT jsonb_object_agg(reason,value) FROM platform_lifecycle_counters WHERE kind='retry_scheduled'),'{}'::jsonb),
+		coalesce((SELECT jsonb_object_agg(reason,value) FROM platform_lifecycle_counters WHERE kind='lease_expired'),'{}'::jsonb)
 	FROM w`).Scan(&s.AsOf, &s.Queue, &s.Attempts, &s.Workers,
 		&s.Capacity.CPUMillis, &s.Capacity.MemoryMiB, &s.Capacity.ScratchMiB, &s.Capacity.Slots,
 		&s.Reserved.CPUMillis, &s.Reserved.MemoryMiB, &s.Reserved.ScratchMiB, &s.Reserved.Slots,
 		&s.RuntimeUnhealthy, &s.ReconciliationPending, &s.DiskPressure, &s.DrainRequested,
-		&s.ExpiredLeases, &s.CleanupPending)
+		&s.ExpiredLeases, &s.CleanupPending, &s.LifecycleSince, &s.Finished, &s.Retries, &s.LeaseExpirations)
 	if err != nil {
 		// Partial counts would look like available capacity. Failed scrapes must not
 		// publish either partial state or the preceding successful snapshot.
@@ -68,5 +74,6 @@ func ReadPlatformSnapshot(ctx context.Context, pool *pgxpool.Pool) (PlatformSnap
 		return PlatformSnapshot{}, err
 	}
 	s.AsOf = s.AsOf.UTC()
+	s.LifecycleSince = s.LifecycleSince.UTC()
 	return s, nil
 }

@@ -48,7 +48,7 @@ func TestUploadMigrationPreservesAnExistingActiveAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rollback(tx)
-	for _, name := range []string{"0034_metadata_compaction", "0033_metadata_retention_seals", "0032_job_terminal_clock", "0031_dataset_orphan_cleanup", "0030_dataset_orphan_retention", "0029_dataset_removal", "0028_orphan_cleanup", "0027_orphan_retention", "0026_multipart_cleanup", "0025_multipart_retention", "0024_artifact_retention", "0023_multipart_parts", "0022_multipart_completions", "0021_multipart_uploads", "0020_active_deadlines", "0019_job_listing", "0018_queue_blockers", "0017_scheduler_cursor", "0016_retry_lineage", "0015_sweeps", "0014_job_inputs", "0013_datasets", "0012_log_segments", "0011_attempt_completions", "0010_verified_artifacts", "0009_artifact_uploads"} {
+	for _, name := range []string{"0035_lifecycle_counters", "0034_metadata_compaction", "0033_metadata_retention_seals", "0032_job_terminal_clock", "0031_dataset_orphan_cleanup", "0030_dataset_orphan_retention", "0029_dataset_removal", "0028_orphan_cleanup", "0027_orphan_retention", "0026_multipart_cleanup", "0025_multipart_retention", "0024_artifact_retention", "0023_multipart_parts", "0022_multipart_completions", "0021_multipart_uploads", "0020_active_deadlines", "0019_job_listing", "0018_queue_blockers", "0017_scheduler_cursor", "0016_retry_lineage", "0015_sweeps", "0014_job_inputs", "0013_datasets", "0012_log_segments", "0011_attempt_completions", "0010_verified_artifacts", "0009_artifact_uploads"} {
 		down, err := os.ReadFile("../../migrations/" + name + ".down.sql")
 		if err != nil {
 			t.Fatal(err)

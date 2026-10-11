@@ -462,10 +462,19 @@ func TestCompletionEventAndManifestFailuresRollBackAllState(t *testing.T) {
 }
 
 func TestCompletionRechecksExpiryAfterReferenceLockWait(t *testing.T) {
+	testCompletionRechecksExpiryAfterLockWait(t, "completion_artifacts")
+}
+
+func TestCompletionRechecksExpiryAfterLifecycleCounterLockWait(t *testing.T) {
+	testCompletionRechecksExpiryAfterLockWait(t, "platform_lifecycle_counters")
+}
+
+func testCompletionRechecksExpiryAfterLockWait(t *testing.T, table string) {
+	t.Helper()
 	pool, id, r := completedOutputFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	if _, err := pool.Exec(ctx, `CREATE FUNCTION wait_completion_reference() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(7331901); RETURN NEW; END $$; CREATE TRIGGER wait_completion_reference BEFORE INSERT ON completion_artifacts FOR EACH ROW EXECUTE FUNCTION wait_completion_reference()`); err != nil {
+	if _, err := pool.Exec(ctx, `CREATE FUNCTION wait_completion_reference() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM pg_advisory_xact_lock(7331901); RETURN NEW; END $$; CREATE TRIGGER wait_completion_reference BEFORE INSERT ON `+table+` FOR EACH ROW EXECUTE FUNCTION wait_completion_reference()`); err != nil {
 		t.Fatal(err)
 	}
 	blocker, err := pool.Begin(ctx)
@@ -496,14 +505,14 @@ func TestCompletionRechecksExpiryAfterReferenceLockWait(t *testing.T) {
 	until := time.Now().Add(time.Second)
 	for {
 		var blocked bool
-		if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE application_name=$1 AND wait_event_type='Lock' AND query LIKE 'INSERT INTO completion_artifacts%')", app).Scan(&blocked); err != nil {
+		if err := pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE application_name=$1 AND wait_event_type='Lock' AND query LIKE $2)", app, "INSERT INTO "+table+"%").Scan(&blocked); err != nil {
 			t.Fatal(err)
 		}
 		if blocked {
 			break
 		}
 		if time.Now().After(until) {
-			t.Fatal("completion did not reach reference lock")
+			t.Fatal("completion did not reach lock", table)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -518,6 +527,9 @@ func TestCompletionRechecksExpiryAfterReferenceLockWait(t *testing.T) {
 	var count int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM attempt_completions").Scan(&count); err != nil || count != 0 {
 		t.Fatal("expired publication retained completion", count, err)
+	}
+	if s := lifecycleCounts(t, pool); len(s.Finished)+len(s.Retries)+len(s.LeaseExpirations) != 0 {
+		t.Fatal("expired publication retained lifecycle counts", s)
 	}
 }
 

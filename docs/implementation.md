@@ -5250,3 +5250,58 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   classification, batch counting, authentication preservation, unchanged wire
   responses, no storage I/O or lifecycle writes, and reset/disabled behavior.
   Evidence: `.local/verification/platform-stale-{regression,gate,vet}.log`.
+
+### R04f: Durable attempt, retry, and lease-expiry totals
+
+- Migration `0035` adds fixed kind/reason keys and nonnegative bigint totals,
+  bounded to nineteen rows. Attempt completion and shared session-recovery/reaper
+  fencing increment totals inside their existing state transition transaction.
+  Counts survive disabled monitoring, restart, uncertain commit replies, and
+  metadata compaction without scanning historical attempts/events per scrape.
+  Existing live/terminal ownership and immutable result evidence are unchanged.
+- Added finished-attempt totals by reason (`NONE` means success), automatic retry
+  scheduling totals for the three supported retry classes, and reaped lease-expiry
+  totals classified by final outcome reason. A retry can be scheduled without
+  later execution; cancellation does not subtract that decision. Manual retries
+  create fresh jobs. Phase-only expiry and approved takeover of a live lease can
+  finish attempts without being lease expiry; both-expired authority records lease
+  expiry even when an earlier phase deadline determines its timeout reason.
+- Counter writes precede completion's final fresh authority clock. Regression
+  tests block the new counter write until after lease expiry and prove no result,
+  references, or lifecycle counts survive. Concurrent identical completion and
+  reaper calls count once, accepted replays add nothing, and injected event
+  failures roll back both lifecycle state and totals. No acquisition, renewal,
+  phase, cleanup, or protocol behavior changed.
+- Extended the existing bounded read-only platform snapshot with fixed-size
+  totals and the migration installation clock. Prometheus emits nineteen bounded
+  counter series plus the epoch gauge, including explicit zeros. Scrape failure
+  still fails the whole snapshot, and uncommitted counter rows stay invisible
+  without blocking readers. Histograms/stale-rejection counters remain ephemeral;
+  these lifecycle totals are PostgreSQL state.
+- Upgrade starts totals at zero without inventing prior counts from incomplete
+  history. Downgrade discards operational totals only; re-upgrade starts a fresh
+  epoch while preserving active/terminal authority. Updated rollback fixture
+  chaining, the schema-eight upgrade fixture, and the expected migration count.
+  The first broader path run caught the stale 34-migration assertion; correcting
+  it to 35 leaves concurrent migration/drift checks intact.
+- Tests cover success, retryable/permanent failure, sixteen-way completion replay,
+  eight-way reaping, cancellation, retry exhaustion, phase/lease ordering, live
+  takeover/replay, event rollback, expiry behind reference/counter locks, metadata
+  reclamation, finite keys/labels, negative-count rejection, snapshot isolation,
+  populated downgrade/upgrade, and active/terminal replay preservation. The real
+  server reaps before listening with monitoring disabled, then two monitored
+  starts expose the same durable totals without double counting.
+- Updated metrics/operator docs, database docs, README, and the release checklist.
+  Transfer/log-gap/storage-cleanup measurements, actual CPU/memory monitoring,
+  and request-limit/audit reconciliation remain open within R04. The full v0.1
+  release goal remains open.
+  Evidence: `.local/verification/platform-lifecycle-{red,green,collector-red,collector-green,paths,paths-final}.log`.
+  Initial store checks passed in 5.526 seconds, telemetry in 3.454 seconds, and
+  corrected store/server paths in 15.648/2.027 seconds.
+- Full race-enabled store, telemetry, worker API, and server suites passed in
+  151.160/4.348/24.572/187.881 seconds. Integration vet, `make test lint smoke`,
+  and diff checks passed. Review verified both terminal transition writers,
+  post-lock classification, pre-publication counter writes, transactional replay
+  semantics, schema/collector label bounds, bounded reads, rollback/upgrade
+  fixtures, and preserved authority/cleanup behavior.
+  Evidence: `.local/verification/platform-lifecycle-{regression,gate,vet}.log`.

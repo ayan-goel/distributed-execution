@@ -13,7 +13,8 @@ import (
 )
 
 func TestPlatformCollectorExportsFiniteLabelsAndRefreshesState(t *testing.T) {
-	snapshot := store.PlatformSnapshot{AsOf: time.Unix(100, 0),
+	snapshot := store.PlatformSnapshot{AsOf: time.Unix(100, 0), LifecycleSince: time.Unix(50, 0),
+		Finished: map[string]int64{"NONE": 3, "private-reason": 99}, Retries: map[string]int64{"WORKER_LOST": 2}, LeaseExpirations: map[string]int64{"STARTUP_TIMEOUT": 1},
 		Queue:    map[string]int64{"QUEUED": 3, "private-project": 99},
 		Attempts: map[string]int64{"STARTING": 2}, Workers: map[string]int64{"READY": 1},
 		Capacity:       store.WorkerCapacity{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384, Slots: 4},
@@ -41,18 +42,29 @@ func TestPlatformCollectorExportsFiniteLabelsAndRefreshesState(t *testing.T) {
 		`dispatch_worker_scratch_bytes{kind="capacity"} 1.7179869184e+10`,
 		`dispatch_worker_slots{kind="reserved"} 1`, `dispatch_attempt_cleanup_pending 1`,
 		`dispatch_expired_leases_pending 2`, `dispatch_platform_snapshot_timestamp_seconds 100`,
+		`# TYPE dispatch_attempts_finished_total counter`,
+		`dispatch_attempts_finished_total{reason="NONE"} 3`,
+		`dispatch_attempts_finished_total{reason="WORKER_LOST"} 0`,
+		`dispatch_retries_scheduled_total{reason="WORKER_LOST"} 2`,
+		`dispatch_retries_scheduled_total{reason="TRANSFER_FAILED"} 0`,
+		`dispatch_expired_leases_total{reason="STARTUP_TIMEOUT"} 1`,
+		`dispatch_expired_leases_total{reason="WORKER_LOST"} 0`,
+		`dispatch_lifecycle_counters_start_time_seconds 50`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatal("missing metric", want, body)
 		}
 	}
-	if strings.Contains(body, "private-project") {
+	if strings.Contains(body, "private-project") || strings.Contains(body, "private-reason") {
 		t.Fatal("unbounded input became a label")
 	}
 	snapshot.Queue["QUEUED"] = 0
 	snapshot.Attempts = nil
 	if body = scrape(); !strings.Contains(body, `dispatch_queue_jobs{state="QUEUED"} 0`) || !strings.Contains(body, `dispatch_attempts{state="STARTING"} 0`) {
 		t.Fatal("old snapshot survived next scrape", body)
+	}
+	if !strings.Contains(body, `dispatch_attempts_finished_total{reason="NONE"} 3`) || !strings.Contains(body, `dispatch_retries_scheduled_total{reason="WORKER_LOST"} 2`) {
+		t.Fatal("repeated scrape changed durable totals", body)
 	}
 }
 
