@@ -4932,3 +4932,28 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Seals still have no automatic caller and reclaim no payloads or input references.
   Next work must fence late worker payload writes/replays before physical compaction,
   then schedule bounded maintenance. R03 and the broader v0.1 release remain open.
+
+### R03x: Worker completion replay after metadata expiry
+
+- Matching completion replay now returns `ALREADY_TERMINAL` and the saved attempt
+  state after standalone/whole-sweep expiry, without selecting the manifest bytes.
+  Completion UUID/digest conflicts still precede expiry. Original worker credential
+  and authority checks remain mandatory. Replay preserves accepted identity,
+  event counts, and released/quarantined physical capacity. Assignment replay
+  already rejects terminal attempts before parsing specs or loading inputs.
+- New tests first reproduced accepted/payload-bearing replay after expiry. Focused
+  final store/RPC checks passed in 4.806/2.328 seconds, including success, cancellation,
+  failure with pending cleanup, altered evidence, revoked/forged authority, terminal
+  acquisition recovery, and a confirmed seal-transaction lock wait. Real mTLS
+  recovery returns the existing terminal wire response without storage calls.
+- Full race-enabled PostgreSQL store/API/worker RPC suites passed in
+  187.706/17.107/23.047 seconds. Integration vet, final `make test lint smoke`,
+  `git diff --check`, and read-only review passed. The first repository gate failed
+  because the sandbox denied local listener binds; the authorized rerun passed.
+  Rust already validates and journals manifest-free terminal responses, and cached
+  definitive replies avoid another RPC. No Rust or protocol change was needed.
+- Updated completion, worker recovery, metadata retention, and release docs.
+  Evidence: `.local/verification/retention-metadata-completion-{red,green,rpc,final,regression,vet,gate,gate-final}.log`.
+  This enables later payload reclamation; it does not reclaim data itself. Physical
+  compaction with late-write guards, reference release, and automatic scheduling
+  remain the next R03 work. Broader v0.1 release gates remain open.

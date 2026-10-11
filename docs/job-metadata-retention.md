@@ -98,6 +98,20 @@ Sweep JSON/CSV exports propagate expiry errors before writing their buffered out
 These contracts prepare for compaction; they do not schedule sealing, reclaim bytes,
 or release dataset references.
 
+## Worker completion recovery after expiry (R03x)
+
+Matching completion replay returns `ALREADY_TERMINAL` and its saved attempt state
+after a job/whole-sweep seal, without fetching the expired manifest. Changed
+completion UUIDs/digests still conflict first. Credential revocation and authority
+binding remain effective; replay does not change completion identity, events, or
+released/quarantined reservations. The lifecycle/job locks serialize the expiry
+decision with sealing. Assignment replay already rejects terminal attempts before
+decoding their specs or loading input bindings.
+
+The existing RPC and Rust journal contract accepts this manifest-free terminal
+response. Definitive replies already recorded locally require no network replay.
+Late database payload writes still need fencing as part of physical compaction.
+
 ## Remaining expiry work
 
 The implementation must satisfy both specification sections 13.5 and 15.2:
@@ -113,8 +127,9 @@ job rows would erase or require relocating durable cleanup authority.
 
 Implement the following as verified slices before closing R03:
 
-1. Fence late payload writes and adapt worker assignment/completion replays before
-   reclaiming metadata. Preserve the verified public read/replay contract through
+1. Fence late payload writes before reclaiming metadata. Worker completion and
+   assignment recovery now tolerate expiry as described above. Preserve these
+   recovery and public read/replay contracts through
    compaction. Eligibility and new-retry
    fencing are implemented above; existing descendants keep their independent
    frozen inputs and lifecycle.
@@ -155,3 +170,14 @@ catalog deletion. HTTP/CLI tests prove `410`/`404`/`401`, unchanged resolver/sig
 counts, and empty JSON/CSV output on expiry. Full race-enabled store/API suites
 passed in 110.167/12.824 seconds; integration vet and `make test lint smoke` passed.
 Evidence: `.local/verification/retention-metadata-reads-{red,green,paths,final,regression,vet,gate}.log`.
+
+R03x tests prove manifest-free expired completion replay for success, cancellation,
+and failure with quarantined capacity; retained ID/digest conflicts; revoked and
+forged authority rejection; terminal acquisition replay; and a confirmed advisory
+lock wait during seal commit. The real mTLS path verifies the terminal response
+without further storage calls. Focused store/RPC paths passed in 4.806/2.328
+seconds; full race-enabled store/API/worker RPC suites passed in
+187.706/17.107/23.047 seconds. Integration vet, final repository test/lint/smoke,
+and read-only review passed. The first sandboxed gate could not bind local test
+listeners; rerunning with listener access passed. Evidence:
+`.local/verification/retention-metadata-completion-{red,green,rpc,final,regression,vet,gate,gate-final}.log`.

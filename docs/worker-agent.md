@@ -180,6 +180,9 @@ the original evidence retained. Cancelling a filesystem await still follows the
 journal's existing ambiguous-write/reopen rules.
 
 An accepted historical completion is replayable after session replacement. A
+metadata expiry seal limits that replay to `ALREADY_TERMINAL` and its saved state,
+without a manifest. The journal records this terminal response without relaunching
+the attempt. Already recorded definitive replies remain local and need no RPC. A
 completion that never committed is rejected after the old attempt is fenced; it
 must not become a newly accepted result. A recovered rejection is an outcome, not
 a reason to re-execute that attempt. The server's retry policy owns replacement work.

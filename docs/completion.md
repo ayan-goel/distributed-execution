@@ -139,6 +139,15 @@ not renewed execution authority. It still requires a live credential for the ori
 worker. Replays of failed/cancelled completions return their terminal state without
 a canonical manifest; old failures cannot change a replacement attempt's ownership.
 
+Once the job or its whole sweep has a durable metadata expiry seal, matching
+completion replay returns `ALREADY_TERMINAL` and the retained attempt state, with
+no manifest. Completion UUID/digest conflicts still take precedence. Original
+worker authorization and authority binding still apply; expiry never releases a
+quarantined reservation or acknowledges physical cleanup. The retry horizon and
+artifact-deletion eligibility gates are described in
+[metadata retention](job-metadata-retention.md). This prepares replay for later
+payload compaction; sealing alone does not remove stored bytes.
+
 Changed payload or completion UUID for an already completed attempt conflicts, as
 does reusing a worker/session completion UUID across attempts. A terminal attempt
 without an accepted completion returns `ALREADY_TERMINAL`. Expired/current-owner
@@ -176,6 +185,9 @@ with an active state or no state for an unknown authority tuple. Only accepted
 SUCCEEDED responses contain the canonical manifest, as its original stored bytes.
 Invalid internal decision/state/manifest combinations fail with
 `Internal/INVALID_COMPLETION_RESULT` rather than acknowledging ambiguous success.
+The existing Rust response validator and journal accept manifest-free
+`ALREADY_TERMINAL` after metadata expiry. A previously journaled definitive reply
+is reused locally without another RPC.
 
 Changed accepted evidence returns `AlreadyExists/REQUEST_CONFLICT`. Malformed or
 unverified evidence returns `InvalidArgument/INVALID_ARGUMENT`. Credential failures

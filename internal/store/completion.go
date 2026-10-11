@@ -56,7 +56,8 @@ type resultManifest struct {
 
 // CompleteAttempt atomically terminalizes an authorized attempt and its capacity.
 // Exact accepted retries return durable evidence, including after lease expiry or
-// session replacement; they never create new execution or publication authority.
+// session replacement. Metadata expiry retains the terminal outcome without its
+// manifest; replay never creates new execution or publication authority.
 func CompleteAttempt(ctx context.Context, pool *pgxpool.Pool, id WorkerIdentity, r CompletionRequest) (CompletionResult, error) {
 	if !canonicalUUID(id.WorkerID) || !canonicalUUID(id.CredentialID) || r.Authority.WorkerID != id.WorkerID {
 		return CompletionResult{}, ErrUnauthorized
@@ -90,10 +91,18 @@ func CompleteAttempt(ctx context.Context, pool *pgxpool.Pool, id WorkerIdentity,
 	}
 	var savedID, savedHash, savedState string
 	var savedManifest []byte
-	err = tx.QueryRow(ctx, "SELECT completion_id::text,payload_digest,state,manifest_json FROM attempt_completions WHERE attempt_id=$1", r.Authority.AttemptID).Scan(&savedID, &savedHash, &savedState, &savedManifest)
+	var expired bool
+	// Keep compact replay identity after expiry without reading reclaimed payloads.
+	// The lifecycle/job locks serialize this decision with sealing and compaction.
+	err = tx.QueryRow(ctx, `SELECT c.completion_id::text,c.payload_digest,c.state,
+		CASE WHEN `+metadataExpiredJobSQL+` THEN NULL ELSE c.manifest_json END,`+metadataExpiredJobSQL+`
+		FROM attempt_completions c JOIN jobs j ON j.id=c.job_id WHERE c.attempt_id=$1`, r.Authority.AttemptID).Scan(&savedID, &savedHash, &savedState, &savedManifest, &expired)
 	if err == nil {
 		if savedID != r.CompletionID || savedHash != digest {
 			return CompletionResult{}, ErrConflict
+		}
+		if expired {
+			return CompletionResult{Decision: "ALREADY_TERMINAL", State: savedState}, nil
 		}
 		result := CompletionResult{Decision: "ACCEPTED", State: savedState}
 		if savedState == "SUCCEEDED" {

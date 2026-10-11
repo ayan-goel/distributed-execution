@@ -720,7 +720,7 @@ Evidence: `.local/verification/retention-dataset-orphan-server-{red,green,contro
 Metadata expiry and broader release gates remain open; R03 and v0.1 are incomplete.
 
 
-## Job metadata expiry clocks, eligibility, and reads (R03u–R03w)
+## Job metadata expiry clocks, eligibility, and recovery (R03u–R03x)
 
 [Job metadata retention](job-metadata-retention.md) now has a database-owned terminal
 clock. It starts when a job becomes terminal, stays NULL during automatic retries,
@@ -735,3 +735,10 @@ retain `409` conflicts. Listings skip expired rows and retain cursor continuatio
 Multi-query histories use consistent snapshots, and downloads recheck expiry after
 signing. Sealing currently has no automatic caller. Physical payload reclamation
 and scheduling remain open. R03 and v0.1 are incomplete.
+
+Worker completion replay also honors metadata expiry: matching saved evidence
+returns `ALREADY_TERMINAL` with its retained state and no manifest. Changed
+completion UUIDs/digests still conflict, and quarantined capacity remains held for
+physical reconciliation. Assignment replay already rejects terminal authority
+before parsing an execution spec. The Rust journal accepts the existing terminal
+response without re-execution.
