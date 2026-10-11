@@ -313,10 +313,50 @@ a separate immutable upload key and remains protected. These decisions authorize
 multipart abort only. They neither tombstone nor delete completed versions, expire
 accepted artifacts, nor include registered datasets or single-part declarations.
 
-This slice performs no storage I/O and is not connected to the server maintenance
-loop. The executor still needs durable scan progress, bounded abort/retry, and
-repeated scans for late initialization after an empty inventory. Focused
+The eligibility action performs no storage I/O. R03i below implements the executor;
+connecting it to the server maintenance loop remains pending. Focused
 race-enabled PostgreSQL tests cover real terminal transitions, active/replacement
 protection, short policies, immutable snapshots, invalid timestamps, concurrent
 policy/binding changes, project isolation, bounded batches, and migration replay.
 Evidence: `.local/verification/retention-multipart-policy-{fixed,complete,regression,vet,gate}.log`.
+
+## Replayable multipart cleanup (R03i)
+
+`ReconcileMultipartCleanup` executes abort-only cleanup for sealed declarations.
+Migration `0026` stores each declaration's backend inventory markers and revision,
+plus pending backend upload IDs and their confirmation/attempt timestamps. A bound
+backend ID is seeded even if listing fails. Unknown IDs discovered by listing are
+committed with cursor progress before any abort request. Completed object versions
+never enter this executor.
+
+Each batch visits 1–100 declarations, reads at most one 16-entry inventory page per
+visit, and attempts at most 16 pending aborts per declaration. A batch has a
+30-second budget; individual list/abort calls have five seconds. No transaction or
+pooled connection remains held during storage I/O. The caller's declaration cursor
+advances across faults and wraps at the end. Pending IDs rotate by their last
+attempt time so early failures cannot starve later candidates.
+
+Concurrent scans use revision comparison to reject stale cursor/candidate writes.
+Abort confirmation also requires the observed candidate revision: rediscovery
+during an in-flight abort reopens work that the older response cannot acknowledge.
+Failures and lost database replies leave the exact backend identity replayable.
+An abort must confirm absence or an empty part inventory through the adapter.
+
+Finishing an inventory resets its markers and schedules another scan after one
+minute. Empty scans also repeat, since an initialization or part write may finish
+late. The runner does not declare a permanently complete inventory. Restart uses
+durable markers and pending IDs; concurrent runners may repeat safe scoped aborts.
+Downgrade refuses to discard any scan or abort progress.
+
+The real SeaweedFS/PostgreSQL gate discovers 18 abandoned IDs, resumes past aborted
+continuation IDs, recovers replies lost after confirmed aborts, and rescans a late
+byte-bearing upload. All 19 are confirmed absent. A live replacement's part, a
+neighboring upload's part, and two completed same-key versions survive full checks.
+The existing registered-dataset and exact-version cleanup gate also passes. Focused
+tests cover cursor/revision races, cancellation, durable replay, bounds, failure
+rotation, exact-key scope, and migration preservation. Evidence:
+`.local/verification/retention-multipart-executor-{red,green,races,storage-verified,regression,vet,gate}.log`.
+
+The executor is not yet scheduled by `dispatch-server serve`. Server integration,
+unverified completed-object orphan cleanup, dataset removal, and metadata expiry
+remain open; this does not complete R03 or v0.1.

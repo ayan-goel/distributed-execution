@@ -4475,3 +4475,37 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   performs no storage I/O and is not scheduled by the server. Durable scan progress,
   abort/retry/rescan execution, dataset removal, metadata expiry, and broader release
   gates remain open; R03 and v0.1 are incomplete.
+
+### R03i: Replayable multipart cleanup executor
+
+- Migration `0026` persists scan markers/revisions and pending backend IDs before
+  aborts. A frozen bound ID is seeded even if listing fails. The runner visits
+  1–100 sealed declarations per batch, with at most one 16-entry inventory page
+  and 16 pending aborts per visit, a 30-second batch budget, and five-second
+  storage operations. Storage I/O holds no transaction or pooled connection.
+- Scan compare-and-swap rejects stale pages. Rediscovery increments the candidate
+  revision and reopens confirmation; an older in-flight abort cannot acknowledge
+  that newer evidence. Pending records survive failures, lost acknowledgements,
+  and restart. Failed candidates rotate by last attempt to avoid starving later
+  IDs. Completed inventories reset their markers and rescan after one minute,
+  including empty scans. Populated progress prevents downgrade.
+- Initial tests failed because the runner did not exist. Focused race-enabled
+  PostgreSQL tests pass for persisted discovery, opaque marker continuation,
+  pending bound IDs during listing failure, uncertain abort replay, cancellation,
+  stale pages, rediscovery during abort, exact-key scope exclusion, bounded
+  failure rotation, and migration preservation.
+- The first real gate used an overly specific SDK error type; the backend's
+  generic `NoSuchUpload` response is now checked by API error code. Review also
+  required proof that injected reply loss followed successful real aborts; an
+  explicit committed-abort count now enforces that evidence. The expanded real
+  gate finds 18 abandoned IDs, resumes after aborted continuation IDs, replays
+  uncertain aborts with a fresh adapter, and reclaims a late byte-bearing upload.
+  Active replacement/neighbor parts and both completed same-key versions survive.
+  The real registered-dataset/exact-version cleanup regression also passed.
+- Full race-enabled store regressions passed in 71.327 seconds. Integration-tagged
+  vet, `make test lint smoke`, and read-only review passed. Evidence:
+  `.local/verification/retention-multipart-executor-{red,green,races,storage-verified,regression,vet,gate}.log`.
+  Updated retention/multipart contracts and release checklist. Next: server
+  scheduling for multipart eligibility/execution. Unverified completed-object
+  orphan cleanup, dataset removal, metadata expiry, and broader release gates
+  remain open; R03 and v0.1 are incomplete.

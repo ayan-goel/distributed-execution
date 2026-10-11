@@ -78,7 +78,9 @@ upload size caps, and requires `s3:ListBucketMultipartUploads`. This is storage
 inventory, not evidence that work is inactive or permission to abort it. Durable
 abort eligibility now comes from terminal-attempt tombstones in migration `0025`;
 see [retention controls](retention.md#durable-multipart-abort-eligibility-r03h).
-Storage scan progress, abort retry, and periodic reconciliation remain pending.
+Durable scan progress, bounded abort retry, and repeated scans now run through
+`ReconcileMultipartCleanup`; server scheduling remains pending. Completed versions
+are outside this abort-only executor.
 
 Sources: [S3 listing markers](https://docs.aws.amazon.com/AmazonS3/latest/API/API_ListMultipartUploads.html),
 [pinned SeaweedFS listing implementation](https://github.com/seaweedfs/seaweedfs/blob/4.47/weed/s3api/filer_multipart.go#L1038-L1088).
