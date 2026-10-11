@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"dispatch.local/dispatch/internal/objectstore"
@@ -10,23 +9,9 @@ import (
 )
 
 func saveOrphanCleanupPage(ctx context.Context, pool *pgxpool.Pool, id, key string, revision int64, after objectstore.VersionInventoryCursor, page objectstore.VersionInventoryPage) error {
-	// Validate the adapter boundary before persisting destructive authority.
-	// A foreign key/version or unusable continuation must leave progress unchanged.
-	if len(page.Versions) > objectstore.MaxVersionInventoryPage ||
-		page.Next.KeyMarker == "" && page.Next.VersionIDMarker != "" ||
-		page.Next.KeyMarker != "" && (len(page.Next.KeyMarker) > 1024 || !artifactKeyPattern.MatchString(page.Next.KeyMarker) || !strings.HasPrefix(page.Next.KeyMarker, key)) ||
-		page.Next.VersionIDMarker != "" && !validMultipartValue(page.Next.VersionIDMarker) ||
-		page.Next != (objectstore.VersionInventoryCursor{}) && page.Next == after {
-		return ErrInvalid
-	}
-	versions := make([]string, 0, len(page.Versions))
-	seen := make(map[string]bool, len(page.Versions))
-	for _, v := range page.Versions {
-		if v.Key != key || !validMultipartValue(v.Version) || v.Version == "null" || seen[v.Version] {
-			return ErrInvalid
-		}
-		seen[v.Version] = true
-		versions = append(versions, v.Version)
+	versions, err := orphanPageVersions(key, after, page)
+	if err != nil {
+		return err
 	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {

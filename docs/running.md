@@ -210,8 +210,10 @@ loop and storage budget. Shutdown cancels and joins all four loops before pool
 closure. Zero disables scheduling without reversing existing expiration decisions.
 Explicitly removed datasets use the same interval and their own cleanup cursor.
 Only the registered exact version is reclaimed after the two-minute grant grace;
-unremoved registrations remain protected. Metadata expiry and unregistered dataset
-upload cleanup remain pending.
+unremoved registrations remain protected. A separately verified dataset orphan
+executor reclaims abandoned and extra versions on sealed dataset keys while
+preserving registered content; its automatic scheduling remains pending. Metadata
+expiry is also pending.
 
 ## Submit and inspect from the CLI
 

@@ -4762,3 +4762,37 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Updated README, retention/database/API/operator docs, and release checklist.
   Next: bounded dataset orphan inventory and exact-version deletion, then scheduling.
   Metadata expiry and broader release gates remain open; R03 and v0.1 are incomplete.
+
+### R03s: Replayable dataset orphan inventory and exact-version deletion
+
+- Migration `0031` persists opaque scan positions/revisions and immutable candidate
+  versions. Candidate insertion independently requires an elapsed post-seal grace
+  and excludes the frozen registered version; populated progress blocks downgrade.
+  Upgrade preserves existing seals and registrations. Updated downgrade fixtures
+  and the expected migration count to 31.
+- `ReconcileDatasetOrphanCleanup` handles 1–100 sealed declarations within a
+  30-second batch budget. Per key it lists one 16-entry page and attempts 16 pending
+  exact-version deletions, with five-second storage deadlines and no retained
+  database connection through I/O. Discovery and continuation commit under one
+  revision CAS. Lost replies remain replayable; concurrent acknowledgements count
+  once; failures rotate fairly even when inventory is unavailable. Finished scans
+  repeat after one minute for late writes.
+- Extracted the existing artifact page validator unchanged for both cleanup domains.
+  Foreign keys, duplicate/invalid versions, malformed and stationary continuations
+  cannot introduce deletion authority. Separate dataset evidence preserves the
+  registered-version exclusion without changing artifact lifecycle behavior.
+- Tests failed before the executor existed, then core dataset and artifact cleanup
+  passed in 2.162 seconds. Race-enabled cleanup/migration tests passed in 4.668
+  seconds, including single-connection execution, cancellation/restart, concurrent
+  pages/acknowledgements, failure rotation, and direct protected-version rejection.
+  Combined real dataset/artifact orphan storage gates passed in 3.646 seconds:
+  deletion occurs before injected reply loss, a new adapter resumes persisted
+  pagination, and late versions are reclaimed. Exact absence is verified while
+  registered data, a fresh declaration, neighboring bytes, and delete markers stay
+  intact. Full race-enabled store/API suites passed in 91.100/12.393 seconds.
+  Integration vet and `make test lint smoke` passed; read-only review found no
+  material blockers in the implementation, real storage test, or documentation.
+- Updated README, retention/database/operator documentation, and release checklist.
+  Evidence: `.local/verification/retention-dataset-orphan-executor-{red,green,races,storage,regression,vet,gate}.log`.
+  Server scheduling is the next slice. Metadata expiry and broader release gates
+  remain open; R03 and v0.1 are incomplete.

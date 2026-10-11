@@ -289,5 +289,21 @@ declarations, skip locked uploads, and bound locking and statement time.
 All write-grant replays check sealing, including after signing. Registered
 completion replays and job admission remain available because their exact version
 is protected; late unregistered completion fails before publication. This migration
-records eligibility only. Dataset orphan inventory, deletion, and maintenance
-scheduling remain open.
+records eligibility only; migration `0031` adds the executor evidence below.
+Maintenance scheduling remains open.
+
+
+## Dataset orphan cleanup progress (R03s)
+
+Migration `0031` adds `dataset_orphan_cleanup_scans` and
+`dataset_orphan_version_tombstones`. Scan markers remain opaque and advance under a
+revision compare-and-swap. A page's continuation and exact-version targets commit
+in one transaction, so stale concurrent responses cannot acquire deletion authority.
+
+Candidate insertion requires a sealed declaration, elapsed post-seal grace, and a
+version distinct from its frozen registered exclusion. Database time sets discovery
+clocks; candidates cannot arrive pre-acknowledged. Identity is immutable, successful
+deletion cannot regress, and populated scan or candidate evidence blocks downgrade.
+Pending versions retain their last-attempt clocks for fair retry rotation. Existing
+registrations and sealed exclusions survive upgrade unchanged. This migration does
+not schedule the executor or expire metadata.

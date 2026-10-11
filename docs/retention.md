@@ -651,3 +651,39 @@ dataset cleanup gates remain compatible. Evidence:
 This slice records authority and fences publication. It performs no dataset orphan
 inventory or storage deletion and is not yet scheduled. Those steps, metadata
 expiry, and broader release gates remain open; R03 and v0.1 are incomplete.
+
+
+## Dataset orphan inventory and deletion (R03s)
+
+`ReconcileDatasetOrphanCleanup` consumes R03r seals after their separate two-minute
+post-seal grace. It accepts 1–100 declarations per batch with a 30-second overall
+budget. Each key receives at most one 16-entry inventory page and 16 pending
+exact-version deletion attempts, each with a five-second storage deadline. Database
+connections are released before storage I/O.
+
+Migration `0031` persists opaque scan markers, revisions, and candidate versions.
+Candidates and continuation commit together under a revision compare-and-swap;
+stale responses cannot introduce targets or rewind discovery. The shared artifact
+and dataset page validator rejects foreign keys, malformed markers, duplicate or
+invalid versions, and nonadvancing continuations. SQL insertion independently
+rejects the frozen registered version and unelapsed grace. Neighboring keys and
+delete markers are outside deletion authority.
+
+Confirmed exact-version absence acknowledges a candidate. Lost storage or database
+replies leave replayable work, and concurrent acknowledgements count success once.
+Attempts rotate by last-attempt time, including during inventory outages, so one
+failed version cannot starve later targets. Finished scans reset their markers and
+rescan after one minute to discover late writes. Durable progress prevents unsafe
+downgrade; registered dataset replay and admission remain available.
+
+Race-enabled PostgreSQL tests cover cancellation, restart, single-connection I/O,
+concurrent pages/acknowledgements, invalid inventory, failure rotation, and migration
+preservation. The real storage gate physically deletes abandoned/extra versions,
+injects lost replies after deletion, reconstructs the adapter, resumes pagination,
+and discovers a late version. It proves exact absence while preserving registered
+bytes, fresh uploads, neighbors, and four real delete markers. The existing artifact
+orphan real-storage gate passes alongside it. Evidence:
+`.local/verification/retention-dataset-orphan-executor-{red,green,races,storage,regression,vet,gate}.log`.
+
+This executor is not yet scheduled by server maintenance. Dataset orphan scheduling,
+metadata expiry, and broader release gates remain open; R03 and v0.1 are incomplete.
