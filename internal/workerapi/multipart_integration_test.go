@@ -124,6 +124,7 @@ func TestRealMTLSMultipartPartGrantsAndExactFinalization(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM artifact_multipart_completions WHERE object_version IS NOT NULL),(SELECT count(*) FROM artifacts),(SELECT count(*) FROM artifact_upload_parts)").Scan(&stored, &artifacts, &partCount); err != nil || stored != 1 || artifacts != 1 || partCount != 2 {
 		t.Fatal("multipart lifecycle duplicated or lost metadata", stored, artifacts, partCount, err)
 	}
+	verifyRustUpload(t, pool, client, objects, admin, request, string(body))
 	if _, err := pool.Exec(ctx, "UPDATE jobs SET state='CANCELLING',cancel_requested=true"); err != nil {
 		t.Fatal(err)
 	}

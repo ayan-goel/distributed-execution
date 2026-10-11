@@ -122,6 +122,10 @@ pub struct AgentConfig {
     dataset_cache_high_mib: u64,
     #[serde(default = "default_cache_low_mib")]
     dataset_cache_low_mib: u64,
+    #[serde(default = "default_multipart_threshold_mib")]
+    multipart_threshold_mib: u64,
+    #[serde(default = "default_multipart_part_mib")]
+    multipart_part_mib: u64,
     execution_slots: u32,
     #[serde(deserialize_with = "crate::execution::unique_map")]
     labels: BTreeMap<String, String>,
@@ -143,6 +147,8 @@ impl AgentConfig {
             || !(64..=65_536).contains(&config.dataset_cache_high_mib)
             || config.dataset_cache_low_mib == 0
             || config.dataset_cache_low_mib >= config.dataset_cache_high_mib
+            || !(5..=64).contains(&config.multipart_threshold_mib)
+            || !(5..=config.multipart_threshold_mib).contains(&config.multipart_part_mib)
             || !(1..=1000).contains(&config.execution_slots)
             || [
                 &config.ca_cert,
@@ -186,6 +192,13 @@ impl AgentConfig {
             ..Default::default()
         }
     }
+}
+
+fn default_multipart_threshold_mib() -> u64 {
+    16
+}
+fn default_multipart_part_mib() -> u64 {
+    8
 }
 
 fn default_cache_high_mib() -> u64 {

@@ -35,6 +35,26 @@ type lostUploadReplyService struct {
 	finalization atomic.Pointer[pb.FinalizeUploadRequest]
 	committed    chan struct{}
 	deny         atomic.Bool
+	partsBlocked chan struct{}
+	partGrants   [2]atomic.Int32
+}
+
+func (s *lostUploadReplyService) GrantUploadPart(ctx context.Context, r *pb.GrantUploadPartRequest) (*pb.UploadPart, error) {
+	if s.deny.Load() {
+		return nil, status.Error(codes.Unavailable, "fixture control unavailable")
+	}
+	response, err := s.WorkerServiceServer.GrantUploadPart(ctx, r)
+	if s.partsBlocked != nil && err == nil && r.GetNumber() >= 1 && r.GetNumber() <= 2 {
+		count := s.partGrants[r.GetNumber()-1].Add(1)
+		if r.GetNumber() == 2 && count == 1 {
+			// The worker saved the first ETag before asking for part two. Kill it
+			// here to prove a reopen skips that already acknowledged PUT.
+			close(s.partsBlocked)
+			<-ctx.Done()
+			return nil, status.Error(codes.Unavailable, "injected lost part grant")
+		}
+	}
+	return response, err
 }
 
 func (s *lostUploadReplyService) CreateUpload(ctx context.Context, r *pb.CreateUploadRequest) (*pb.CreateUploadResponse, error) {
@@ -89,6 +109,9 @@ func verifyRustUpload(t *testing.T, pool *pgxpool.Pool, worker pb.WorkerServiceC
 		t.Fatal(err)
 	}
 	service := &lostUploadReplyService{WorkerServiceServer: NewService(pool, store.AcquisitionPolicy{}, objects), committed: make(chan struct{})}
+	if request.GetPartCount() == 2 {
+		service.partsBlocked = make(chan struct{})
+	}
 	server, err := NewServer(pool, testLeaf(t, ca, x509.ExtKeyUsageServerAuth), roots, service)
 	if err != nil {
 		t.Fatal(err)
@@ -162,6 +185,27 @@ func verifyRustUpload(t *testing.T, pool *pgxpool.Pool, worker pb.WorkerServiceC
 	go func() { done <- command.Wait() }()
 	firstProcess := command.Process
 	t.Cleanup(func() { _ = firstProcess.Kill() })
+	if service.partsBlocked != nil {
+		select {
+		case <-service.partsBlocked:
+			_ = command.Process.Kill()
+			<-done
+		case err := <-done:
+			t.Fatal("multipart exited before partial-transfer interruption", err, diagnostic.String())
+		case <-ctx.Done():
+			_ = command.Process.Kill()
+			<-done
+			t.Fatal("multipart did not reach partial-transfer interruption", diagnostic.String())
+		}
+		command = exec.CommandContext(ctx, probe, args...)
+		command.Stderr = &diagnostic
+		if err := command.Start(); err != nil {
+			t.Fatal(err)
+		}
+		firstProcess = command.Process
+		done = make(chan error, 1)
+		go func() { done <- command.Wait() }()
+	}
 	select {
 	case <-service.committed:
 		_ = command.Process.Kill()
@@ -212,7 +256,14 @@ func verifyRustUpload(t *testing.T, pool *pgxpool.Pool, worker pb.WorkerServiceC
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM artifacts a JOIN artifact_uploads u ON a.upload_id=u.upload_id WHERE u.worker_id=$1 AND u.request_id=$2 AND a.id=$3 AND a.object_version=$4", request.Authority.WorkerId, request.RequestId, result.ArtifactId, result.Object.VersionId).Scan(&artifacts); err != nil {
 		t.Fatal(err)
 	}
-	if uploads != 1 || artifacts != 1 || service.creates.Load() != 2 || service.finalizes.Load() != 2 {
+	creates := int32(2)
+	if service.partsBlocked != nil {
+		creates++
+		if service.partGrants[0].Load() != 1 || service.partGrants[1].Load() != 2 {
+			t.Fatal("partial restart repeated an acknowledged part or lost pending retry", service.partGrants[0].Load(), service.partGrants[1].Load())
+		}
+	}
+	if uploads != 1 || artifacts != 1 || service.creates.Load() != creates || service.finalizes.Load() != 2 {
 		t.Fatal("Rust retry changed durable upload identity", uploads, artifacts, service.creates.Load(), service.finalizes.Load())
 	}
 	versions, err := admin.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{Bucket: aws.String("dispatch-test"), Prefix: aws.String(result.Object.Key)})

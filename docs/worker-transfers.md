@@ -1,7 +1,8 @@
 # Rust artifact transfers
 
 `ControlClient::create_upload`, `TransferClient::put`, and
-`ControlClient::finalize_upload` implement the single-part worker data path:
+`ControlClient::finalize_upload` implement the single-part worker data path.
+Multipart delivery adds `grant_upload_part`, `hash_part`, and `put_part`:
 
 1. Submit the exact artifact declaration under the current attempt authority.
 2. Upload the already-open file with the returned signed capability.
@@ -10,8 +11,8 @@
 
 The low-level methods do not generate IDs, automatically repeat PUTs, renew
 authority, or complete an attempt. The journal and delivery path below now manage
-durable output evidence. The execution loop integrates single-part delivery;
-automatic multipart transfer remains in progress.
+durable output evidence. The execution loop chooses multipart above its configured
+threshold; existing journaled declarations keep their saved plan on retry.
 
 ## Journaled output delivery
 
@@ -24,13 +25,21 @@ hash. Then `upload::deliver_output` advances that saved declaration:
   additional PUT is required, including after reopening the journal.
 - With a saved artifact acknowledgement, return it without storage or control RPCs.
 
-The reply is synced before delivery returns. Missing bytes before a storage version
-is saved produce an explicit `MissingSource` error with no network mutation.
+The reply is synced before delivery returns. If unfinished transfers still need
+local bytes, their absence produces `MissingSource` before network mutation.
 Network operations hold no journal lock. Callers own bounded retries, live
 authority checks, and cancellation at lease/phase deadlines; this function does
 not restore authority or run a background retry loop.
 
-A PUT may commit without returning its version, or the process may die before that
+Multipart declarations use `prepare_output_plan`. Delivery skips saved ETags,
+hashes each unfinished file range, syncs its checksum, obtains one short-lived
+part capability, streams and rehashes the range, then syncs the returned ETag.
+After all ETags are durable, sealing/retrying finalization needs no local bytes.
+Parts run sequentially; a dropped reply can repeat only the same checksum-bound
+part number. Threshold and part sizing default to 16 and 8 MiB and are configured
+in [worker settings](worker-agent.md).
+
+For single-part uploads, a PUT may commit without returning its version, or the process may die before that
 version is synced. In those cases, the journal cannot recover unknown bytes or
 select the latest object version. Retrying while still authorized needs the exact
 source bytes and can leave an unreferenced version for later cleanup. Once a version
@@ -53,7 +62,7 @@ the expected object without a version and ordered part numbers, ETags, and
 SHA-256 values; replies must supply the verified exact version. The reply must
 contain a canonical artifact UUID and match the expected key, size, and checksum.
 The [multipart guide](multipart-uploads.md#rust-journal) describes the durable
-part preparation and completion APIs; network delivery is not connected yet.
+part preparation, delivery, and completion APIs.
 All control RPCs use five-second local
 and wire deadlines. A verified artifact is still subject to the final completion
 transaction's authority, cancellation, and required-output checks.
@@ -69,7 +78,7 @@ and backslashes, and their paths must end in the exact scoped object key.
 
 Required headers are limited to host, content length, content type, and the S3
 checksum/content-hash fields. Host must match the URL; content length must match
-the declaration. Case-equivalent duplicate headers and other headers, including
+the declaration or exact part range. Case-equivalent duplicate headers and other headers, including
 Authorization, are rejected. Signed capabilities and raw transport diagnostics
 never appear in transfer errors or Debug output.
 
@@ -87,6 +96,12 @@ an explicit integrity path because HTTP may never poll a zero-length body. A
 successful response is insufficient unless local body verification completed and
 exactly one valid `x-amz-version-id` was returned. ETags are never used as versions
 or checksums. The server then reads and verifies the selected immutable version.
+
+Multipart hashing seeks to the declared range in the already-open file. PUT
+checks the full file length and streams only that range while rehashing its bytes;
+the last part also checks EOF. Success requires local verification and exactly
+one bounded printable ETag. Storage completion and full-object SHA-256 verification
+remain coordinator operations.
 
 ## Verification and dependencies
 
@@ -117,4 +132,6 @@ adding a second crypto provider. The lockfile records the HTTP/platform trust
 dependencies. See the [client builder API](https://docs.rs/reqwest/0.13.5/reqwest/struct.ClientBuilder.html)
 and [streaming body API](https://docs.rs/reqwest/0.13.5/reqwest/struct.Body.html).
 
-Automatic multipart delivery and larger objects remain part of the v0.1 work.
+Multipart recovery also kills the probe between parts and proves that reopening
+skips the acknowledged part, then performs the same lost-finalization/source-deletion
+checks. Larger objects and the submitted daemon job remain part of the v0.1 work.

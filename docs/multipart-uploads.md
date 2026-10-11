@@ -5,8 +5,8 @@ The storage lifecycle is implemented and verified against the local versioned
 backend. Part plans, initialization identities, and completion intent/version
 are durable. The authenticated worker API coordinates multipart initialization,
 individual part grants, completion recovery, and verified publication. Paired
-Rust client contracts and durable part evidence are implemented; automatic delivery, larger
-object limits, and the submitted-job demonstration remain required. Public
+Rust client contracts, durable part evidence, and streamed delivery are implemented.
+Larger object limits and the submitted-job demonstration remain required. Public
 uploads retain the 64 MiB cap; R02 is not complete.
 
 ## Storage lifecycle
@@ -142,7 +142,8 @@ Single-part requests retain their existing version-bearing contract.
 
 Rust's control client validates these requests and responses, including plan
 consistency, consecutive parts, checksums, capability bounds, and returned exact
-versions. The current worker transfer loop still requests single-part uploads.
+versions. The worker selects single-part or multipart delivery using its
+configured threshold and the immutable plan already saved for a retry.
 
 ## Rust journal
 
@@ -162,16 +163,23 @@ fails; equal historical retries remain readable.
 
 Only stable evidence is journaled; signed capabilities are never persisted.
 Existing single-part journal records remain readable with an empty part list.
-The execution loop still uses single-part transfers until multipart HTTP delivery
-and plan selection are connected.
+Delivery skips parts with saved ETags, hashes and streams each remaining range,
+then saves its acknowledgement before advancing. A lost PUT reply retries only
+the same checksum-bound part number. Once every ETag is durable, finalization
+needs no local source. Parts are sequential so cloned file descriptors never
+race their shared cursor; four shared permits bound transfer work across outputs.
+The finalization supervisor continues to enforce cancellation and authority/phase
+deadlines around all hashing, grants, PUTs, and completion work.
+
+Worker configuration defaults to a 16 MiB threshold and 8 MiB parts. Both may
+range from 5 to 64 MiB, with part size at most the threshold. Exactly-at-threshold
+outputs use single-part transfer. A saved plan takes precedence over new settings.
 
 ## Remaining R02 implementation
 
 1. Reconcile unknown storage creation/binding outcomes and abandoned initializers
    through R03 cleanup without deleting the winning backend identity.
-2. Wire journaled Rust part delivery with configurable threshold/part sizing,
-   bounded concurrency, source hashing, same-content retries, cancellation and
-   lease/finalization deadlines. Extend object-size policy together with
+2. Extend object-size policy together with
    verification/download bounds; changing only the upload cap is insufficient.
 3. Run a submitted job exceeding the old 64 MiB cap, retrieve its exact result,
    and inject lost responses, interrupted transfers, and stale completion.
@@ -188,6 +196,17 @@ completed version and stable finalization replay. Cancellation prevents another
 part capability. A focused regression preserves the backend on generic binding
 errors; five Go-to-Rust-to-Go fixtures preserve initialization, part grant, and
 completion fields.
+
+The real Rust probe uploads the same two-part output through the authenticated
+coordinator and actual storage. It loses the first initialization reply, is killed
+while requesting part two, and reopens without requesting part one again. After
+finalization commits, it is killed again; with source bytes removed, reopening
+recovers the same exact version and artifact. A further reopen works with upload
+RPCs unavailable. Counts require one Rust declaration, artifact, and object version.
+This fixture seeds a FINALIZING assignment and preserves its test session to
+isolate delivery; a full production restart still registers a new incarnation
+and fences unfinished predecessor attempts. A submitted daemon job using the
+configured threshold remains part of the large-output/fault release gate.
 
 The real storage gate creates two multipart versions of one object, checks each
 with full SHA-256, rejects altered part content, and confirms a wrong full hash

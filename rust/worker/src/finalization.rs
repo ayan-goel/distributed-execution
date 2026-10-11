@@ -433,12 +433,17 @@ pub async fn prepare_completion<H>(
             let mut metrics_json = Vec::new();
             for output in outputs {
                 let name = output.name().to_owned();
+                // Retry identity keeps the saved plan even when operator sizing
+                // changes; only a new declaration uses the current threshold.
+                let part_size = saved.outputs().iter().find(|u| u.declaration().name == name)
+                    .map_or_else(|| transfers.part_size_for(output.size_bytes()), |u| u.declaration().part_size_bytes);
                 journal
-                    .prepare_output(
+                    .prepare_output_plan(
                         identity.attempt_id.clone(),
                         name.clone(),
                         output.size_bytes(),
                         output.sha256().to_owned(),
+                        part_size,
                     )
                     .await?;
                 let file = output.into_file();

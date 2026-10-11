@@ -13,6 +13,9 @@ use tokio::{
     net::TcpListener,
 };
 
+#[path = "output_transfer/multipart.rs"]
+mod multipart;
+
 fn request() -> CreateUploadRequest {
     CreateUploadRequest {
         authority: Some(AttemptAuthority {

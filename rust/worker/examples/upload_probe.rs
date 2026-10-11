@@ -61,11 +61,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             journal.record_exit(&attempt, 0, false)?;
             journal.prepare_phase(&attempt, AttemptState::Finalizing)?;
         }
-        journal.prepare_output(
+        journal.prepare_output_plan(
             &attempt,
             &template.name,
             template.size_bytes,
             &template.sha256,
+            template.part_size_bytes,
         )?;
         Ok::<_, dispatch_worker::journal::JournalError>(journal)
     })

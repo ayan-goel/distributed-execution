@@ -1,4 +1,4 @@
-//! Bounded single-part uploads using control-plane-issued capabilities.
+//! Bounded artifact uploads using control-plane-issued capabilities.
 use crate::control::{valid_version, validate_create, validate_grant};
 use dispatch_protocol::v1::{CreateUploadRequest, CreateUploadResponse, ObjectVersion};
 use reqwest::{
@@ -21,6 +21,8 @@ use tokio::{
     sync::Semaphore,
 };
 
+mod multipart;
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum TransferError {
     Configuration,
@@ -31,6 +33,7 @@ pub enum TransferError {
     Deadline,
     Status(u16),
     Version,
+    ETag,
 }
 impl fmt::Display for TransferError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -46,9 +49,25 @@ pub struct TransferClient {
     client: reqwest::Client,
     permits: Arc<Semaphore>,
     allow_loopback_http: bool,
+    multipart_threshold: u64,
+    multipart_part_size: u64,
 }
 impl TransferClient {
     pub fn new(allow_loopback_http: bool) -> Result<Self, TransferError> {
+        Self::with_multipart(allow_loopback_http, 16 << 20, 8 << 20)
+    }
+
+    pub fn with_multipart(
+        allow_loopback_http: bool,
+        threshold: u64,
+        part_size: u64,
+    ) -> Result<Self, TransferError> {
+        // Keep every nonfinal part within the backend profile and ensure an
+        // output above the threshold always has at least two parts.
+        if !(5 << 20..=64 << 20).contains(&threshold) || !(5 << 20..=threshold).contains(&part_size)
+        {
+            return Err(TransferError::Configuration);
+        }
         // Reuse the worker's ring backend. Concurrent initialization or a provider
         // installed by the control channel may already have set the process default.
         let _ = rustls::crypto::ring::default_provider().install_default();
@@ -73,7 +92,17 @@ impl TransferClient {
             client,
             permits: Arc::new(Semaphore::new(4)),
             allow_loopback_http,
+            multipart_threshold: threshold,
+            multipart_part_size: part_size,
         })
+    }
+
+    pub fn part_size_for(&self, size: u64) -> u64 {
+        if size > self.multipart_threshold {
+            self.multipart_part_size
+        } else {
+            0
+        }
     }
 
     pub async fn put(
@@ -83,8 +112,16 @@ impl TransferClient {
         file: File,
     ) -> Result<ObjectVersion, TransferError> {
         validate_create(declaration).map_err(|_| TransferError::Configuration)?;
+        if declaration.part_count != 1 {
+            return Err(TransferError::Configuration);
+        }
         validate_grant(declaration, grant).map_err(|_| TransferError::Grant)?;
-        let (url, headers) = self.destination(declaration, grant)?;
+        let (url, headers) = self.destination(
+            &grant.object_key,
+            declaration.size_bytes,
+            &grant.upload_url,
+            &grant.required_headers,
+        )?;
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_err(|_| TransferError::Expired)?
@@ -119,6 +156,8 @@ impl TransferClient {
                 expected: declaration.sha256.clone(),
                 verified: verified.clone(),
                 done: false,
+                file_size: declaration.size_bytes,
+                check_eof: true,
             };
             let body = if declaration.size_bytes == 0 {
                 // HTTP may omit polling an empty body. Verify empty-file evidence
@@ -177,10 +216,12 @@ impl TransferClient {
 
     fn destination(
         &self,
-        declaration: &CreateUploadRequest,
-        grant: &CreateUploadResponse,
+        object_key: &str,
+        size: u64,
+        raw_url: &str,
+        required_headers: &std::collections::HashMap<String, String>,
     ) -> Result<(Url, HeaderMap), TransferError> {
-        let url = Url::parse(&grant.upload_url).map_err(|_| TransferError::Grant)?;
+        let url = Url::parse(raw_url).map_err(|_| TransferError::Grant)?;
         let loopback = url
             .host_str()
             .and_then(|s| s.trim_matches(['[', ']']).parse::<IpAddr>().ok())
@@ -188,25 +229,23 @@ impl TransferClient {
         if !url.username().is_empty()
             || url.password().is_some()
             || url.fragment().is_some()
-            || grant.upload_url.contains('\\')
-            || grant.upload_url.bytes().any(|b| b.is_ascii_control())
+            || raw_url.contains('\\')
+            || raw_url.bytes().any(|b| b.is_ascii_control())
             || !(url.scheme() == "https"
                 || self.allow_loopback_http && url.scheme() == "http" && loopback)
-            || !url.path().ends_with(&format!("/{}", grant.object_key))
+            || !url.path().ends_with(&format!("/{object_key}"))
         {
             return Err(TransferError::Grant);
         }
         let mut headers = HeaderMap::new();
-        for (name, value) in &grant.required_headers {
+        for (name, value) in required_headers {
             let name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| TransferError::Grant)?;
             let mut value = HeaderValue::from_str(value).map_err(|_| TransferError::Grant)?;
             if headers.contains_key(&name) {
                 return Err(TransferError::Grant);
             }
             match name.as_str() {
-                "content-length" if value != declaration.size_bytes.to_string() => {
-                    return Err(TransferError::Grant)
-                }
+                "content-length" if value != size.to_string() => return Err(TransferError::Grant),
                 "content-length"
                 | "x-amz-checksum-sha256"
                 | "x-amz-content-sha256"
@@ -228,8 +267,7 @@ impl TransferClient {
         headers.remove(HOST);
         headers.insert(
             CONTENT_LENGTH,
-            HeaderValue::from_str(&declaration.size_bytes.to_string())
-                .map_err(|_| TransferError::Configuration)?,
+            HeaderValue::from_str(&size.to_string()).map_err(|_| TransferError::Configuration)?,
         );
         Ok((url, headers))
     }
@@ -242,6 +280,8 @@ struct BodyState {
     expected: String,
     verified: Arc<AtomicBool>,
     done: bool,
+    file_size: u64,
+    check_eof: bool,
 }
 async fn next_chunk(mut state: BodyState) -> Result<Option<(Vec<u8>, BodyState)>, std::io::Error> {
     if state.done {
@@ -263,7 +303,10 @@ async fn next_chunk(mut state: BodyState) -> Result<Option<(Vec<u8>, BodyState)>
             .collect::<String>();
         // Verify the last chunk before releasing it; detect both same-size edits
         // and length changes since collection without buffering the whole file.
-        if state.file.read(&mut extra).await? != 0 || hash != state.expected {
+        if state.file.metadata().await?.len() != state.file_size
+            || state.check_eof && state.file.read(&mut extra).await? != 0
+            || hash != state.expected
+        {
             return Err(std::io::Error::other("output integrity mismatch"));
         }
         state.done = true;

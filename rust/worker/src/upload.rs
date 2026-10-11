@@ -7,6 +7,8 @@ use crate::{
 use dispatch_protocol::v1::FinalizeUploadResponse;
 use std::{fmt, fs::File};
 
+mod multipart;
+
 #[derive(Debug)]
 pub enum UploadError {
     Journal(JournalError),
@@ -69,6 +71,8 @@ pub async fn deliver_output(
         // Once a version is durable, resolve only that version. Repeating PUT
         // would create a new object version and invalidate the saved retry identity.
         request.clone()
+    } else if upload.declaration().part_count > 1 {
+        multipart::deliver_parts(journal, client, transfers, attempt_id, upload, source).await?
     } else {
         let source = source.ok_or(UploadError::MissingSource)?;
         let declaration = upload.declaration();

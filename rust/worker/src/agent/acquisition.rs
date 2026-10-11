@@ -42,7 +42,12 @@ pub(super) async fn acquire_and_run(
         worker_id: context.config.worker_id.clone(),
         session_id: context.session_id.to_owned(),
     };
-    let transfers = TransferClient::new(true).map_err(|_| AgentError::Configuration)?;
+    let transfers = TransferClient::with_multipart(
+        true,
+        context.config.multipart_threshold_mib << 20,
+        context.config.multipart_part_mib << 20,
+    )
+    .map_err(|_| AgentError::Configuration)?;
     let downloader = DatasetDownloader::new(true).map_err(|_| AgentError::Configuration)?;
     while !*ready.borrow_and_update() {
         ready.changed().await.map_err(|_| AgentError::Task)?;

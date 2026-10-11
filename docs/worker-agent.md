@@ -56,10 +56,19 @@ worker's values):
   "scratch_mib": 4096,
   "dataset_cache_high_mib": 512,
   "dataset_cache_low_mib": 384,
+  "multipart_threshold_mib": 16,
+  "multipart_part_mib": 8,
   "execution_slots": 2,
   "labels": { "os": "linux", "architecture": "arm64" }
 }
 ```
+
+Outputs larger than `multipart_threshold_mib` use multipart transfer with
+`multipart_part_mib` parts. These optional settings default to 16 and 8 MiB.
+Both are bounded to 5–64 MiB, and part size cannot exceed the threshold.
+Retries reuse their journaled plan if configuration changes. Outputs remain
+limited to the current 64 MiB collection/publication profile; larger size policy
+is still required for v0.1.
 
 For strict execution, `workspace_root` is the dedicated filesystem root; the worker
 uses its `work/` child and preserves `.dispatch-projects/` across cleanup and restart.

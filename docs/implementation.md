@@ -4111,3 +4111,33 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Updated README, multipart/worker transfer guides, and release checklist.
   Automatic HTTP part delivery, threshold selection, larger size policy, cleanup,
   and submitted-job fault demonstration remain required for R02 and v0.1.
+
+### R02h: Streamed Rust multipart delivery and interrupted-transfer recovery
+
+- Connected the output delivery loop to durable part evidence: hash a bounded
+  range, save its checksum, request one capability, stream and rehash the range,
+  then save its ETag. Retries skip acknowledged parts; after every ETag is saved,
+  finalization needs no local source. Existing sealed requests and replies retain
+  their replay behavior. Storage URLs, headers, and bodies remain outside the journal.
+- Added operator threshold/part sizing (16/8 MiB defaults, 5–64 MiB bounds,
+  part size at most threshold), wired into the daemon's finalization path.
+  Retries preserve the saved plan across setting changes. Parts run sequentially
+  to avoid shared file-cursor races; existing permits, timeout budgets, and live
+  finalization cancellation apply. Public collection/publication stays at 64 MiB.
+- Focused transfer/configuration regressions failed before implementation.
+  Ten transfer tests now cover exact ranges, checksum/ETag binding, source
+  mutation/length changes, expiry, missing/duplicate ETags, policy bounds, and
+  existing single-part safety. Three agent configuration tests pass.
+- Real mTLS/PostgreSQL/versioned-storage verification passed for both multipart
+  (1.33 seconds) and existing single-part (0.43 seconds) Rust delivery. Multipart
+  loses initialization, is killed between parts and skips the saved first part
+  on reopen, then is killed after finalization commits. Deleting the source and
+  reopening recovers the same artifact/version; a cached reply also works with
+  upload RPCs unavailable. Counts require one declaration/artifact/object version.
+  This seeded FINALIZING fixture preserves its test session; it does not prove
+  a full daemon restart can resume authority from a predecessor incarnation.
+- `make test lint smoke` passed, and read-only implementation review found no
+  blockers. Evidence: `.local/verification/multipart-{transfer-red,delivery-red,policy-red,delivery-unit,delivery-recovery,delivery-gate}.log`.
+  Updated README, worker settings, multipart/transfer guides, and release checklist.
+  Larger coherent size policy, a submitted daemon job above 64 MiB, fault coverage,
+  and retention/orphan cleanup remain required for R02 and v0.1.

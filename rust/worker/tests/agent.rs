@@ -66,3 +66,16 @@ fn worker_defaults_to_strict_scratch_and_exposes_explicit_initialization() {
         .unwrap();
     assert_eq!(output.status.code(), Some(1));
 }
+
+#[test]
+fn worker_multipart_configuration_bounds_threshold_and_part_size() {
+    let mut value = config();
+    value["multipart_threshold_mib"] = serde_json::json!(16);
+    value["multipart_part_mib"] = serde_json::json!(8);
+    assert!(AgentConfig::decode(&serde_json::to_vec(&value).unwrap()).is_ok());
+    for (threshold, part) in [(0, 8), (16, 4), (16, 17), (65, 8)] {
+        value["multipart_threshold_mib"] = serde_json::json!(threshold);
+        value["multipart_part_mib"] = serde_json::json!(part);
+        assert!(AgentConfig::decode(&serde_json::to_vec(&value).unwrap()).is_err());
+    }
+}

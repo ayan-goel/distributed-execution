@@ -221,7 +221,10 @@ pub(crate) fn validate_part_request(r: &GrantUploadPartRequest) -> Result<(), Cl
     Ok(())
 }
 
-fn validate_part_grant(r: &GrantUploadPartRequest, g: &UploadPart) -> Result<(), ClientError> {
+pub(crate) fn validate_part_grant(
+    r: &GrantUploadPartRequest,
+    g: &UploadPart,
+) -> Result<(), ClientError> {
     if g.number != r.number || !bounded_capability(&g.url, &g.required_headers, g.expires_unix_ms) {
         return Err(ClientError::Response);
     }
