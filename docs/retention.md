@@ -423,3 +423,41 @@ cover the slice. Evidence:
 Inventory is not deletion authorization and is not yet scheduled. Completed-object
 cleanup still needs durable retention decisions, reference protection, and replayable
 deletion. Dataset removal, metadata expiry, R03, and v0.1 remain incomplete.
+
+## Completed-upload retention authority (R03l)
+
+Migration `0027` adds an immutable seal for each ended attempt's artifact upload
+key. Single-part and multipart keys become eligible after the configured orphan
+period from the attempt's finite completion time, with the same two-minute grant
+delivery floor used for multipart aborts. Active attempts and unexpired policies
+cannot be sealed. A retry's separate upload keys remain protected, and disabled
+projects can still reclaim old work.
+
+Sealing locks the job, attempt, policy, and declaration before freezing the exact
+version already verified for that upload, if any. A database publication guard
+uses the same ownership lock order: publication wins first and is excluded from
+orphan cleanup, or sealing wins and rejects later publication. An in-flight API
+verifier still returns the existing terminal decision after the attempt ends.
+The verified-version exclusion survives later removal of artifact metadata and
+does not shorten normal successful/failed artifact retention or expire reads.
+
+Per-version tombstones bind the sealed declaration's generated key and an explicit
+immutable version. Candidate batches contain 1–100 versions, exclude the frozen
+verified version, and deduplicate both incoming and already recorded targets.
+Upload-sealing batches also contain 1–100 decisions. Policy extension does not
+rewrite sealed evidence. Database triggers reject active/early/corrupt-clock seals,
+verified-version candidates, target mutation, pending-record deletion, and reversal
+of a confirmed deletion acknowledgement. Populated seals prevent downgrade.
+Registered dataset keys use a separate namespace and cannot enter these catalogs.
+
+Race-enabled PostgreSQL tests cover all terminal outcomes, single/multipart keys,
+late verification, direct publication races, frozen exclusions after metadata
+removal, policy races, short-policy floors, malformed clocks, bounded concurrent
+batches, disabled projects, live replacements, dataset exclusion, migration replay,
+and downgrade refusal. Evidence:
+`.local/verification/retention-orphan-policy-{red,green,races,complete,race-final,regression,vet,gate}.log`.
+
+These are durable metadata decisions only. Discovery progress, storage deletion,
+retry/rescan, and server scheduling still need wiring before abandoned completed
+objects are automatically reclaimed. Dataset removal, metadata expiry, and broader
+release gates remain open; R03 and v0.1 are incomplete.

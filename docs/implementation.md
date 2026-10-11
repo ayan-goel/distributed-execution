@@ -4569,3 +4569,32 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   no scheduler or deletion wiring. Durable completed-object orphan eligibility,
   reference protection, deletion/replay, dataset removal, metadata expiry, and
   broader release gates remain open; R03 and v0.1 are incomplete.
+
+### R03l: Durable completed-upload orphan eligibility
+
+- Migration `0027` seals ended attempts' single-part and multipart upload keys
+  after project orphan retention, with a two-minute grant-delivery floor. It
+  freezes policy/clock evidence and the already verified version, if present.
+  Publication and sealing use the same ownership lock order: a published version
+  is protected, or sealing prevents later publication. API terminal responses are
+  unchanged, including a verifier returning after the attempt has ended.
+- Bounded 1–100 upload/version batches persist exact-version deletion authority
+  before external work, exclude verified bytes, and deduplicate retries. Immutable
+  keys, version targets, and exclusions survive policy changes and future artifact
+  metadata removal. A confirmed deletion cannot regress. Registered datasets and
+  live replacements cannot enter these catalogs; disabled projects remain eligible.
+  Populated state blocks downgrade, and migration fixtures include `0027`.
+- Initial tests failed because the store interfaces were absent. Focused
+  race-enabled PostgreSQL checks pass for all terminal outcomes, single/multipart
+  eligibility, late verification and direct-publication races, policy extension,
+  short-policy floors, invalid clocks, bounded concurrency, replacement/dataset
+  protection, immutable evidence, migration replay, and downgrade refusal. The
+  publication race test revisits legitimate `SKIP LOCKED` deferrals before checking
+  its frozen outcome; the revised test passed three repeated runs.
+- Full race-enabled store regressions passed in 80.468 seconds. Integration-tagged
+  vet, `make test lint smoke`, and read-only review passed. Evidence:
+  `.local/verification/retention-orphan-policy-{red,green,races,complete,race-final,regression,vet,gate}.log`.
+  Updated retention contracts and release checklist. This slice performs no
+  storage I/O. Durable discovery progress, exact-version deletion/retry/rescan,
+  server scheduling, dataset removal, metadata expiry, and broader release gates
+  remain open; R03 and v0.1 are incomplete.

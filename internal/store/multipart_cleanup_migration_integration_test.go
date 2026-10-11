@@ -12,6 +12,7 @@ import (
 
 func rollbackMultipartCleanup(t *testing.T, ctx context.Context, tx pgx.Tx) {
 	t.Helper()
+	rollbackOrphanRetention(t, ctx, tx)
 	down, err := os.ReadFile("../../migrations/0026_multipart_cleanup.down.sql")
 	if err != nil {
 		t.Fatal(err)
