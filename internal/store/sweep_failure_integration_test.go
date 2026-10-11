@@ -108,6 +108,11 @@ func TestSweepFailFastOnlyAfterPermanentFailure(t *testing.T) {
 						want, cancelled, events = "CANCELLING", true, 1
 					}
 				}
+				finished := jobTerminalClock(t, pool, childID)
+				terminal := want == "FAILED" || want == "CANCELLED"
+				if terminal != (finished != nil) {
+					t.Fatal("sweep fail-fast missed terminal clock or stamped live sibling", want, finished)
+				}
 				var state string
 				var stop bool
 				var count int

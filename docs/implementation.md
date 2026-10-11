@@ -4841,3 +4841,34 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   (without suppressions), smoke, and read-only review passed. Evidence:
   `.local/verification/journal-process-gate-stress-final.log` and
   `.local/verification/retention-job-terminal-clock-journal-sample.log`.
+
+### R03u: Database-owned terminal job retention clocks
+
+- Migration `0032` adds finite, immutable `jobs.terminal_at` and a partial
+  project/time/ID index. PostgreSQL stamps the first terminal transition after row
+  locking, including queued cancellation and direct terminal inserts. Caller clocks
+  cannot backdate eligibility. Live jobs and automatic retry wait remain NULL;
+  replay and unrelated maintenance cannot move a terminal clock.
+- Legacy history does not always prove terminalization time. Backfill uses the
+  later of upgrade time and finite job/event/attempt evidence, deliberately delaying
+  reclamation of ambiguous rows. Live execution authority and accepted evidence
+  remain intact. A legacy-terminal upgrade test exposed PostgreSQL's pending
+  deferred-trigger DDL restriction; the migration now runs existing job checks
+  immediately during backfill and restores deferred behavior before later DDL.
+  Updated downgrade chains and migration count to 32.
+- Tests failed on the missing clock, then focused clock/migration preservation
+  passed in 3.280 seconds. Real row-lock waits, completion/cancellation replay,
+  retry wait, fail-fast, lease/phase reaping, takeover, and rollback gates passed
+  in 10.324 seconds. Final clock tests, including forged nonfinite terminal
+  insertion and an upgraded live job completing successfully, passed in 5.759
+  seconds. Full race-enabled store/API suites passed in 98.559/14.538 seconds.
+- Integration vet, the full repository test target, final lint/smoke, and read-only
+  review passed. The quality gate's existing Rust fixture deadlock was diagnosed
+  and repaired in a separate commit above; its initial/final logs retain the
+  failed and successful verification stages. Evidence:
+  `.local/verification/retention-job-terminal-clock-{red,green,paths,final,regression,vet,gate,gate-final,lint-smoke-final}.log`.
+- Added `docs/job-metadata-retention.md` documenting the clock, conservative upgrade,
+  and the remaining compact-authority/replay/sweep/input/artifact constraints.
+  Updated README, database/retention docs, and release checklist. This foundation
+  does not expire, compact, or hide payloads. Expiry contracts, payload reclamation,
+  scheduling, and broader release gates remain open; R03 and v0.1 are incomplete.

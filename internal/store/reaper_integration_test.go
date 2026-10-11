@@ -92,6 +92,9 @@ func testReaperRollsBackFailedEvent(t *testing.T, phaseTimeout bool) {
 	if err := pool.QueryRow(ctx, `SELECT j.state,a.state,r.state FROM jobs j JOIN attempts a ON a.id=j.current_attempt_id JOIN reservations r ON r.attempt_id=a.id WHERE j.id=$1`, job).Scan(&jobState, &attemptState, &reservation); err != nil || jobState != "ACTIVE" || attemptState != "ASSIGNED" || reservation != "active" {
 		t.Fatal("failed event partially terminalized an attempt", jobState, attemptState, reservation, err)
 	}
+	if jobTerminalClock(t, pool, job) != nil {
+		t.Fatal("rolled-back reaping spent terminal retention")
+	}
 	if _, err := pool.Exec(ctx, "DROP TRIGGER reject_reaper_event ON job_events"); err != nil {
 		t.Fatal(err)
 	}

@@ -101,7 +101,8 @@ exact versions after a grant grace period, with durable retries across restart.
 The server also reclaims abandoned dataset uploads and extra versions on old
 dataset keys, preserving registered content and fresh uploads. Durable inventory
 and retries survive restart. Metadata expiry and remaining deployment fault gates
-remain open.
+remain open. [Job metadata retention](docs/job-metadata-retention.md) records the
+terminal-clock foundation and remaining expiry work.
 
 ## Development
 

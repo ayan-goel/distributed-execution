@@ -307,3 +307,18 @@ deletion cannot regress, and populated scan or candidate evidence blocks downgra
 Pending versions retain their last-attempt clocks for fair retry rotation. Existing
 registrations and sealed exclusions survive upgrade unchanged. This migration does
 not schedule the executor or expire metadata.
+
+
+## Job terminal clocks (R03u)
+
+Migration `0032` adds a finite, immutable `jobs.terminal_at`, tied to terminal job
+state. A database trigger stamps the first terminal transition using fresh time
+and rejects later changes; live jobs, including automatic retry wait, stay NULL.
+The partial project/time/ID index supports future bounded expiry scans. Legacy
+terminal clocks conservatively start at upgrade or later finite historical evidence
+because old records do not always prove terminalization time. Existing live
+execution authority and immutable result evidence remain unchanged.
+
+See [job metadata retention](job-metadata-retention.md) for backfill/downgrade
+behavior and the remaining expiry contract, payload reclamation, and scheduling
+work. This migration does not expire or hide job metadata.

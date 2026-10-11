@@ -718,3 +718,13 @@ remain intact. All five controlled and real storage cleanup domains pass togethe
 Evidence: `.local/verification/retention-dataset-orphan-server-{red,green,controlled,storage,storage-final,lifecycle,vet,gate}.log`.
 
 Metadata expiry and broader release gates remain open; R03 and v0.1 are incomplete.
+
+
+## Job metadata expiry clock (R03u)
+
+[Job metadata retention](job-metadata-retention.md) now has a database-owned terminal
+clock. It starts when a job becomes terminal, stays NULL during automatic retries,
+and survives replay unchanged. Legacy terminal history receives a conservative
+upgrade-time backfill; later finite evidence is preserved. Actual expiry markers,
+API responses, physical payload reclamation, and scheduling remain open. R03 and
+v0.1 are incomplete.

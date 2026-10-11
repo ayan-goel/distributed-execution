@@ -147,6 +147,11 @@ func assertRecoveredAttempt(t *testing.T, pool *pgxpool.Pool, jobID, attempt, wa
 	if jobState != wantJob || attemptState != wantAttempt || reservationState != "quarantined" || !cleanup || current != nil {
 		t.Fatal("incomplete recovery transition", jobState, attemptState, reservationState, cleanup, current)
 	}
+	finished := jobTerminalClock(t, pool, jobID)
+	terminal := wantJob == "SUCCEEDED" || wantJob == "FAILED" || wantJob == "CANCELLED"
+	if terminal != (finished != nil) {
+		t.Fatal("recovery confused an attempt end with job completion", wantJob, finished)
+	}
 	if wantJob == "RETRY_WAIT" && (delay < 2.5 || delay > 5) {
 		t.Fatal("retry jitter outside configured first-attempt range", delay)
 	}
