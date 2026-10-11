@@ -4824,3 +4824,20 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Evidence: `.local/verification/retention-dataset-orphan-server-{red,green,controlled,storage,storage-final,lifecycle,vet,gate}.log`.
   Updated README, retention/database/operator docs, and release checklist. Metadata
   expiry and broader release gates remain open; R03 and v0.1 are incomplete.
+
+### Verification repair: Journal fixture process-gate deadlock
+
+- The R03u quality gate exposed an existing nested reader acquisition in the
+  input-staging journal test. A live process stack sample showed its second
+  `Fixture::new` blocked behind the process-death test's queued writer while the
+  first fixture still held a reader. This was a test-fixture deadlock, not slow
+  storage or a worker runtime change. Preserved the sample before stopping only
+  the confirmed deadlocked test process.
+- The first fixture's reader now covers both fixtures for their entire lifetime, retaining
+  subprocess exclusion without recursive read acquisition. Five bounded journal
+  suite runs with 34 threads each passed: 33 tests plus one subprocess-only ignored
+  fixture per run; the final fixture-sharing version passed in
+  1.74/1.42/1.53/1.45/1.33 seconds. The full repository test target, final lint
+  (without suppressions), smoke, and read-only review passed. Evidence:
+  `.local/verification/journal-process-gate-stress-final.log` and
+  `.local/verification/retention-job-terminal-clock-journal-sample.log`.

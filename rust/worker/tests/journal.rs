@@ -185,8 +185,10 @@ async fn confirmed_stop_seals_one_replayable_cancellation_completion() {
 
 #[tokio::test]
 async fn input_staging_failure_seals_one_stopped_transfer_result() {
+    // The first fixture's guard outlives both journals and the second fixture.
+    // Reacquiring a reader can deadlock behind the process-death test's writer.
     let fixture = Fixture::new();
-    let occupied_fixture = Fixture::new();
+    let occupied_fixture = Fixture::with_gate(None);
     let journal = AsyncJournal::new(fixture.open());
     let identity = assignment().authority.unwrap();
     journal.persist_assignment(assignment()).await.unwrap();
