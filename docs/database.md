@@ -260,3 +260,10 @@ Tests verify both actual lock/commit orders, both stale REPEATABLE READ bypasses
 unchanged registrations across upgrade, immutable removal evidence, downgrade
 refusal, and rollback of rejected job/sweep admissions. Physical dataset deletion
 is not yet scheduled.
+
+The R03p executor reads immutable registered key/version identities from pending
+tombstones after the two-minute grant grace. It releases the pooled connection
+before storage I/O and acknowledges only confirmed exact-version absence.
+Concurrent acknowledgements preserve the first `deleted_at`. An uncertain reply
+or process restart leaves durable pending authority. Dataset registration and
+name reservations remain intact after reclamation; no new migration is needed.

@@ -4687,3 +4687,26 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Updated README, API/database/operator/retention docs, and release checklist.
   Next: exact-version dataset deletion and server scheduling. Metadata expiry and
   broader release gates remain open; R03 and v0.1 are incomplete.
+
+### R03p: Replayable removed-dataset cleanup
+
+- Added a bounded executor for explicitly removed, unreferenced registrations.
+  It reuses exact-version confirmed-absence deletion after the two-minute grant
+  grace. Batches accept 1–100 targets under 30 seconds; each storage call has five
+  seconds. The pooled connection is released before I/O. Failed identities advance
+  the cursor, disabled projects remain eligible, and acknowledgements are idempotent.
+- PostgreSQL tests verify grace, exact identity, failure rotation, restart,
+  concurrent replay through one pooled connection, cancelled acknowledgement,
+  operator cleanup status, and invalid argument rejection. They failed before
+  the executor existed and passed in 2.114 seconds after implementation.
+- Real storage confirms deletion before injecting lost reply, then a fresh
+  adapter replays exact-version absence. SHA-256 checks preserve referenced and
+  unreferenced retained datasets, later same-key versions, and neighboring bytes;
+  job input history survives and no delete marker is added. Gate passed in 1.930
+  seconds. Full race-enabled store regressions passed in 86.262 seconds.
+  Integration vet, `make test lint smoke`, and read-only review passed. Evidence:
+  `.local/verification/retention-dataset-cleanup-{red,green,storage,regression,vet,gate}.log`.
+- Updated README, API/database/operator/retention docs, and release checklist.
+  This executor deletes only the registered version. Next: server scheduling.
+  Unregistered dataset upload cleanup, metadata expiry, and broader release gates
+  remain open; R03 and v0.1 are incomplete.

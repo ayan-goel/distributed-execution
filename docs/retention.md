@@ -75,8 +75,8 @@ sh scripts/test-objectstore.sh .tools/go/bin/go test -race -tags integration \
 ```
 
 Evidence: `.local/verification/retention-delete-{red,green,storage-final,vet,gate}.log`.
-Physical dataset cleanup and metadata expiry remain unimplemented; explicit removal
-is covered in R03o. Scheduled multipart
+Explicit dataset removal and its cleanup executor are covered in R03o–R03p;
+dataset cleanup scheduling and metadata expiry remain open. Scheduled multipart
 reconciliation is covered in R03j; completed-object cleanup is covered in R03m–R03n.
 
 ## Verified metadata foundation (R03b)
@@ -525,8 +525,8 @@ An operator can remove an unreferenced registered dataset with
 Migration `0029` records an irreversible removal timestamp and a nullable physical
 deletion acknowledgement. Repeating removal returns the original timestamp and
 does not duplicate the audit event. Dataset names and immutable registration
-identity remain reserved. This slice records intent; it does not delete stored
-bytes or schedule dataset cleanup.
+identity remain reserved. R03o records intent; R03p adds exact-version deletion
+below. Server scheduling remains pending.
 
 Any retained job input blocks removal with `409 DATASET_IN_USE`, including terminal
 history needed for retries. There is no force mode. Removal locks the dataset
@@ -538,7 +538,7 @@ Higher isolation levels fail closed rather than use a stale snapshot.
 Removed datasets return `410 DATASET_REMOVED` during resolution, registration
 replay, and upload-grant replay. Grant issuance rechecks after signing to detect
 removal during storage I/O. Existing signed capabilities still require a grace
-period in the future physical cleanup executor. Stale job and sweep admission
+period in the physical cleanup executor below. Stale job and sweep admission
 rolls back all children and idempotency claims. Operator authorization is checked
 and held through removal; cross-project IDs remain inaccessible.
 
@@ -552,3 +552,36 @@ passed. Evidence:
 
 Next: exact-version dataset deletion and server scheduling. Metadata expiry and
 broader release gates remain open; R03 and v0.1 are incomplete.
+
+## Removed dataset cleanup executor (R03p)
+
+`DeleteRemovedDatasets` reclaims only the registered exact object version of an
+explicitly removed, unreferenced dataset. It uses the existing confirmed-absence
+storage adapter. The two-minute grace covers public 60-second grants and response
+delivery margin; fresh removals remain untouched. Removed names and registrations
+remain reserved after deletion. Other versions at dataset keys, including
+unregistered uploads, are outside this executor's authority.
+
+Each batch accepts 1–100 targets and a canonical UUID cursor, has a 30-second
+budget, and caps each storage operation at five seconds. Pending identities are
+loaded and the database connection released before storage I/O. Failure advances
+the scan so later datasets receive service; scan completion wraps the cursor.
+Disabled projects remain eligible because their committed removal authority
+survives disablement. Concurrent callers may repeat an exact deletion safely.
+
+Only confirmed exact-version absence sets `deleted_at`. Uncertain storage replies,
+cancelled database acknowledgements, and restart leave the same identity pending.
+Repeated operator removal reports the confirmed timestamp once reclamation
+finishes. Neither deletion nor its acknowledgement permits new dataset bindings.
+
+Race-enabled PostgreSQL tests cover grace, failure rotation, disabled projects,
+concurrent acknowledgements through a one-connection pool, lost acknowledgement,
+restart, and argument limits. The real backend gate confirms deletion before
+injecting reply loss, then resumes with a fresh adapter. It proves exact-version
+absence while verifying retained referenced/unreferenced datasets, a later
+same-key version, neighboring bytes, and retained input history. No delete marker
+is added. Evidence:
+`.local/verification/retention-dataset-cleanup-{red,green,storage,regression,vet,gate}.log`.
+
+Next: server scheduling of this executor. Metadata expiry, unregistered dataset
+upload cleanup, and broader release gates remain open; R03 and v0.1 are incomplete.

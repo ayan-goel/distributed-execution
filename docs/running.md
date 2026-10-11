@@ -209,7 +209,7 @@ repeat after one minute to find late writes. Each cleanup domain has a separate
 loop and storage budget. Shutdown cancels and joins all three loops before pool
 closure. Zero disables scheduling without reversing existing expiration decisions.
 Dataset removal records are now available through the operator command below;
-physical dataset deletion and metadata expiry remain pending.
+dataset cleanup scheduling and metadata expiry remain pending.
 
 ## Submit and inspect from the CLI
 
@@ -349,8 +349,9 @@ history used for retries. There is no force option. Removal is irreversible and
 idempotent: its name stays reserved, new jobs cannot bind it, and old upload or
 registration replays return `DATASET_REMOVED`. The response distinguishes the
 removal time from nullable `deletedAt`; the CLI reports `cleanup pending` while
-bytes remain. Physical dataset cleanup is the next retention slice and is not
-yet scheduled.
+bytes remain. The physical cleanup executor deletes only the registered exact
+version after a two-minute grant grace period. Server scheduling is not yet
+connected, so removal alone currently leaves bytes pending.
 
 For a successfully completed job with an accepted output named `result`:
 

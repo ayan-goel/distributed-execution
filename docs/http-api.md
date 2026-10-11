@@ -198,8 +198,9 @@ Removed names stay reserved and cannot be rebound to new bytes. New resolution,
 old upload-grant replay, and registration replay return 410 `DATASET_REMOVED`.
 Admission rejects stale resolved IDs atomically, including entire sweeps and their
 idempotency claims. Signing rechecks removal before exposing a fresh write grant.
-This slice records removal and pending deletion; dataset storage reclamation is
-not yet scheduled. `dispatch dataset remove DATASET_ID [--json]` exposes the same
+Removal records pending deletion; the exact-version cleanup executor is verified,
+but dataset storage reclamation is not yet scheduled.
+`dispatch dataset remove DATASET_ID [--json]` exposes the same
 contract and prints `cleanup pending` until physical deletion is confirmed.
 
 `GET /v1/jobs` now lists project-owned summaries with optional `project`, `state`,
