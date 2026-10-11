@@ -66,6 +66,9 @@ func TestMetadataRetentionDoesNotAliasJobAndSweepUUIDs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if compacted, err := CompactJobMetadata(ctx, pool, source.ProjectID, source.ID); err != nil || !compacted.ScopeDone || compacted.ScopeKind != "JOB" {
+		t.Fatal("standalone compaction confused a sweep with the same UUID", compacted, err)
+	}
 	if _, err := GetSweep(ctx, pool, source.ProjectID, source.ID, -1, 100); err != nil {
 		t.Fatal("standalone seal falsely expired sweep reads", err)
 	}

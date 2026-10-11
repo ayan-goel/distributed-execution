@@ -720,7 +720,7 @@ Evidence: `.local/verification/retention-dataset-orphan-server-{red,green,contro
 Metadata expiry and broader release gates remain open; R03 and v0.1 are incomplete.
 
 
-## Job metadata expiry clocks, eligibility, and recovery (R03u–R03x)
+## Job metadata expiry, recovery, and compaction (R03u–R03y)
 
 [Job metadata retention](job-metadata-retention.md) now has a database-owned terminal
 clock. It starts when a job becomes terminal, stays NULL during automatic retries,
@@ -733,8 +733,9 @@ from a sealed source returns `410 METADATA_EXPIRED`. Public point reads and matc
 submission/result replays now return scoped expired responses; changed hashes
 retain `409` conflicts. Listings skip expired rows and retain cursor continuation.
 Multi-query histories use consistent snapshots, and downloads recheck expiry after
-signing. Sealing currently has no automatic caller. Physical payload reclamation
-and scheduling remain open. R03 and v0.1 are incomplete.
+signing. Sealing currently has no automatic caller. Bounded payload compaction is
+implemented below; automatic metadata maintenance remains open. R03 and v0.1
+are incomplete.
 
 Worker completion replay also honors metadata expiry: matching saved evidence
 returns `ALREADY_TERMINAL` with its retained state and no manifest. Changed
@@ -742,3 +743,15 @@ completion UUIDs/digests still conflict, and quarantined capacity remains held f
 physical reconciliation. Assignment replay already rejects terminal authority
 before parsing an execution spec. The Rust journal accepts the existing terminal
 response without re-execution.
+
+Migration `0034` and `CompactJobMetadata` reclaim sealed payloads in resumable
+transactions, processing at most 100 variable history rows plus fixed job/input
+work. Immutable job and scope receipts certify completion. Job specs, both
+accepted-manifest copies, other completion manifests, events, log ranges/gaps,
+queue diagnostics, and sweep templates are cleared; input references are released
+without dropping a live retry's independent bindings. Identity, hashes, outcomes,
+storage targets, and cleanup authority remain. Database guards reject late payload
+writes and preserve canonical manifest equality. Public HTTP/CLI and worker mTLS
+recovery tests also run after compaction. This is logical reclamation; PostgreSQL
+vacuum and MVCC determine space reuse. See the metadata document for limits and
+the remaining server scheduling gates.

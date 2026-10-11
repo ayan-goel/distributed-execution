@@ -176,9 +176,9 @@ func TestMetadataExpiredLogReadKeepsPreExpirySnapshotDuringCatalogReclamation(t 
 	if _, err := SealJobMetadataExpiry(ctx, pool, project, completion.Authority.JobID); err != nil {
 		t.Fatal(err)
 	}
-	// Simulate the later compactor's catalog deletion in this disposable fixture.
+	// Simulate compaction's payload clearing in this disposable fixture.
 	// A pinned reader must retain the complete old page; a new reader sees expiry.
-	if _, err := pool.Exec(ctx, "DELETE FROM log_segments WHERE attempt_id=$1", completion.Authority.AttemptID); err != nil {
+	if _, err := pool.Exec(ctx, "UPDATE log_segments SET first_sequence=NULL,last_sequence=NULL,gaps='[]' WHERE attempt_id=$1", completion.Authority.AttemptID); err != nil {
 		t.Fatal(err)
 	}
 	close(barrier.resume)

@@ -123,10 +123,6 @@ func ReportPhase(ctx context.Context, pool *pgxpool.Pool, id WorkerIdentity, r P
 	if err = tx.QueryRow(ctx, "SELECT a.container_id,a.exit_code,j.spec FROM attempts a JOIN jobs j ON j.id=a.job_id WHERE a.id=$1", r.Authority.AttemptID).Scan(&container, &exit, &body); err != nil {
 		return MutationResult{}, err
 	}
-	var job spec.Job
-	if json.Unmarshal(body, &job) != nil || job.Validate() != nil {
-		return MutationResult{}, ErrInvalid
-	}
 	// Claim the event after its ownership locks: the attempt FK must not acquire
 	// an attempt lock ahead of its job. Conflicting cross-attempt UUIDs serialize
 	// here before the fresh time sample, so waiting cannot revive expired authority.
@@ -151,6 +147,12 @@ func ReportPhase(ctx context.Context, pool *pgxpool.Pool, id WorkerIdentity, r P
 	result := MutationResult{Decision: leaseDecision(r.Authority, jobs[r.Authority.JobID], attempt, now), State: attempt.state}
 	if result.Decision != "ACCEPTED" {
 		return result, nil
+	}
+	// Only actionable authority needs timeout policy from the retained spec.
+	// Compacted terminal attempts still preserve conflict and terminal replies.
+	var job spec.Job
+	if json.Unmarshal(body, &job) != nil || job.Validate() != nil {
+		return MutationResult{}, ErrInvalid
 	}
 	if !replay {
 		deadline, err := nextPhaseDeadline(r, attempt, container, exit, job, now)

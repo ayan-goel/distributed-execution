@@ -100,10 +100,10 @@ upload replays reject removed registrations. The server reclaims their registere
 exact versions after a grant grace period, with durable retries across restart.
 The server also reclaims abandoned dataset uploads and extra versions on old
 dataset keys, preserving registered content and fresh uploads. Durable inventory
-and retries survive restart. Metadata expiry and remaining deployment fault gates
-remain open. [Job metadata retention](docs/job-metadata-retention.md) records the
-terminal clocks, frozen eligibility, expired read/replay responses, and remaining
-reclamation work.
+and retries survive restart. [Job metadata retention](docs/job-metadata-retention.md)
+supports frozen eligibility, expired read/replay responses, and bounded payload
+compaction. Automatic metadata maintenance and remaining deployment fault gates
+remain open.
 
 ## Development
 

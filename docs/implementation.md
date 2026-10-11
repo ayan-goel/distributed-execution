@@ -4957,3 +4957,32 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   This enables later payload reclamation; it does not reclaim data itself. Physical
   compaction with late-write guards, reference release, and automatic scheduling
   remain the next R03 work. Broader v0.1 release gates remain open.
+
+### R03y: Bounded metadata payload compaction
+
+- Added migration `0034` with immutable per-job and typed scope completion
+  receipts. Database guards allow only sealed payload clearing, reject late
+  writes and stale-snapshot bypasses, preserve accepted/completion manifest
+  equality at commit, and refuse downgrade once any metadata seal exists.
+- Added trusted `CompactJobMetadata`: at most 100 variable history rows per
+  transaction plus fixed spec/accepted-manifest/input work. Calls resume committed
+  progress across connections; the final child clears the sweep template and
+  records scope completion. Every payload copy is cleared while identities,
+  hashes, outcomes, lineage, upload/artifact targets, and cleanup authority remain.
+  Input release preserves independently admitted live retry bindings. This is
+  logical payload reclamation; PostgreSQL MVCC and vacuum govern space reuse.
+- Moved phase/upload spec parsing after saved-hash and terminal checks so worker
+  recovery tolerates cleared specs without weakening conflict detection. Public
+  HTTP/CLI and mTLS tests now exercise their existing expiry contracts after
+  actual compaction. Updated rollback fixtures and populated upgrade coverage.
+- Tests first reproduced late writes to sealed payloads and the missing compactor.
+  Added bounded resumption, concurrent callers, rollback on receipt failure,
+  canonical-copy rejection, live retry dataset protection, namespace isolation,
+  deterministic writer/seal overlap, and safe upgrade/downgrade coverage.
+- Automatic metadata sealing/compaction scheduling remains the next R03 slice.
+  R03 and the broader v0.1 release remain incomplete.
+- Full race-enabled PostgreSQL store/API/worker RPC suites passed in
+  125.551/20.005/28.491 seconds. Integration vet, `make test lint smoke`,
+  `git diff --check`, and read-only review passed. Updated metadata, database,
+  completion, phase/upload, retention, README, and release-checklist docs.
+  Evidence: `.local/verification/retention-metadata-compaction-{red,guards,api-red,green,paths,guards-final,final,public,regression,vet,gate}.log`.

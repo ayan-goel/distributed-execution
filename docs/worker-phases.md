@@ -37,6 +37,11 @@ operation, complete authority tuple, requested phase, container ID, and optional
 exit status. Accepted reports retain their replay identity; rejected reports roll
 back any tentative claim. No automatic history retention exists yet.
 
+Saved request hashes and terminal authority are checked before decoding the job
+spec. After sealed metadata compaction, matching recovery still returns
+`ALREADY_TERMINAL`; changed saved reports still conflict. Phase replay records
+remain retained as authority rather than reclaimable event payloads.
+
 Retry the exact event UUID and payload after an ambiguous response. Reusing an
 accepted identity with changed payload conflicts. Concurrent equal reports create
 one transition and one `PHASE_CHANGED` job event. A retry after later progress

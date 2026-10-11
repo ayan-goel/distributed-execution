@@ -159,10 +159,6 @@ func createUpload(ctx context.Context, pool *pgxpool.Pool, id WorkerIdentity, r 
 	if err = tx.QueryRow(ctx, "SELECT project_id::text,spec FROM jobs WHERE id=$1", r.Authority.JobID).Scan(&projectID, &body); err != nil {
 		return UploadResult{}, err
 	}
-	var job spec.Job
-	if json.Unmarshal(body, &job) != nil || job.Validate() != nil {
-		return UploadResult{}, ErrInvalid
-	}
 	uploadID, err := uuid.NewRandom()
 	if err != nil {
 		return UploadResult{}, err
@@ -203,6 +199,12 @@ func createUpload(ctx context.Context, pool *pgxpool.Pool, id WorkerIdentity, r 
 	result := UploadResult{Decision: leaseDecision(r.Authority, jobs[r.Authority.JobID], attempt, now), State: attempt.state, ServerTime: now}
 	if result.Decision != "ACCEPTED" {
 		return result, nil
+	}
+	// Terminal/conflicting replay needs retained identity, not an execution spec
+	// that metadata compaction may already have reclaimed.
+	var job spec.Job
+	if json.Unmarshal(body, &job) != nil || job.Validate() != nil {
+		return UploadResult{}, ErrInvalid
 	}
 	if err = validateUploadDeclaration(r, job, attempt.state); err != nil {
 		return UploadResult{}, err

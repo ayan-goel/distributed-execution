@@ -56,7 +56,12 @@ func TestMTLSExpiredCompletionReplayReturnsTerminalWithoutManifest(t *testing.T)
 	if _, err := store.SealJobMetadataExpiry(ctx, pool, project, request.Authority.JobId); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
+	for round := range 2 {
+		if round == 1 {
+			if result, err := store.CompactJobMetadata(ctx, pool, project, request.Authority.JobId); err != nil || !result.ScopeDone {
+				t.Fatal("RPC fixture did not reclaim expired payloads", result, err)
+			}
+		}
 		reply, err := client.CompleteAttempt(ctx, request)
 		if err != nil || reply.GetDecision() != pb.Decision_ALREADY_TERMINAL || reply.GetState() != pb.AttemptState_SUCCEEDED || len(reply.GetAcceptedManifestJson()) != 0 {
 			t.Fatal("expired RPC returned payload or ambiguous outcome", reply, err)

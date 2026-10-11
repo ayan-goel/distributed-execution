@@ -12,6 +12,7 @@ import (
 
 func rollbackMetadataRetentionSeals(t *testing.T, ctx context.Context, tx pgx.Tx) {
 	t.Helper()
+	rollbackMetadataCompaction(t, ctx, tx)
 	down, err := os.ReadFile("../../migrations/0033_metadata_retention_seals.down.sql")
 	if err != nil {
 		t.Fatal(err)

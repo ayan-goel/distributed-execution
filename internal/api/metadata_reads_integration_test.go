@@ -76,6 +76,11 @@ func TestHTTPMetadataExpiryReadsSubmissionRecoveryAndCLIExport(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	for _, id := range ids {
+		if result, err := store.CompactJobMetadata(ctx, pool, job.ProjectID, id); err != nil || !result.JobDone {
+			t.Fatal("HTTP fixture did not reclaim expired payloads", result, err)
+		}
+	}
 	for _, path := range []string{
 		"/v1/jobs/" + job.ID, "/v1/jobs/" + job.ID + "/attempts", "/v1/jobs/" + job.ID + "/events",
 		"/v1/jobs/" + job.ID + "/artifacts", "/v1/sweeps/" + source.ID, "/v1/sweeps/" + retry.ID,

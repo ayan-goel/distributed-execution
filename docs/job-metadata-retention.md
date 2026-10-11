@@ -4,11 +4,12 @@
 
 The project policy stores a configurable job metadata retention period (default
 90 days). Migration `0032` adds the terminal clock; migration `0033` adds durable
-eligibility seals and new-retry fencing. Public reads and submission replays now
-honor those seals. **Payload reclamation and maintenance scheduling are not
-implemented yet.**
-Sealing is currently a trusted store action with no public endpoint or automatic
-caller. Seals currently hide payloads without reclaiming their stored bytes.
+eligibility seals and new-retry fencing. Public reads and submission replays
+honor those seals. Migration `0034` supports bounded payload compaction with
+durable progress receipts. **Automatic metadata maintenance is not implemented
+yet.** Sealing and compaction are trusted store actions with no public endpoint
+or automatic caller. Compaction removes payloads logically; PostgreSQL vacuum
+and MVCC govern space reuse and eventual disk reclamation.
 
 ## Terminal clock (R03u)
 
@@ -95,8 +96,8 @@ availability after external signing and reauthorization, alongside artifact expi
 before returning a grant.
 
 Sweep JSON/CSV exports propagate expiry errors before writing their buffered output.
-These contracts prepare for compaction; they do not schedule sealing, reclaim bytes,
-or release dataset references.
+These contracts remain effective through compaction. Sealing alone does not
+schedule maintenance, reclaim payloads, or release dataset references.
 
 ## Worker completion recovery after expiry (R03x)
 
@@ -110,7 +111,41 @@ decoding their specs or loading input bindings.
 
 The existing RPC and Rust journal contract accepts this manifest-free terminal
 response. Definitive replies already recorded locally require no network replay.
-Late database payload writes still need fencing as part of physical compaction.
+Phase and upload recovery also check saved request hashes and terminal authority
+before parsing a potentially cleared job spec. Matching requests return the
+existing terminal decision; changed saved requests still conflict.
+
+## Bounded payload compaction (R03y)
+
+`CompactJobMetadata` advances one project-scoped, already sealed job per transaction.
+It clears the job spec and both accepted-manifest copies together, then handles
+at most 100 variable history rows across events, log ranges/gaps, other completion
+manifests, and queue diagnostics. Fixed work also includes up to 64 frozen input
+bindings and, when the last child finishes, the sweep template and name. Calls
+return row counts and job/scope completion flags; repeated calls resume committed
+progress across connections and return zero reclaimed rows once complete.
+
+`metadata_compacted_jobs` receipts require every payload copy and input binding
+to be cleared. A `metadata_compactions` scope receipt additionally requires all
+sweep children and the sweep template to be compacted. Both receipt types are
+immutable and database-timestamped. A failed transaction retains its previous
+payloads and progress. Sealing hides an entire sweep throughout partial compaction.
+
+Identity, project ownership, terminal outcome/time, hashes, lineage, sweep
+membership, completion IDs/digests, log registration hashes, upload declarations,
+artifact targets, and reservation/cleanup authority remain retained. Log rows
+keep their registration identity while both range endpoints become NULL and gaps
+become empty. Input references disappear with the job receipt; an independently
+admitted live retry retains its own bindings and still blocks dataset removal.
+Compaction never deletes dataset content itself.
+
+Database guards reject new or restored payloads after sealing. Payload writes
+require READ COMMITTED and lock the job before checking the seal, including a
+writer that waited while sealing committed. Deferred checks preserve equality of
+the accepted manifest and its completion copy. Downgrade refuses any existing
+metadata seal, covering partially cleared scopes without a receipt as well as
+finished compaction. Unsealed populated databases can downgrade and re-upgrade
+without changing live authority or terminal evidence.
 
 ## Remaining expiry work
 
@@ -125,23 +160,11 @@ worker cleanup ownership, and immutable storage cleanup targets. Foreign keys an
 indefinite orphan rescans currently depend on these identities, so deleting full
 job rows would erase or require relocating durable cleanup authority.
 
-Implement the following as verified slices before closing R03:
-
-1. Fence late payload writes before reclaiming metadata. Worker completion and
-   assignment recovery now tolerate expiry as described above. Preserve these
-   recovery and public read/replay contracts through
-   compaction. Eligibility and new-retry
-   fencing are implemented above; existing descendants keep their independent
-   frozen inputs and lifecycle.
-2. Reclaim every payload copy: job specs, accepted/completion manifests, sweep
-   templates, events, log ranges/gaps, and queue diagnostics. Release `job_inputs`
-   atomically with expiry so datasets become unreferenced only after retry fencing.
-   Retain reconciliation authority for quarantined reservations and cleanup targets.
-3. Keep the implemented artifact-obligation gate during compaction. Pending storage
-   deletion and indefinite orphan reconciliation authority must never be forgotten.
-4. Schedule bounded, restart-safe maintenance and prove cancellation, concurrent
-   retry/expiry commit orders, project isolation, policy changes, replay behavior,
-   dataset removal after reference release, and physical payload reclamation.
+Schedule bounded, restart-safe sealing and compaction before closing R03. Verify
+automatic discovery, fair progress across projects/scopes, cancellation, restart
+after a partial batch, policy changes, disabled/unconfigured modes, and continued
+retry/read/replay/cleanup protections through the executable server. Store-level
+compaction and recovery tests do not establish automatic maintenance behavior.
 
 ## Verification
 
@@ -166,7 +189,7 @@ absence of a new idempotency claim after expiry. Evidence:
 R03w adds project-scoped expired reads/replays, changed-hash conflicts, retained-key
 counts, live retry-result independence, typed UUID namespaces, listing continuation
 past expired anchors/rows, and a barrier-controlled log read across sealing and
-catalog deletion. HTTP/CLI tests prove `410`/`404`/`401`, unchanged resolver/signer
+payload clearing. HTTP/CLI tests prove `410`/`404`/`401`, unchanged resolver/signer
 counts, and empty JSON/CSV output on expiry. Full race-enabled store/API suites
 passed in 110.167/12.824 seconds; integration vet and `make test lint smoke` passed.
 Evidence: `.local/verification/retention-metadata-reads-{red,green,paths,final,regression,vet,gate}.log`.
@@ -181,3 +204,15 @@ seconds; full race-enabled store/API/worker RPC suites passed in
 and read-only review passed. The first sandboxed gate could not bind local test
 listeners; rerunning with listener access passed. Evidence:
 `.local/verification/retention-metadata-completion-{red,green,rpc,final,regression,vet,gate,gate-final}.log`.
+
+R03y tests cover complete payload clearing, retained worker recovery/conflicts,
+100-row history batches, replay across connections, concurrent callers, rollback
+on receipt failure, live retry input references, dataset removal after release,
+late-writer lock waits, stale snapshots, incomplete/immutable receipts, typed UUID
+isolation, canonical-copy equality, and populated upgrade/downgrade behavior.
+HTTP/CLI expiry contracts and real mTLS recovery pass after payload compaction.
+Full race-enabled store/API/worker RPC suites passed in 125.551/20.005/28.491
+seconds. Integration vet, `make test lint smoke`, and read-only code review passed.
+Evidence: `.local/verification/retention-metadata-compaction-{red,guards,api-red,green,paths,guards-final,final,public,regression,vet,gate}.log`.
+Automatic metadata maintenance remains unverified and unimplemented; R03 and v0.1
+remain incomplete.

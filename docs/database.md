@@ -320,7 +320,7 @@ because old records do not always prove terminalization time. Existing live
 execution authority and immutable result evidence remain unchanged.
 
 See [job metadata retention](job-metadata-retention.md) for backfill/downgrade
-behavior, the implemented expiry contract, and remaining payload reclamation/scheduling
+behavior, the implemented expiry contract, and remaining automatic scheduling
 work. This migration does not expire or hide job metadata.
 
 ## Metadata eligibility seals (R03v)
@@ -337,6 +337,28 @@ sealed scopes. Dependency checks require READ COMMITTED so stale snapshots canno
 hide a seal committed while waiting. The trusted store action is idempotent;
 populated seals prevent downgrade. Existing identity, inputs, payloads, and cleanup
 catalogs remain present. See [job metadata retention](job-metadata-retention.md)
-for the scoped expired read/replay contract and remaining reclamation/scheduling
+for the scoped expired read/replay contract and remaining scheduling
 work. Public multi-query histories check seals and read payloads in the same
 repeatable-read snapshot; listings exclude sealed rows in their selection query.
+
+## Metadata payload compaction (R03y)
+
+Migration `0034` adds immutable `metadata_compacted_jobs` and
+`metadata_compactions` receipts for resumable job and whole-scope compaction.
+Receipt triggers verify typed scope ownership, an existing eligibility seal, and
+absence of every reclaimable payload/input before certifying completion. Scope
+receipts additionally require every sweep child and its cleared template.
+
+Sealed jobs can clear specs and accepted/completion manifests while identity,
+hashes, outcome, and cleanup ownership remain immutable. A deferred completion-side
+constraint preserves equality with the job's accepted manifest at commit. Log
+registration identity and hashes remain; sealed ranges become NULL as a pair and
+gaps become empty. New registrations still require ranges. A partial index supports
+pending log payload batches. Frozen input bindings can be deleted only after sealing.
+
+Late payload inserts/updates are fenced by job locks and fresh READ COMMITTED seal
+checks. Immutable receipts prevent progress regression. Downgrade refuses any
+metadata seal, including partial clearing without a receipt; unsealed populated
+databases can downgrade and re-upgrade without changing existing authority.
+Compaction reclaims payloads logically. PostgreSQL MVCC and vacuum determine disk
+space reuse; this migration does not run vacuum or schedule maintenance.

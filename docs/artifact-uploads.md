@@ -65,6 +65,11 @@ accepted result are snapshots of existing authority, not new grants. The RPC lay
 performs storage checks outside this transaction and rechecks authority afterward;
 publication must revalidate authority independently.
 
+Saved declaration hashes and terminal authority are checked before decoding the
+job spec. After sealed metadata compaction, matching recovery returns
+`ALREADY_TERMINAL` without a write grant; changed saved declarations still conflict.
+Upload identity and cleanup targets remain retained.
+
 Artifact declarations obey these rules:
 
 | Kind | Logical name | Allowed phase | Additional bound |

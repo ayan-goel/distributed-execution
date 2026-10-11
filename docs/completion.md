@@ -145,8 +145,9 @@ no manifest. Completion UUID/digest conflicts still take precedence. Original
 worker authorization and authority binding still apply; expiry never releases a
 quarantined reservation or acknowledges physical cleanup. The retry horizon and
 artifact-deletion eligibility gates are described in
-[metadata retention](job-metadata-retention.md). This prepares replay for later
-payload compaction; sealing alone does not remove stored bytes.
+[metadata retention](job-metadata-retention.md). Bounded compaction can clear
+manifest payloads while retaining completion identity and recovery behavior;
+sealing alone does not remove stored bytes. Automatic maintenance remains open.
 
 Changed payload or completion UUID for an already completed attempt conflicts, as
 does reusing a worker/session completion UUID across attempts. A terminal attempt
