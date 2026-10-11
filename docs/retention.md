@@ -720,11 +720,15 @@ Evidence: `.local/verification/retention-dataset-orphan-server-{red,green,contro
 Metadata expiry and broader release gates remain open; R03 and v0.1 are incomplete.
 
 
-## Job metadata expiry clock (R03u)
+## Job metadata expiry clock and eligibility (R03u–R03v)
 
 [Job metadata retention](job-metadata-retention.md) now has a database-owned terminal
 clock. It starts when a job becomes terminal, stays NULL during automatic retries,
 and survives replay unchanged. Legacy terminal history receives a conservative
-upgrade-time backfill; later finite evidence is preserved. Actual expiry markers,
-API responses, physical payload reclamation, and scheduling remain open. R03 and
+upgrade-time backfill; later finite evidence is preserved. Migration `0033` adds
+immutable standalone/whole-sweep eligibility seals, a 24-hour retry minimum, and
+new-retry fencing. Artifact deletion must be acknowledged before sealing. An
+already admitted retry remains replayable; a new retry from a sealed source returns
+`410 METADATA_EXPIRED`. Sealing currently has no automatic caller. General expired
+reads/replays, physical payload reclamation, and scheduling remain open. R03 and
 v0.1 are incomplete.

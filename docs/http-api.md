@@ -89,6 +89,13 @@ Keys are scoped to the authenticated project and source sweep. Reusing the key
 after a lost response returns the exact saved identity/mapping, even after quotas
 change. A new key creates another retry, subject to current project quotas.
 Retrying a retry uses its ID as the source and preserves immediate parent links.
+A source with a durable metadata eligibility seal rejects new retry keys with
+`410 METADATA_EXPIRED` and `retryable:false`. A retry admitted before its source
+was sealed remains replayable under its original key. Foreign projects still
+receive `404`. Eligibility requires every child to be terminal for at least the
+effective project period (minimum 24 hours), with artifact deletion acknowledged.
+Sealing is currently a trusted store action; automatic scheduling and payload
+reclamation remain pending. See [metadata retention](job-metadata-retention.md).
 Neither fresh retries nor replay contact image resolution or object storage.
 Original jobs, successful results, and history remain unchanged; new jobs copy
 frozen execution specs, input bindings, priority, and sweep policies.

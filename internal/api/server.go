@@ -260,6 +260,8 @@ func (s *Server) submit(w http.ResponseWriter, r *http.Request, p store.Principa
 
 func (s *Server) storeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, store.ErrMetadataExpired):
+		fail(w, http.StatusGone, "METADATA_EXPIRED", "job metadata retention has expired", false)
 	case errors.Is(err, store.ErrDatasetUploadExpired):
 		fail(w, 410, "DATASET_UPLOAD_EXPIRED", "dataset upload retention has expired; use a new request ID", false)
 	case errors.Is(err, store.ErrDatasetInUse):

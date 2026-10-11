@@ -4872,3 +4872,37 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Updated README, database/retention docs, and release checklist. This foundation
   does not expire, compact, or hide payloads. Expiry contracts, payload reclamation,
   scheduling, and broader release gates remain open; R03 and v0.1 are incomplete.
+
+### R03v: Frozen metadata eligibility and new-retry fencing
+
+- Migration `0033` adds immutable metadata eligibility seals for standalone jobs
+  and whole sweeps. PostgreSQL validates project ownership, complete terminal sweep
+  membership, terminal age, and acknowledged deletion of every verified artifact.
+  The effective policy is `max(jobSeconds,86400)`; the documented retry horizon is
+  24 hours after terminalization. The youngest sweep child controls its clock.
+  Custom artifact periods and pending storage deletion conservatively defer sealing.
+- The trusted `SealJobMetadataExpiry` action serializes with lifecycle/policy
+  transitions and returns the same frozen authority across concurrency, policy
+  changes, and restart. Direct parent-job/parent-sweep inserts and new membership
+  in a sealed sweep are fenced. New sweep retry keys receive authenticated
+  `410 METADATA_EXPIRED`; previously admitted retry results remain replayable.
+  Populated seals refuse downgrade so older binaries cannot recreate work from
+  retained payloads. Updated actual downgrade/upgrade fixtures and migration count.
+- Review found two concrete direct-writer failures. A pinned repeatable-read
+  snapshot admitted lineage after another connection committed its seal; dependency
+  writes now require READ COMMITTED. A deliberately shared job/sweep UUID caused
+  incorrect seal replay and eligibility; typed `(scope_kind,scope_id)` identity
+  now participates in every lookup/fence. Both regressions failed before their
+  fixes and pass afterward. Final read-only review found no material blockers.
+- Focused final store/API paths passed in 11.533/1.928 seconds. Coverage includes
+  live work and retry-horizon exclusion, youngest sweep child, artifact obligations,
+  trusted clocks, immutable policy, concurrent seal replay, SQL lineage/membership
+  fencing, stale snapshots, UUID namespaces, project isolation, downgrade refusal,
+  actual upgrades, and scoped HTTP errors without new idempotency claims.
+  Full final race-enabled store/API suites passed in 106.138/15.210 seconds.
+  Integration vet, `make test lint smoke`, and `git diff --check` passed.
+- Updated README, metadata/database/retention/API docs, and release checklist.
+  Evidence: `.local/verification/retention-metadata-seal-{red,green,paths,snapshot-red,namespace-red,final,regression-final,vet-final,gate-final}.log`.
+  Sealing currently has no automatic caller and reclaims no payloads or input
+  references. General expired read/replay contracts, physical compaction, scheduling,
+  and the broader release gates remain open. R03 and v0.1 are incomplete.

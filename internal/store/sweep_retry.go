@@ -52,12 +52,17 @@ func RetrySweep(ctx context.Context, pool *pgxpool.Pool, projectID, sweepID, key
 	}
 	var sourceSpec []byte
 	var expectedCount int
-	err = tx.QueryRow(ctx, "SELECT spec,child_count FROM sweeps WHERE id=$1 AND project_id=$2", sweepID, projectID).Scan(&sourceSpec, &expectedCount)
+	var expired bool
+	err = tx.QueryRow(ctx, `SELECT spec,child_count,EXISTS(SELECT 1 FROM metadata_retention_tombstones WHERE sweep_id=s.id)
+		FROM sweeps s WHERE id=$1 AND project_id=$2`, sweepID, projectID).Scan(&sourceSpec, &expectedCount, &expired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return SweepRetryRecord{}, ErrNotFound
 	}
 	if err != nil {
 		return SweepRetryRecord{}, err
+	}
+	if expired {
+		return SweepRetryRecord{}, ErrMetadataExpired
 	}
 	var total, unfinished int
 	var parents []string

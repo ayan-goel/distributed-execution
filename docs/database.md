@@ -322,3 +322,19 @@ execution authority and immutable result evidence remain unchanged.
 See [job metadata retention](job-metadata-retention.md) for backfill/downgrade
 behavior and the remaining expiry contract, payload reclamation, and scheduling
 work. This migration does not expire or hide job metadata.
+
+## Metadata eligibility seals (R03v)
+
+Migration `0033` retains one immutable `metadata_retention_tombstones` record per
+standalone job or whole sweep, keyed by scope kind and UUID to preserve the separate
+job/sweep namespaces. Database triggers freeze terminal-age eligibility
+and the project policy, with a 24-hour retry minimum, and defer sealing until all
+verified artifacts have acknowledged exact-version deletion. Whole-sweep decisions
+require every admitted child to be terminal and old enough.
+
+Parent-job, parent-sweep, and sweep-membership inserts lock their source and reject
+sealed scopes. Dependency checks require READ COMMITTED so stale snapshots cannot
+hide a seal committed while waiting. The trusted store action is idempotent;
+populated seals prevent downgrade. Existing identity, inputs, payloads, and cleanup
+catalogs remain present. See [job metadata retention](job-metadata-retention.md)
+for the remaining reclamation and scheduling work.
