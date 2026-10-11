@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,6 +21,24 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
+
+type lostDeletionReply struct {
+	base http.RoundTripper
+	lost *atomic.Bool
+}
+
+func (t lostDeletionReply) RoundTrip(r *http.Request) (*http.Response, error) {
+	response, err := t.base.RoundTrip(r)
+	if err == nil && r.Method == http.MethodDelete && response.StatusCode == http.StatusNoContent {
+		// Lose only a fully consumed response, placing the fault after the
+		// disposable backend commits the exact-version deletion.
+		_, _ = io.Copy(io.Discard, response.Body)
+		_ = response.Body.Close()
+		t.lost.Store(true)
+		return nil, errors.New("injected deletion reply loss")
+	}
+	return response, err
+}
 
 func TestRealVersionedStoragePreservesVerifiedVersionsAndRejectsTampering(t *testing.T) {
 	endpoint := os.Getenv("DISPATCH_TEST_S3_ENDPOINT")
@@ -161,12 +180,50 @@ func TestRealVersionedStoragePreservesVerifiedVersionsAndRejectsTampering(t *tes
 	if err := store.Verify(ctx, wrong); !errors.Is(err, ErrIntegrity) {
 		t.Fatal("wrong version passed content verification", err)
 	}
-	if _, err := store.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(cfg.Bucket), Key: aws.String(key), VersionId: aws.String(v1)}); err != nil {
+	options := store.client.Options()
+	httpClient := *options.HTTPClient.(*http.Client)
+	var lost atomic.Bool
+	httpClient.Transport = lostDeletionReply{base: httpClient.Transport, lost: &lost}
+	options.HTTPClient = &httpClient
+	faulty := *store
+	faulty.client = s3.New(options)
+	if err := faulty.DeleteVersion(ctx, key, v1); !errors.Is(err, ErrUnavailable) || !lost.Load() {
+		t.Fatal("lost committed deletion reply was acknowledged", err)
+	}
+	// Reconstruct after reply loss and lower admission limits. Cleanup must
+	// remain replayable without relying on memory or the old upload-size policy.
+	reduced := cfg
+	reduced.MaxObjectBytes = 1
+	fresh, err := New(reduced)
+	if err != nil {
 		t.Fatal(err)
+	}
+	for range 2 {
+		if err := fresh.DeleteVersion(ctx, key, v1); err != nil {
+			t.Fatal("replayed exact-version deletion failed", err)
+		}
 	}
 	if err := store.Verify(ctx, original); err == nil {
 		t.Fatal("deleted version fell back to latest")
 	}
+	for _, remaining := range []Object{
+		{Key: key, Version: replayVersion, Size: int64(len(body)), SHA256: checksum(body)},
+		{Key: key, Version: v2, Size: int64(len(replacement)), SHA256: checksum(replacement)},
+	} {
+		if err := store.Verify(ctx, remaining); err != nil {
+			t.Fatal("scoped deletion damaged another version", err)
+		}
+	}
+	versions, err := store.client.ListObjectVersions(ctx, &s3.ListObjectVersionsInput{Bucket: aws.String(cfg.Bucket), Prefix: aws.String(key), MaxKeys: aws.Int32(3)})
+	if err != nil || aws.ToBool(versions.IsTruncated) || len(versions.DeleteMarkers) != 0 || len(versions.Versions) != 2 {
+		t.Fatal("exact deletion changed the version inventory", err)
+	}
+	for _, version := range versions.Versions {
+		if aws.ToString(version.Key) != key || aws.ToString(version.VersionId) != replayVersion && aws.ToString(version.VersionId) != v2 {
+			t.Fatal("unexpected version survived scoped deletion")
+		}
+	}
+	t.Log("lost deletion reply recovered; only the target version removed and both other versions verified")
 	if _, err := store.client.PutBucketVersioning(ctx, &s3.PutBucketVersioningInput{Bucket: aws.String(cfg.Bucket), VersioningConfiguration: &types.VersioningConfiguration{Status: types.BucketVersioningStatusSuspended}}); err != nil {
 		t.Fatal(err)
 	}

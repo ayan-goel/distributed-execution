@@ -114,8 +114,15 @@ Tampered checksum, byte count, key, and expired upload grants are rejected. Veri
 rejects an incorrect version's content and a specifically deleted original version.
 Suspending versioning prevents new upload grants. These tests establish storage
 compatibility. Durable upload/verification records, fenced completion, and public
-download grants have separate integration gates. Worker transfer plumbing,
-multipart uploads, and retention remain pending.
+download grants have separate integration gates. Worker transfers and
+[multipart uploads](multipart-uploads.md) have their own evidence.
+
+The [retention storage foundation](retention.md) adds `DeleteVersion` for an
+already eligible, tombstoned key/version. It rejects null or absent versions,
+confirms exact-version absence, and keeps uncertain outcomes retryable. The real
+gate loses a committed deletion reply, reconstructs the adapter under a smaller
+admission cap, repeats cleanup, and verifies both other versions still exist
+without a delete marker. No automatic retention process is enabled yet.
 
 `scripts/test-objectstore.sh` also accepts a command to run while its isolated
 backend is available. `make integration` uses

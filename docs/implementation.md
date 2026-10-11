@@ -4215,3 +4215,31 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   synthetic execution gate does not establish 8 GiB throughput or resumption of
   predecessor-incarnation authority after a daemon restart. Remaining deployment
   faults and abandoned-upload retention still keep R02 and v0.1 open.
+
+### R03a: Exact-version storage deletion foundation
+
+- Added `objectstore.Store.DeleteVersion` for metadata-selected immutable
+  versions. It validates the key/non-null version before I/O, deletes only that
+  version, and requires exact-version HEAD absence before acknowledging cleanup.
+  It shares the bounded storage slot/deadline and redacted errors; storage
+  uncertainty, forbidden reads, mismatched reply versions, delete markers, or a
+  still-present object remain errors. It neither bypasses governance locks nor
+  applies newer upload-size caps to previously stored objects.
+- Focused regressions failed before implementation, then passed with race
+  detection. They cover invalid identities, cancellation/deadline, missing
+  versions, still-present content, storage/permission failures, missing buckets,
+  substituted response versions, and unexpected delete-marker responses.
+- Extended the disposable real-storage gate to lose a successful committed
+  deletion reply, reconstruct the adapter under a smaller upload-size cap, and
+  replay deletion twice. Full-byte verification and backend inventory confirm
+  both other versions survive, the target alone is absent, and no marker exists.
+  Review found that initial fault injection also discarded failed responses;
+  it now requires HTTP 204 and asserts injection occurred. The tightened gate
+  passed with race detection in 2.30 seconds. Integration-tag Go vet and
+  `make test lint smoke` passed; read-only review found no production blocker.
+- Added the [retention implementation sequence](retention.md) with specification
+  defaults and acceptance gates, and updated README, storage guide, and release
+  checklist. Evidence: `.local/verification/retention-delete-{red,green,storage-final,vet,gate}.log`.
+  No automatic retention process is enabled. Project policies, durable tombstones,
+  reference exclusion, orphan/multipart reconciliation, metadata expiry, and
+  registered-dataset preservation remain required; R03 and v0.1 stay open.
