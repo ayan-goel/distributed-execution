@@ -149,6 +149,22 @@ without changing live authority or terminal evidence.
 
 ## Remaining expiry work
 
+### Bounded maintenance discovery (R03z)
+
+`ListMetadataMaintenanceJobs` scans 1–100 job identities in UUID order, including
+live, recent, and already compacted jobs so those rows cannot hide later work.
+The query materializes the bounded page before checking policy and typed seals.
+Disabled projects remain included. Callers advance through examined identities
+and wrap after the end; the query has a four-second context limit.
+
+Only an old standalone job or index-zero sweep child proposes sealing, using the
+current project period and the 24-hour retry floor. These hints are advisory:
+`SealJobMetadataExpiry` still verifies every child's age, current locked policy,
+and artifact obligations. Sealed jobs with unfinished payloads propose compaction;
+the representative also remains pending if a final scope receipt is missing.
+Finished scopes no longer propose work. No payload or execution spec is decoded.
+The server scheduler is the next slice; discovery itself does not run maintenance.
+
 The implementation must satisfy both specification sections 13.5 and 15.2:
 retention applies to completed job metadata, and replay keys remain valid for at
 least the documented retry horizon and job retention period. Configuring a short

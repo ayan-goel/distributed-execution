@@ -4986,3 +4986,22 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `git diff --check`, and read-only review passed. Updated metadata, database,
   completion, phase/upload, retention, README, and release-checklist docs.
   Evidence: `.local/verification/retention-metadata-compaction-{red,guards,api-red,green,paths,guards-final,final,public,regression,vet,gate}.log`.
+
+### R03z: Bounded metadata maintenance discovery
+
+- Added a trusted UUID-paged scan over 1–100 job identities. Eligibility joins
+  happen after page materialization, retaining cursor progress through live,
+  recent, sealed, and compacted rows. Disabled projects remain visible.
+- Discovery proposes sealing only once per sweep and reports pending job/scope
+  compaction independently. Policy and retry-floor hints do not bypass the
+  existing transaction-time seal/artifact gates. Four-second query cancellation
+  bounds discovery independently of subsequent maintenance actions.
+- The new tests first failed because discovery was missing, then passed in
+  2.248 seconds. They verify one-row cursor continuation, disabled projects,
+  live/recent protection, the retry floor, pending/finished compaction, whole-sweep
+  representation, policy-extension fencing, and input bounds. Automatic server
+  maintenance remains the next slice; R03 and v0.1 remain open.
+- Full race-enabled store regression passed in 108.197 seconds; integration vet,
+  `make test lint smoke`, and diff checks passed. Reviewed the bounded query and
+  advisory eligibility contract. Evidence:
+  `.local/verification/retention-metadata-maintenance-discovery-{red,green,regression,vet,gate}.log`.
