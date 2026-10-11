@@ -217,7 +217,7 @@ func serve(ctx context.Context, pool *pgxpool.Pool, c serveConfig, out io.Writer
 			return err
 		}
 		defer metricsListener.Close()
-		metricsServer = newMetricsServer()
+		metricsServer = newMetricsServer(ctx, pool)
 	}
 	logger := slog.New(slog.NewJSONHandler(out, nil))
 	finished := make(chan error, 3)

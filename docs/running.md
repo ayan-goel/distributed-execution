@@ -103,9 +103,10 @@ finish. Drain preserves unhealthy states and does not prove cleanup. See
 Add `--metrics-listen 127.0.0.1:9090` to the server's existing `serve` command
 to expose `GET /metrics` for a host-local Prometheus collector. The flag is
 disabled by default and accepts only literal loopback IP addresses. It exposes
-cluster-wide runtime/process information without project-token authentication;
-keep access restricted to trusted host operators. Queue, worker, lifecycle, and
-transfer measurements remain pending. See [platform metrics](platform-metrics.md)
+cluster-wide runtime/process and durable queue, phase, reservation, and worker
+state without project-token authentication; keep access restricted to trusted
+host operators. Latency, lifecycle counters, actual CPU/memory use, transfer,
+and storage cleanup measurements remain pending. See [platform metrics](platform-metrics.md)
 for scrape configuration, time limits, and the remaining implementation scope.
 
 ## Listener

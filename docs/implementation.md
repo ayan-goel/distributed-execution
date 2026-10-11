@@ -5070,3 +5070,43 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   suites passed in 120.925, 2.047, 13.399, 19.522, and 176.398 seconds. Integration
   vet, `make test lint smoke`, diff checks, and read-only review passed.
   Evidence: `.local/verification/platform-metrics-endpoint-{regression,vet,gate}.log`.
+
+### R04b: Durable platform state gauges
+
+- Connected the opt-in listener to a read-only PostgreSQL snapshot for queued and
+  retry-wait jobs, four active attempt phases, six recorded worker states, health
+  flags, capacity/reservations, expired leases awaiting reaping, and execution
+  cleanup pending. Fixed enum series emit explicit zeros as states disappear.
+  No job/project/host identifiers or user labels are exported.
+- One aggregate statement observes consistent committed state without scheduler
+  row locks. Disabled-project backlog stays visible; shared hosts count once.
+  Active and quarantined reservations remain occupied until released. Advertised
+  inventory includes offline hosts and can fall below older reservations; these
+  totals are not schedulable headroom or observed CPU/memory utilization.
+- Pool acquisition, transaction setup, query, result decoding, commit, and rollback
+  share a 1.5-second context deadline; PostgreSQL also applies a 1.25-second SQL
+  timeout. Review caught the general rollback helper's longer cleanup budget;
+  this collector uses its remaining deadline instead. Server cancellation also
+  cancels collection. Failed snapshots fail the scrape with a generic error,
+  preventing partial/stale state and private database errors from being published.
+- Tests first failed on the missing snapshot/collector and then missing durable
+  values from the real listener. Verified queued cancellation, phase progression,
+  lease expiry and retry, quarantine/release, capacity reduction, disabled
+  projects, shared memberships, recorded health, empty clusters, uncommitted
+  changes, row-lock independence, database-enforced timeout, exhausted pools,
+  cancellation, byte units, finite labels, zero refresh, and safe scrape errors.
+  The actual listener recovers after a blocked SQL scrape. No migrations or
+  scheduler lifecycle writes were added.
+- Updated metrics/operator docs, README, and the release checklist. Latency,
+  lifecycle counters, transfers, log gaps, storage cleanup backlog, actual host
+  CPU/memory monitoring, and rate/audit reconciliation remain open within R04.
+  Evidence: `.local/verification/platform-state-{red-final,green-final,paths,paths-final,deadline-final}.log`,
+  `platform-collector-{red,green}.log`, and
+  `platform-state-listener-{red,green}.log` in the same directory.
+- Full race-enabled store/telemetry/server regressions passed in
+  118.068/3.583/179.565 seconds. After the rollback deadline correction, all
+  snapshot and real listener paths passed in 5.444/3.185 seconds. The repository
+  `make test lint smoke` gate passed; final integration vet, `make lint smoke`,
+  and diff checks passed after that correction. Reviewed snapshot consistency,
+  capacity accounting, cancellation, fixed labels, and error privacy.
+  Evidence: `.local/verification/platform-state-{regression,gate,vet,final-gate,final-vet}.log`.

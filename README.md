@@ -105,7 +105,8 @@ supports frozen eligibility, expired read/replay responses, and bounded payload
 compaction. The server schedules metadata cleanup after artifact deletion is
 acknowledged, retaining recovery identities and protecting live retries.
 An optional loopback [Prometheus endpoint](docs/platform-metrics.md) exposes
-server runtime/process metrics. Platform queue, worker, and lifecycle measurements
+server runtime/process metrics and durable queue, attempt, reservation, and worker
+health counts. Latency, lifecycle counters, transfer, and storage cleanup metrics
 remain in progress.
 Remaining deployment and release gates are tracked in the
 [release checklist](docs/release-checklist.md).
