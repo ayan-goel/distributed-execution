@@ -59,9 +59,14 @@ func TestServerMetricsListenerScrapesAndClosesWithServer(t *testing.T) {
 		`dispatch_cleanup_inventory_due{kind="artifact_orphans"} 0`,
 		`dispatch_cleanup_inventory_due{kind="dataset_orphans"} 0`,
 		`dispatch_metadata_compactions_pending 0`,
+		`dispatch_log_gap_records{stream="stdout"} 0`,
+		`dispatch_log_gap_records{stream="stderr"} 0`,
+		`dispatch_log_finished_attempts{status="complete"} 0`,
+		`dispatch_log_finished_attempts{status="incomplete"} 0`,
+		`dispatch_log_finished_attempts{status="unreported"} 0`,
 	} {
 		if !bytes.Contains(body, []byte(want)) {
-			t.Fatal("actual listener omitted cleanup metric", want)
+			t.Fatal("actual listener omitted platform metric", want)
 		}
 	}
 	tx, err := pool.Begin(context.Background())
@@ -91,33 +96,35 @@ func TestServerMetricsListenerScrapesAndClosesWithServer(t *testing.T) {
 	if response.StatusCode != 200 {
 		t.Fatal("failed snapshot poisoned subsequent scrapes", response.StatusCode)
 	}
-	tx, err = pool.Begin(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback(context.Background())
-	if _, err := tx.Exec(context.Background(), "LOCK TABLE artifact_tombstones IN ACCESS EXCLUSIVE MODE"); err != nil {
-		t.Fatal(err)
-	}
-	response, err = client.Get("http://" + address + "/metrics")
-	if err != nil {
-		t.Fatal("cleanup snapshot escaped scrape budget", err)
-	}
-	body, err = io.ReadAll(io.LimitReader(response.Body, 1<<20))
-	_ = response.Body.Close()
-	if err != nil || response.StatusCode != 500 || bytes.Contains(body, []byte("dispatch_storage_cleanup_pending{")) || bytes.Contains(body, []byte("dispatch_queue_jobs{")) {
-		t.Fatal("cleanup read failure published partial or stale state", response.StatusCode, err, string(body))
-	}
-	if err := tx.Rollback(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	response, err = client.Get("http://" + address + "/metrics")
-	if err != nil {
-		t.Fatal("listener did not recover after blocked cleanup snapshot", err)
-	}
-	_ = response.Body.Close()
-	if response.StatusCode != 200 {
-		t.Fatal("cleanup read failure poisoned subsequent scrapes", response.StatusCode)
+	for _, table := range []string{"artifact_tombstones", "log_segments"} {
+		tx, err = pool.Begin(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(context.Background())
+		if _, err := tx.Exec(context.Background(), "LOCK TABLE "+table+" IN ACCESS EXCLUSIVE MODE"); err != nil {
+			t.Fatal(err)
+		}
+		response, err = client.Get("http://" + address + "/metrics")
+		if err != nil {
+			t.Fatal("platform snapshot escaped scrape budget", table, err)
+		}
+		body, err = io.ReadAll(io.LimitReader(response.Body, 1<<20))
+		_ = response.Body.Close()
+		if err != nil || response.StatusCode != 500 || bytes.Contains(body, []byte("dispatch_storage_cleanup_pending{")) || bytes.Contains(body, []byte("dispatch_log_gap_records{")) || bytes.Contains(body, []byte("dispatch_queue_jobs{")) {
+			t.Fatal("platform read failure published partial or stale state", table, response.StatusCode, err, string(body))
+		}
+		if err := tx.Rollback(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		response, err = client.Get("http://" + address + "/metrics")
+		if err != nil {
+			t.Fatal("listener did not recover after blocked platform snapshot", table, err)
+		}
+		_ = response.Body.Close()
+		if response.StatusCode != 200 {
+			t.Fatal("platform read failure poisoned subsequent scrapes", table, response.StatusCode)
+		}
 	}
 	stop()
 	if response, err := client.Get("http://" + address + "/metrics"); err == nil {

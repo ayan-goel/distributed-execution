@@ -11,8 +11,9 @@ user-provided research results in `metrics.json`.
 The endpoint exports runtime metrics and durable queue, attempt, reservation,
 and recorded worker-health gauges, plus acquisition/renewal RPC latency and
 per-attempt queue-wait histograms, stale worker rejection counters, and durable
-attempt outcome/retry/lease-expiry totals and storage/metadata cleanup backlog.
-Transfer/log measurements, actual host CPU/memory monitoring, and the limit/audit
+attempt outcome/retry/lease-expiry totals, storage/metadata cleanup backlog, and
+retained log-gap/completeness evidence.
+Transfer measurements, actual host CPU/memory monitoring, and the limit/audit
 reconciliation remain to be implemented.
 R04 remains incomplete until every required measurement has evidence.
 
@@ -58,6 +59,8 @@ and process metrics available on the host OS, plus these PostgreSQL gauges:
 | `dispatch_storage_cleanup_pending` | Five fixed classes of admitted deletion/abort targets awaiting confirmation |
 | `dispatch_cleanup_inventory_due` | Three fixed classes of sealed storage keys due for initial or repeat inventory |
 | `dispatch_metadata_compactions_pending` | Sealed standalone-job/whole-sweep scopes without a final compaction receipt |
+| `dispatch_log_gap_records` | `stream=stdout/stderr`; known missing sequence positions in retained attempt evidence |
+| `dispatch_log_finished_attempts` | `status=complete/incomplete/unreported`; finished attempts in unsealed metadata scopes |
 | `dispatch_platform_snapshot_timestamp_seconds` | Database timestamp at the start of the successful snapshot statement |
 
 Capacity includes all registered hosts, including offline/draining hosts; it is
@@ -367,6 +370,55 @@ and blocked cleanup reads through the actual metrics listener.
 The latest cleanup-metrics gate used isolated native PostgreSQL 17.9 instances;
 Docker-dependent runtime/storage tests remain separate release gates. The normal
 Docker database fixture is still pinned to PostgreSQL 17.11.
+
+## Retained log evidence
+
+`dispatch_log_gap_records{stream="stdout"|"stderr"}` counts missing sequence
+positions, summing each inclusive gap's length. It does not count bytes, text
+lines, gap ranges, or log objects. Before completion, verified registered log
+segments supply the known gaps. An accepted completion's frozen gap summary
+replaces its segment counts: completion validation requires coverage of every
+registered gap, and the summary can also describe dropped tails or an entirely
+dropped stream. Exact segment/completion replay does not add evidence twice.
+Rejected completion claims do not change the snapshot.
+
+`dispatch_log_finished_attempts{status}` supplies context for missing evidence:
+
+| Status | Counted attempts |
+| --- | --- |
+| `complete` | Finished attempts with an accepted `logsComplete=true` summary |
+| `incomplete` | Finished attempts with an accepted `logsComplete=false` summary, including unknown loss with no numbered gaps |
+| `unreported` | Finished attempts without a final completeness claim, including worker loss or legacy summaries without that field |
+
+These count attempts rather than jobs or accepted successes. Active attempts
+contribute known gaps but do not enter finished counts. A job cancelled before
+assignment creates no attempt. A lost worker's registered gaps remain visible;
+the missing final summary is `unreported`, and the server does not invent a count
+for bytes or records that never reached durable evidence. Zero known gaps alone
+therefore does not prove complete logs.
+
+Both metrics are gauges for retained evidence, not lifetime loss counters. They
+include disabled projects and remain independent of artifact-object deletion.
+Committed metadata-expiry seals remove the entire standalone job or sweep from
+both metrics immediately, before any payload compaction. This avoids reporting
+partially erased histories as complete or unreported. Counts can decrease;
+`rate()` does not establish a log-loss rate. Use final manifests and retained
+monitoring samples when diagnosing a particular run. Legacy summaries without
+a gap array fall back to registered segment evidence.
+
+All five series use fixed labels and explicit zeros. PostgreSQL sums gap lengths
+as `numeric` before converting to Prometheus floating point, so totals across
+attempts can exceed bigint without integer overflow. Integers above 2^53 may be
+rounded in exported samples. The aggregate shares the existing snapshot and SQL
+deadlines; it adds no storage calls, migration, or execution-authority writes.
+
+Tests cover multiple segments/streams, inclusive ranges, final-only gaps,
+completion rejection/replay, complete/incomplete summaries with no known gaps,
+worker loss, large totals, object deletion, disabled projects, committed
+whole-sweep expiry, partial/final compaction, fixed labels/zeros, and actual
+listener failure/recovery when log reads are blocked. Native PostgreSQL 17.9
+verifies these database/server paths; Docker runtime and dedicated-Linux fault
+gates remain separate release requirements.
 
 ## Sources
 

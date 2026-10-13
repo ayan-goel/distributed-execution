@@ -5369,3 +5369,53 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   native 17.9 gate does not claim a full Docker-runtime/storage regression or
   close R05. Transfer/log-gap and actual CPU/memory metrics remain open in R04,
   along with request-limit/audit reconciliation. The full v0.1 goal remains open.
+
+### R04h — Retained log-gap and completeness gauges (2026-10-12)
+
+- Added `dispatch_log_gap_records{stream=stdout/stderr}` and
+  `dispatch_log_finished_attempts{status=complete/incomplete/unreported}` to the
+  optional loopback Prometheus listener. All five series emit explicit zeros;
+  arbitrary stream/status keys cannot become labels. No migration, storage I/O,
+  or execution-authority write was added.
+- Registered live segments supply known missing sequence positions. An accepted
+  completion's summary replaces those counts, covering registered loss plus
+  final-only/all-dropped gaps without double counting. Completion validation
+  already enforces coverage of registered gaps. Rejected reports and exact
+  replay do not inflate evidence. PostgreSQL numeric arithmetic prevents bigint
+  overflow across attempts before floating-point export.
+- Finished attempts without an accepted completeness claim remain `unreported`;
+  worker loss cannot imply complete logs or establish the unknown tail's size.
+  These are retained-evidence gauges, not lifetime loss counters. Committed
+  metadata expiry excludes a standalone job or entire sweep before compaction;
+  object deletion and disabled projects do not erase log evidence by themselves.
+  The [metric contract](platform-metrics.md#retained-log-evidence) documents units,
+  missing evidence, legacy fallback, expiry, and floating-point precision limits.
+- The initial collector test failed because the gauge family was absent. After
+  implementation, collector checks passed in 3.357 seconds. Focused race-enabled
+  native PostgreSQL store tests passed in 2.304 seconds. They exercise production
+  segment/completion/reaper/retention operations with catalog-only artifact
+  verifiers; they do not claim physical storage transfer verification.
+  Evidence: `.local/verification/platform-log-{red,collector-green,focused}.log`.
+- Focused database/collector/actual-listener paths passed in 2.261/1.297/5.557
+  seconds. The listener emits all five series, fails the whole scrape within the
+  existing budget behind an exclusive log-table lock, emits no partial/stale
+  platform state, and recovers after release. Full store/telemetry regressions
+  passed in 99.993/3.380 seconds, including committed/uncommitted whole-sweep
+  expiry and partial-compaction coverage. Server regression passed in 58.829
+  seconds; 32 Docker/Linux tests were explicitly excluded from 78 listed tests.
+  Unconfigured real-storage/VM fixtures also self-skip.
+  Evidence: `.local/verification/platform-log-{paths,regression,server,server-scope}.log`.
+- Each native gate used a fresh PostgreSQL 17.9 cluster on Darwin arm64 with a
+  private Unix socket, TCP disabled, fsync enabled, and inherited test-fixture
+  configuration cleared. Clusters stopped cleanly and were removed. The normal
+  Docker fixture remains pinned to PostgreSQL 17.11. A bounded read-only Docker
+  inventory still timed out after ten seconds; no restart or cleanup was made.
+  Evidence: `.local/verification/platform-log-*-pg17.log` and
+  `.local/verification/platform-log-docker-status.log`.
+- `make test lint smoke`, integration-tagged vet for store/telemetry/server, and
+  diff checks passed. Review checked units, inclusive boundaries, summary
+  replacement, replay, unknown tails, metadata visibility, fixed/private labels,
+  shared deadlines, and read-only authority. Host CPU/memory and transfer metrics,
+  limit/audit reconciliation, dedicated-Linux faults, benchmarks, and the other
+  [release deliverables](release-checklist.md) remain open; v0.1 is not complete.
+  Evidence: `.local/verification/platform-log-{gate,vet}.log`.
