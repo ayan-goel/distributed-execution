@@ -35,7 +35,7 @@ func NewPlatformCollector(ctx context.Context, pool *pgxpool.Pool) prometheus.Co
 }
 
 func (c *platformCollector) Describe(ch chan<- *prometheus.Desc) {
-	for _, d := range []*prometheus.Desc{queueDesc, attemptDesc, workerDesc, healthDesc, cpuDesc, memoryDesc, scratchDesc, slotsDesc, expiredDesc, cleanupDesc, snapshotDesc, finishedDesc, retryDesc, expiredTotalDesc, lifecycleSinceDesc} {
+	for _, d := range []*prometheus.Desc{queueDesc, attemptDesc, workerDesc, healthDesc, cpuDesc, memoryDesc, scratchDesc, slotsDesc, expiredDesc, cleanupDesc, snapshotDesc, finishedDesc, retryDesc, expiredTotalDesc, lifecycleSinceDesc, storageCleanupDesc, inventoryDueDesc, metadataCleanupDesc} {
 		ch <- d
 	}
 }
@@ -91,4 +91,5 @@ func (c *platformCollector) Collect(ch chan<- prometheus.Metric) {
 	emit(cleanupDesc, float64(s.CleanupPending))
 	emit(snapshotDesc, float64(s.AsOf.UnixNano())/1e9)
 	collectLifecycleMetrics(ch, s)
+	collectCleanupMetrics(ch, s)
 }

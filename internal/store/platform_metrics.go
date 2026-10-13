@@ -16,6 +16,8 @@ type PlatformSnapshot struct {
 	ExpiredLeases, CleanupPending                                         int64
 	LifecycleSince                                                        time.Time
 	Finished, Retries, LeaseExpirations                                   map[string]int64
+	StorageCleanup, CleanupInventory                                      map[string]int64
+	MetadataCompactionsPending                                            int64
 }
 
 func ReadPlatformSnapshot(ctx context.Context, pool *pgxpool.Pool) (PlatformSnapshot, error) {
@@ -59,12 +61,13 @@ func ReadPlatformSnapshot(ctx context.Context, pool *pgxpool.Pool) (PlatformSnap
 		(SELECT applied_at FROM schema_migrations WHERE name='0035_lifecycle_counters.up.sql'),
 		coalesce((SELECT jsonb_object_agg(reason,value) FROM platform_lifecycle_counters WHERE kind='attempt_finished'),'{}'::jsonb),
 		coalesce((SELECT jsonb_object_agg(reason,value) FROM platform_lifecycle_counters WHERE kind='retry_scheduled'),'{}'::jsonb),
-		coalesce((SELECT jsonb_object_agg(reason,value) FROM platform_lifecycle_counters WHERE kind='lease_expired'),'{}'::jsonb)
+		coalesce((SELECT jsonb_object_agg(reason,value) FROM platform_lifecycle_counters WHERE kind='lease_expired'),'{}'::jsonb)`+cleanupSnapshotColumns+`
 	FROM w`).Scan(&s.AsOf, &s.Queue, &s.Attempts, &s.Workers,
 		&s.Capacity.CPUMillis, &s.Capacity.MemoryMiB, &s.Capacity.ScratchMiB, &s.Capacity.Slots,
 		&s.Reserved.CPUMillis, &s.Reserved.MemoryMiB, &s.Reserved.ScratchMiB, &s.Reserved.Slots,
 		&s.RuntimeUnhealthy, &s.ReconciliationPending, &s.DiskPressure, &s.DrainRequested,
-		&s.ExpiredLeases, &s.CleanupPending, &s.LifecycleSince, &s.Finished, &s.Retries, &s.LeaseExpirations)
+		&s.ExpiredLeases, &s.CleanupPending, &s.LifecycleSince, &s.Finished, &s.Retries, &s.LeaseExpirations,
+		&s.StorageCleanup, &s.CleanupInventory, &s.MetadataCompactionsPending)
 	if err != nil {
 		// Partial counts would look like available capacity. Failed scrapes must not
 		// publish either partial state or the preceding successful snapshot.

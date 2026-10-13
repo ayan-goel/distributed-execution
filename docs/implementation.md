@@ -5305,3 +5305,67 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   semantics, schema/collector label bounds, bounded reads, rollback/upgrade
   fixtures, and preserved authority/cleanup behavior.
   Evidence: `.local/verification/platform-lifecycle-{regression,gate,vet}.log`.
+
+### R04g: Cleanup backlog metrics
+
+- Added nine fixed gauge series: five classes of durable pending exact-version
+  deletion/backend abort targets, three classes of due sealed-key inventories,
+  and unfinished metadata compaction scopes. Whole sweeps count once. Counts
+  share the existing read-only platform snapshot and scrape deadlines, without
+  storage I/O, lifecycle writes, new migrations, or changed cleanup authority.
+- Pending targets include admitted artifact/dataset grant grace and failed or
+  uncertain acknowledgements. Inventory keys are separate from discovered
+  versions/uploads and exclude dataset post-seal grace. Protected versions,
+  registered datasets, live metadata, and unadmitted retention candidates do not
+  become targets. Counts retain disabled-project work and reconstruct committed
+  progress after restart. Unknown identities cannot become metric labels.
+- Focused race-enabled store checks passed in 7.762 seconds and telemetry checks
+  in 3.458 seconds, covering grace, failure/retry, confirmed acknowledgement,
+  discovery/rescan, protected versions, uncommitted acknowledgements, durable
+  progress, partial/final compaction, and fixed/zero series. Red checks exposed
+  the missing fields and snapshot counts before implementation.
+  Evidence: `.local/verification/platform-cleanup-{red,store-red,store-green,collector-green}.log`.
+- Added actual listener checks for all cleanup series and whole-scrape failure
+  and recovery behind a blocked cleanup table. These and the full affected
+  regressions remain unverified: the listener-path build ran out of local disk,
+  and the subsequent disposable database readiness command stalled with Docker
+  unresponsive. Cleared only regenerable project build caches to restore space;
+  stopped the hung test clients. The disposable `dispatch-store-test-75246`
+  container may need removal when Docker responds again. At that stage, no final
+  verification or commit was claimed for this slice.
+  Evidence: `.local/verification/platform-cleanup-{paths,regression,gate}.log`.
+- After space recovery, `make test lint smoke`, integration-tagged vet for the
+  affected packages, and diff checks passed. Docker-backed listener execution
+  and full affected regressions still require a responsive daemon; this slice
+  remains uncommitted until those gates pass.
+  Evidence: `.local/verification/platform-cleanup-{gate,vet}.log`.
+- Follow-up verification linked the race-enabled integration test binaries for
+  store, telemetry, and server successfully with `-run '^$'`; no integration
+  tests ran in that check. This confirms the linker-space failure is resolved.
+  A bounded read-only Docker request still timed out after ten seconds. The
+  active context is the local Docker Desktop socket, so final runtime gates
+  remain blocked by the unresponsive daemon, pending restart approval.
+  Evidence: `.local/verification/platform-cleanup-integration-build.log`.
+- Completed the cleanup-metrics database/server gate using the already installed
+  PostgreSQL 17.9 on Darwin arm64. Each run used a fresh temporary cluster and
+  private Unix socket, with TCP disabled and fsync enabled; existing database
+  services and Docker were untouched. Test fixture environment was cleared so
+  no configured external storage or VM could be selected. Both temporary clusters
+  stopped cleanly and were removed.
+- Focused race-enabled store/telemetry/server paths passed in 6.066/1.416/4.642
+  seconds, including the actual listener's cleanup-table timeout, whole-scrape
+  failure, and recovery. Full store and telemetry regressions passed in
+  88.348/3.367 seconds. The server regression passed in 55.068 seconds with 32
+  Docker/Linux runtime tests explicitly excluded; unconfigured real-storage/VM
+  fixtures also self-skip. The initial selection missed a Docker-backed
+  publication helper and failed on the known daemon outage, preserved in the
+  earlier server log. The final scope log enumerates every exclusion.
+  Evidence: `.local/verification/platform-cleanup-native-{paths,regression,server-regression,server-final,server-final-scope}.log`.
+- Review checked count units, grace and protected-data boundaries, committed
+  snapshot semantics, fixed/private labels, shared query deadlines, empty counts,
+  and unchanged cleanup/execution authority. Existing unit/lint/smoke/vet gates
+  remain valid because only verification documentation changed after those runs.
+  The default Docker database fixture remains pinned to PostgreSQL 17.11; this
+  native 17.9 gate does not claim a full Docker-runtime/storage regression or
+  close R05. Transfer/log-gap and actual CPU/memory metrics remain open in R04,
+  along with request-limit/audit reconciliation. The full v0.1 goal remains open.

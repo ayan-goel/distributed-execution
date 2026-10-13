@@ -11,8 +11,8 @@ user-provided research results in `metrics.json`.
 The endpoint exports runtime metrics and durable queue, attempt, reservation,
 and recorded worker-health gauges, plus acquisition/renewal RPC latency and
 per-attempt queue-wait histograms, stale worker rejection counters, and durable
-attempt outcome/retry/lease-expiry totals. Transfer/log measurements,
-storage cleanup backlog, actual host CPU/memory monitoring, and the limit/audit
+attempt outcome/retry/lease-expiry totals and storage/metadata cleanup backlog.
+Transfer/log measurements, actual host CPU/memory monitoring, and the limit/audit
 reconciliation remain to be implemented.
 R04 remains incomplete until every required measurement has evidence.
 
@@ -55,6 +55,9 @@ and process metrics available on the host OS, plus these PostgreSQL gauges:
 | `dispatch_worker_slots` | Advertised slots or occupied reservation count |
 | `dispatch_expired_leases_pending` | Active attempts with expired leases awaiting fencing; excludes phase-only timeout and already reaped attempts |
 | `dispatch_attempt_cleanup_pending` | Attempts awaiting execution cleanup acknowledgement; storage retention cleanup is separate |
+| `dispatch_storage_cleanup_pending` | Five fixed classes of admitted deletion/abort targets awaiting confirmation |
+| `dispatch_cleanup_inventory_due` | Three fixed classes of sealed storage keys due for initial or repeat inventory |
+| `dispatch_metadata_compactions_pending` | Sealed standalone-job/whole-sweep scopes without a final compaction receipt |
 | `dispatch_platform_snapshot_timestamp_seconds` | Database timestamp at the start of the successful snapshot statement |
 
 Capacity includes all registered hosts, including offline/draining hosts; it is
@@ -311,6 +314,59 @@ and permanent failures, retry exhaustion, cancellation, phase/lease ordering,
 live takeover, event rollback, expiry while blocked on reference/counter locks,
 metadata compaction, bounded storage/labels, snapshot isolation, populated schema
 upgrade/downgrade, monitoring disabled at startup, and actual scrape/restart.
+
+## Cleanup backlog
+
+Cleanup gauges reconstruct committed progress from PostgreSQL, even when retention
+is disabled or storage is unavailable. They use the same snapshot, deadlines,
+failure handling, and private-label boundary as other durable gauges. They add no
+storage calls, lifecycle writes, migrations, or new deletion authority.
+
+`dispatch_storage_cleanup_pending{kind}` has five classes:
+
+| Kind | Counted unit |
+| --- | --- |
+| `artifact_versions` | Artifact tombstones without confirmed exact-version deletion |
+| `dataset_versions` | Explicitly removed dataset tombstones without confirmed deletion |
+| `multipart_aborts` | Discovered backend upload identities without confirmed abort |
+| `artifact_orphan_versions` | Discovered extra artifact versions without confirmed deletion |
+| `dataset_orphan_versions` | Discovered extra dataset versions without confirmed deletion |
+
+Artifact and removed-dataset counts include their two-minute grant grace. These
+are pending obligations, not immediately executable targets. Failed or uncertain
+storage/database acknowledgements remain pending; confirmed acknowledgements
+remove them. Registered datasets and protected accepted versions do not acquire
+orphan tombstones. Disabled projects remain included.
+
+Discovery is separate: `dispatch_cleanup_inventory_due{kind}` counts sealed keys
+with no scan record or a scan deadline at/before the snapshot clock. Kinds are
+`multipart`, `artifact_orphans`, and `dataset_orphans`; the last excludes keys
+still in post-seal grace. A failed scan remains due; a completed inventory defers
+the next scan for one minute. A partial inventory remains due. Pending deletions
+or aborts can exist while the next inventory is deferred.
+
+These metrics do not estimate undiscovered uploads/versions, object bytes, or
+objects that have not yet been admitted to retention. A bound multipart identity
+enters the abort count when the executor seeds its durable abort record. A known
+orphan version enters the version count when persisted as a candidate. Before
+discovery, its sealed key can already be counted as inventory due. Periodic scans
+can become due again after all known targets were acknowledged, and rediscovery
+can reopen a multipart abort. Do not sum keys, versions, uploads, and metadata
+scopes into an object count.
+
+`dispatch_metadata_compactions_pending` counts sealed scopes without the final
+compaction receipt. A whole sweep counts once, regardless of child count or
+remaining payload batches. Partial compaction stays pending; live/unsealed jobs
+are excluded. Logical compaction does not measure PostgreSQL disk reclamation.
+All nine series emit explicit zeros and reconstruct state after server restart.
+
+Tests cover grace, deletion/abort failure and retry, durable pending progress,
+inventory discovery/rescan, protected versions, disabled projects, partial/final
+metadata compaction, uncommitted acknowledgements, empty databases, fixed labels,
+and blocked cleanup reads through the actual metrics listener.
+The latest cleanup-metrics gate used isolated native PostgreSQL 17.9 instances;
+Docker-dependent runtime/storage tests remain separate release gates. The normal
+Docker database fixture is still pinned to PostgreSQL 17.11.
 
 ## Sources
 

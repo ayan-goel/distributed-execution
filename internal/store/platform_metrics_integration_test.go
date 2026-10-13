@@ -103,6 +103,16 @@ func TestPlatformSnapshotEmptyDatabaseAndUncommittedWorkerChanges(t *testing.T) 
 	if err != nil || len(s.Queue)+len(s.Attempts)+len(s.Workers) != 0 || s.Capacity != (WorkerCapacity{}) || s.Reserved != (WorkerCapacity{}) || s.AsOf.IsZero() {
 		t.Fatal("empty database did not emit a complete zero snapshot", s, err)
 	}
+	if len(s.StorageCleanup) != 5 || len(s.CleanupInventory) != 3 || s.MetadataCompactionsPending != 0 {
+		t.Fatal("empty database lost fixed cleanup classes", s)
+	}
+	for _, counts := range []map[string]int64{s.StorageCleanup, s.CleanupInventory} {
+		for _, count := range counts {
+			if count != 0 {
+				t.Fatal("empty database reported cleanup work", s)
+			}
+		}
+	}
 	pool, _, _, _ := leaseFixture(t)
 	tx, err := pool.Begin(ctx)
 	if err != nil {

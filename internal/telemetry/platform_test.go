@@ -20,6 +20,9 @@ func TestPlatformCollectorExportsFiniteLabelsAndRefreshesState(t *testing.T) {
 		Capacity:       store.WorkerCapacity{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384, Slots: 4},
 		Reserved:       store.WorkerCapacity{CPUMillis: 2000, MemoryMiB: 4096, ScratchMiB: 8192, Slots: 1},
 		CleanupPending: 1, ExpiredLeases: 2, DiskPressure: 1}
+	snapshot.StorageCleanup = map[string]int64{"artifact_versions": 3, "private-key": 99}
+	snapshot.CleanupInventory = map[string]int64{"dataset_orphans": 2, "private-key": 99}
+	snapshot.MetadataCompactionsPending = 1
 	collector := &platformCollector{ctx: context.Background(), load: func(context.Context) (store.PlatformSnapshot, error) { return snapshot, nil }}
 	handler := New(collector).Handler()
 	scrape := func() string {
@@ -50,21 +53,39 @@ func TestPlatformCollectorExportsFiniteLabelsAndRefreshesState(t *testing.T) {
 		`dispatch_expired_leases_total{reason="STARTUP_TIMEOUT"} 1`,
 		`dispatch_expired_leases_total{reason="WORKER_LOST"} 0`,
 		`dispatch_lifecycle_counters_start_time_seconds 50`,
+		`# TYPE dispatch_storage_cleanup_pending gauge`,
+		`dispatch_storage_cleanup_pending{kind="artifact_versions"} 3`,
+		`dispatch_storage_cleanup_pending{kind="dataset_versions"} 0`,
+		`dispatch_storage_cleanup_pending{kind="multipart_aborts"} 0`,
+		`dispatch_storage_cleanup_pending{kind="artifact_orphan_versions"} 0`,
+		`dispatch_storage_cleanup_pending{kind="dataset_orphan_versions"} 0`,
+		`dispatch_cleanup_inventory_due{kind="dataset_orphans"} 2`,
+		`dispatch_cleanup_inventory_due{kind="artifact_orphans"} 0`,
+		`dispatch_cleanup_inventory_due{kind="multipart"} 0`,
+		`dispatch_metadata_compactions_pending 1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatal("missing metric", want, body)
 		}
 	}
-	if strings.Contains(body, "private-project") || strings.Contains(body, "private-reason") {
+	if strings.Contains(body, "private-project") || strings.Contains(body, "private-reason") || strings.Contains(body, "private-key") {
 		t.Fatal("unbounded input became a label")
 	}
 	snapshot.Queue["QUEUED"] = 0
 	snapshot.Attempts = nil
+	snapshot.StorageCleanup = nil
+	snapshot.CleanupInventory = nil
+	snapshot.MetadataCompactionsPending = 0
 	if body = scrape(); !strings.Contains(body, `dispatch_queue_jobs{state="QUEUED"} 0`) || !strings.Contains(body, `dispatch_attempts{state="STARTING"} 0`) {
 		t.Fatal("old snapshot survived next scrape", body)
 	}
 	if !strings.Contains(body, `dispatch_attempts_finished_total{reason="NONE"} 3`) || !strings.Contains(body, `dispatch_retries_scheduled_total{reason="WORKER_LOST"} 2`) {
 		t.Fatal("repeated scrape changed durable totals", body)
+	}
+	for _, want := range []string{`dispatch_storage_cleanup_pending{kind="artifact_versions"} 0`, `dispatch_cleanup_inventory_due{kind="dataset_orphans"} 0`, `dispatch_metadata_compactions_pending 0`} {
+		if !strings.Contains(body, want) {
+			t.Fatal("completed cleanup remained in snapshot", want)
+		}
 	}
 }
 
