@@ -2,6 +2,7 @@
 
 use dispatch_protocol::v1::ObjectVersion;
 use dispatch_worker::dataset_download::DatasetDownloader;
+use dispatch_worker::metrics::WorkerMetrics;
 use ring::digest::{digest, SHA256};
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf};
 use tokio::{
@@ -74,7 +75,10 @@ async fn downloads_only_the_verified_version_into_a_private_file() {
     let root = root();
     let body = b"dataset archive bytes";
     let url = serve("200 OK", body).await;
-    let downloader = DatasetDownloader::new(true).unwrap();
+    let metrics = WorkerMetrics::default();
+    let downloader = DatasetDownloader::new(true)
+        .unwrap()
+        .with_metrics(metrics.clone());
     let destination = root.join("archive.tar");
     downloader
         .download(&object(body), &url, expiry(), &destination)
@@ -89,13 +93,20 @@ async fn downloads_only_the_verified_version_into_a_private_file() {
         .download(&object(body), &url, expiry(), &destination)
         .await
         .is_err());
+    assert!(metrics.render().contains(&format!(
+        "{{operation=\"dataset_download\"}} {}",
+        body.len()
+    )));
     fs::remove_dir_all(root).unwrap();
 }
 
 #[tokio::test]
 async fn corruption_and_redirects_leave_no_published_file() {
     let root = root();
-    let downloader = DatasetDownloader::new(true).unwrap();
+    let metrics = WorkerMetrics::default();
+    let downloader = DatasetDownloader::new(true)
+        .unwrap()
+        .with_metrics(metrics.clone());
     let destination = root.join("archive.tar");
     let url = serve("200 OK", b"changed!").await;
     assert!(downloader
@@ -110,6 +121,9 @@ async fn corruption_and_redirects_leave_no_published_file() {
         .is_err());
     assert!(!destination.exists());
     assert_eq!(fs::read_dir(&root).unwrap().count(), 0);
+    assert!(metrics
+        .render()
+        .contains("{operation=\"dataset_download\"} 8"));
     fs::remove_dir_all(root).unwrap();
 }
 

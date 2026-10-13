@@ -1,5 +1,6 @@
 //! Bounded artifact uploads using control-plane-issued capabilities.
 use crate::control::{valid_version, validate_create, validate_grant};
+use crate::metrics::{TransferOperation, WorkerMetrics};
 use dispatch_protocol::v1::{CreateUploadRequest, CreateUploadResponse, ObjectVersion};
 use reqwest::{
     header::{HeaderMap, HeaderName, HeaderValue, CONTENT_LENGTH, HOST},
@@ -51,6 +52,7 @@ pub struct TransferClient {
     allow_loopback_http: bool,
     multipart_threshold: u64,
     multipart_part_size: u64,
+    metrics: Option<WorkerMetrics>,
 }
 impl TransferClient {
     pub fn new(allow_loopback_http: bool) -> Result<Self, TransferError> {
@@ -94,7 +96,13 @@ impl TransferClient {
             allow_loopback_http,
             multipart_threshold: threshold,
             multipart_part_size: part_size,
+            metrics: None,
         })
+    }
+
+    pub fn with_metrics(mut self, metrics: WorkerMetrics) -> Self {
+        self.metrics = Some(metrics);
+        self
     }
 
     pub fn part_size_for(&self, size: u64) -> u64 {
@@ -158,6 +166,8 @@ impl TransferClient {
                 done: false,
                 file_size: declaration.size_bytes,
                 check_eof: true,
+                metrics: self.metrics.clone(),
+                operation: TransferOperation::ArtifactUpload,
             };
             let body = if declaration.size_bytes == 0 {
                 // HTTP may omit polling an empty body. Verify empty-file evidence
@@ -282,6 +292,8 @@ struct BodyState {
     done: bool,
     file_size: u64,
     check_eof: bool,
+    metrics: Option<WorkerMetrics>,
+    operation: TransferOperation,
 }
 async fn next_chunk(mut state: BodyState) -> Result<Option<(Vec<u8>, BodyState)>, std::io::Error> {
     if state.done {
@@ -311,6 +323,11 @@ async fn next_chunk(mut state: BodyState) -> Result<Option<(Vec<u8>, BodyState)>
         }
         state.done = true;
         state.verified.store(true, Ordering::Release);
+    }
+    // Count only bytes released to the HTTP body, including failed/repeated PUTs.
+    // Buffered transport work still cannot prove that the peer received them.
+    if let Some(metrics) = &state.metrics {
+        metrics.record(state.operation, bytes.len() as u64);
     }
     Ok(Some((bytes, state)))
 }

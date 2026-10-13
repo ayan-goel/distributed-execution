@@ -56,10 +56,15 @@ fn multipart_policy_selects_only_above_a_bounded_threshold() {
 async fn multipart_streams_exact_ranges_and_returns_checksum_bound_etags() {
     let mut bytes = vec![b'a'; 5 << 20];
     bytes.extend_from_slice(b"end");
-    let client = TransferClient::new(true).unwrap();
+    let metrics = WorkerMetrics::default();
+    let client = TransferClient::new(true)
+        .unwrap()
+        .with_metrics(metrics.clone());
+    let mut sent = 0;
     for number in 1..=2 {
         let offset = (number - 1) as usize * (5 << 20);
         let part = bytes[offset..(offset + (5 << 20)).min(bytes.len())].to_vec();
+        let part_len = part.len();
         assert_eq!(
             client
                 .hash_part(&declaration(), number, file(&bytes))
@@ -67,6 +72,9 @@ async fn multipart_streams_exact_ranges_and_returns_checksum_bound_etags() {
                 .unwrap(),
             hash(&part)
         );
+        assert!(metrics
+            .render()
+            .contains(&format!("{{operation=\"multipart_part\"}} {sent}")));
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let initial = initialized();
         let request = part_request(number, &part);
@@ -103,6 +111,13 @@ async fn multipart_streams_exact_ranges_and_returns_checksum_bound_etags() {
         assert_eq!(completed.sha256, request.sha256);
         assert_eq!(completed.etag, "\"stored-part\"");
         server.await.unwrap();
+        sent += part_len;
+        assert!(metrics
+            .render()
+            .contains(&format!("{{operation=\"multipart_part\"}} {sent}")));
+        assert!(metrics
+            .render()
+            .contains("{operation=\"artifact_upload\"} 0"));
     }
 }
 

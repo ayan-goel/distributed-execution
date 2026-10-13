@@ -7,6 +7,9 @@ rust-version.workspace = true
 [dependencies]
 bollard = { version = "=0.21.1", default-features = false, features = ["pipe"] }
 futures-util = "=0.3.34"
+http-body-util = "=0.1.5"
+hyper = { version = "=1.11.1", features = ["server", "http1"] }
+hyper-util = { version = "=0.1.20", features = ["tokio"] }
 libc = "=0.2.189"
 ring = "=0.17.14"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider", "stream"] }

@@ -1,6 +1,7 @@
 #![cfg(unix)]
 
 use dispatch_protocol::v1::{AttemptAuthority, CreateUploadRequest, CreateUploadResponse};
+use dispatch_worker::metrics::{MetricsListener, WorkerMetrics};
 use dispatch_worker::transfer::{TransferClient, TransferError};
 use std::{
     fs,
@@ -71,6 +72,16 @@ fn file(bytes: &[u8]) -> fs::File {
 
 #[tokio::test]
 async fn uploads_exact_bytes_and_requires_immutable_version() {
+    let metrics = WorkerMetrics::default();
+    let listener = MetricsListener::bind("127.0.0.1:0".parse().unwrap())
+        .await
+        .unwrap();
+    let address = listener.local_addr().unwrap();
+    let monitoring = tokio::spawn(listener.serve(metrics.clone()));
+    let client = TransferClient::new(true)
+        .unwrap()
+        .with_metrics(metrics.clone());
+    let mut sent = 0;
     for (header, valid) in [
         ("x-amz-version-id: version-1\r\n", true),
         ("", false),
@@ -108,10 +119,7 @@ async fn uploads_exact_bytes_and_requires_immutable_version() {
                 .await
                 .unwrap();
         });
-        let result = TransferClient::new(true)
-            .unwrap()
-            .put(&request(), &g, file(b"abc"))
-            .await;
+        let result = client.clone().put(&request(), &g, file(b"abc")).await;
         if valid {
             let object = result.unwrap();
             assert_eq!(object.key, g.object_key);
@@ -122,7 +130,29 @@ async fn uploads_exact_bytes_and_requires_immutable_version() {
             assert!(matches!(result, Err(TransferError::Version)));
         }
         server.await.unwrap();
+        sent += 3;
+        assert!(metrics
+            .render()
+            .contains(&format!("{{operation=\"artifact_upload\"}} {sent}")));
     }
+    let scraped = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(3))
+        .build()
+        .unwrap()
+        .get(format!("http://{address}/metrics"))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    assert!(scraped.contains(
+        "dispatch_worker_transfer_payload_bytes_total{operation=\"artifact_upload\"} 12"
+    ));
+    assert!(!scraped.contains("secret") && !scraped.contains("00000000-0000-0000"));
+    monitoring.abort();
+    let _ = monitoring.await;
 }
 
 #[tokio::test]

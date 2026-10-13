@@ -124,6 +124,8 @@ impl TransferClient {
                 done: false,
                 file_size: declaration.size_bytes,
                 check_eof: request.number == declaration.part_count,
+                metrics: self.metrics.clone(),
+                operation: TransferOperation::MultipartPart,
             };
             // Hash the range again during PUT. Mutations after preparation must
             // never turn a saved part identity into different uploaded bytes.

@@ -5419,3 +5419,55 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   limit/audit reconciliation, dedicated-Linux faults, benchmarks, and the other
   [release deliverables](release-checklist.md) remain open; v0.1 is not complete.
   Evidence: `.local/verification/platform-log-{gate,vet}.log`.
+
+### R04i — Worker transfer payload monitoring (2026-10-12)
+
+- Added optional `metrics_listen` to worker configuration, disabled when omitted
+  or null. It accepts literal loopback addresses only. The process-owned HTTP/1
+  listener exposes fixed/private Prometheus series, with one active connection,
+  32 headers, an 8 KiB parser buffer, and a two-second whole-connection deadline.
+  Unknown paths, unsupported methods, and declared GET bodies are rejected;
+  responses disable caching/sniffing. No per-request tasks are spawned.
+- Added `dispatch_worker_transfer_payload_bytes_total{operation}` for single-part
+  artifact uploads, multipart parts, and dataset downloads, plus a worker metric
+  epoch timestamp. Counters observe bytes yielded to HTTP or read from HTTP,
+  including repeated/failed attempts, and share atomic state across transfer
+  clones. They exclude local pre-hashing/cache reuse and never establish peer
+  receipt, exact wire traffic, storage verification, or accepted job results.
+  No protocol, database schema, lease, journal, or storage-authority contract changed.
+- Worker binding occurs before journal/runtime initialization. Binding errors
+  are generic; startup failure/cancellation closes the endpoint. The production
+  agent startup test uses a private disposable Unix socket that stalls Docker's
+  version request, proving that metrics stay available without runtime readiness.
+  An agent test exposed stack overflow from composing its large execution future;
+  heap-pinning it fixed the failure under normal stack defaults. The same tests
+  verify monitoring shutdown on cancellation, startup failure, and bind conflicts.
+- Reused already locked Hyper 1.11.1, hyper-util 0.1.20, and http-body-util 0.1.5
+  as direct pinned dependencies; no package versions changed. Offline compilation
+  passed. Exact local crate sources verified the header/buffer APIs and MIT
+  licenses; the [worker metric contract](worker-metrics.md) links the official
+  Hyper/reqwest patterns and documents payload boundaries, reset/precision limits,
+  backlog behavior, and deployment privacy.
+- Red checks established missing configuration, listener API, and dataset byte
+  observations. The first stream check hit sandbox listener denial; its escalated
+  loopback run then exposed the missing counter values. Endpoint checks also
+  caught a test-client crypto-provider initialization omission and a private test
+  helper reference; both fixtures were corrected without changing production TLS
+  or widening journal APIs. Intermediate failures remain in the verification logs.
+  Evidence: `.local/verification/worker-transfer-metrics-{config-red,stream-red,stream-red-localhost,listener-red,paths,paths-final,paths-green}.log`.
+- Focused production-path checks passed after the heap fix: agent startup/binding,
+  single/multipart uploads, corrupted and reused dataset downloads, and the actual
+  HTTP metric endpoint. A shared upload counter remains correct across client
+  clones and missing/invalid version replies, and is scraped over HTTP without
+  capability/identity disclosure. Multipart pre-hashing adds no payload bytes.
+  Evidence: `.local/verification/worker-transfer-metrics-{config-green,counter-green,stream-green,paths-heap}.log`.
+- `make test lint smoke` passed, including Go race checks, protocol checks, all
+  201 enabled Rust tests, strict Clippy/format checks, and all three binary smoke
+  checks. Four explicitly ignored Rust runtime tests remain excluded; no real
+  Docker/S3/dedicated-Linux gate or benchmark performance target is claimed.
+  The final gate also covers oversized/excessive headers and agent startup failure.
+  Review checked payload units, observer placement, replay/cache exclusions,
+  bounded/private series, listener ownership, default-off behavior, dependency
+  scope, and unchanged execution authority. Host CPU/memory monitoring and
+  request-limit/audit reconciliation remain in R04; the full v0.1 goal stays open.
+  Evidence: `.local/verification/worker-transfer-metrics-{build,gate}.log`.

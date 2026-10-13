@@ -79,3 +79,130 @@ fn worker_multipart_configuration_bounds_threshold_and_part_size() {
         assert!(AgentConfig::decode(&serde_json::to_vec(&value).unwrap()).is_err());
     }
 }
+
+#[test]
+fn worker_metrics_configuration_accepts_only_literal_loopback_addresses() {
+    for address in ["127.0.0.1:9091", "[::1]:9091", "127.0.0.1:0"] {
+        let mut value = config();
+        value["metrics_listen"] = serde_json::json!(address);
+        assert!(AgentConfig::decode(&serde_json::to_vec(&value).unwrap()).is_ok());
+    }
+    for address in [
+        "0.0.0.0:9091",
+        "[::]:9091",
+        "192.0.2.1:9091",
+        "localhost:9091",
+        "",
+        "127.0.0.1:65536",
+    ] {
+        let mut value = config();
+        value["metrics_listen"] = serde_json::json!(address);
+        assert!(AgentConfig::decode(&serde_json::to_vec(&value).unwrap()).is_err());
+    }
+}
+
+#[tokio::test]
+async fn metrics_bind_failure_precedes_worker_state_and_runtime_access() {
+    let occupied = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mut value = config();
+    value["metrics_listen"] = serde_json::json!(occupied.local_addr().unwrap().to_string());
+    let config = AgentConfig::decode(&serde_json::to_vec(&value).unwrap()).unwrap();
+    let error = dispatch_worker::agent::run_development(config)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, dispatch_worker::agent::AgentError::Metrics));
+    assert_eq!(error.to_string(), "worker metrics listener unavailable");
+}
+
+#[tokio::test]
+async fn failed_worker_startup_closes_its_metrics_listener() {
+    let reserved = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = reserved.local_addr().unwrap();
+    drop(reserved);
+    let mut value = config();
+    value["metrics_listen"] = serde_json::json!(address.to_string());
+    let config = AgentConfig::decode(&serde_json::to_vec(&value).unwrap()).unwrap();
+    assert!(matches!(
+        dispatch_worker::agent::run_development(config).await,
+        Err(dispatch_worker::agent::AgentError::File)
+    ));
+    assert!(tokio::net::TcpStream::connect(address).await.is_err());
+}
+
+#[tokio::test]
+async fn agent_metrics_remain_available_during_stalled_runtime_startup_and_close_on_cancel() {
+    use std::{
+        fs,
+        os::unix::fs::{DirBuilderExt, PermissionsExt},
+        path::PathBuf,
+        time::{Duration, SystemTime, UNIX_EPOCH},
+    };
+    struct Fixture(PathBuf);
+    impl Drop for Fixture {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let path = PathBuf::from("/tmp").join(format!(
+        "dm-{}-{}",
+        std::process::id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
+    let root = Fixture(path.canonicalize().unwrap());
+    let mut value = config();
+    for field in ["journal_dir", "workspace_root"] {
+        let path = root.0.join(field);
+        fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
+        value[field] = serde_json::json!(path);
+    }
+    for field in ["ca_cert", "client_cert", "client_key"] {
+        let path = root.0.join(field);
+        fs::write(&path, b"fixture only; no control connection is made").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+        value[field] = serde_json::json!(path);
+    }
+    let runtime_path = root.0.join("docker.sock");
+    let runtime = tokio::net::UnixListener::bind(&runtime_path).unwrap();
+    value["docker_socket"] = serde_json::json!(runtime_path);
+    let reserved = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = reserved.local_addr().unwrap();
+    drop(reserved);
+    value["metrics_listen"] = serde_json::json!(address.to_string());
+    let config = AgentConfig::decode(&serde_json::to_vec(&value).unwrap()).unwrap();
+    let agent = tokio::spawn(dispatch_worker::agent::run_development(config));
+    // Accept without replying to Docker's version request. This proves the real
+    // agent startup branch keeps monitoring independent of runtime availability.
+    let (pending, _) = tokio::time::timeout(Duration::from_secs(3), runtime.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(2))
+        .build()
+        .unwrap();
+    let response = client
+        .get(format!("http://{address}/metrics"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    assert!(response
+        .text()
+        .await
+        .unwrap()
+        .contains("{operation=\"dataset_download\"} 0"));
+    agent.abort();
+    assert!(agent.await.unwrap_err().is_cancelled());
+    assert!(client
+        .get(format!("http://{address}/metrics"))
+        .send()
+        .await
+        .is_err());
+    drop(pending);
+}

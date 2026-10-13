@@ -13,8 +13,9 @@ and recorded worker-health gauges, plus acquisition/renewal RPC latency and
 per-attempt queue-wait histograms, stale worker rejection counters, and durable
 attempt outcome/retry/lease-expiry totals, storage/metadata cleanup backlog, and
 retained log-gap/completeness evidence.
-Transfer measurements, actual host CPU/memory monitoring, and the limit/audit
-reconciliation remain to be implemented.
+Transfer payload counters use a separate optional [worker endpoint](worker-metrics.md)
+because payloads go directly between workers and storage. Actual host CPU/memory
+monitoring and the limit/audit reconciliation remain to be implemented.
 R04 remains incomplete until every required measurement has evidence.
 
 ## Listener boundary

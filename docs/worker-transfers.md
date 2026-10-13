@@ -14,6 +14,10 @@ authority, or complete an attempt. The journal and delivery path below now manag
 durable output evidence. The execution loop chooses multipart above its configured
 threshold; existing journaled declarations keep their saved plan on retry.
 
+The optional [worker metrics endpoint](worker-metrics.md) counts HTTP payload
+bytes at the streaming boundaries, including repeated/failed transfer attempts.
+It does not infer throughput from artifact declarations or count local hashing.
+
 ## Journaled output delivery
 
 First call `AsyncJournal::prepare_output` with a declared output's name, size, and

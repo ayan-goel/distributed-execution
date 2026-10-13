@@ -108,8 +108,9 @@ An optional loopback [Prometheus endpoint](docs/platform-metrics.md) exposes
 server runtime/process metrics and durable queue, attempt, reservation, and worker
 health counts, durable attempt/retry/lease-expiry totals, stale worker rejection
 counters, cleanup backlog, retained log-gap/completeness evidence, and acquisition,
-lease-renewal, and per-attempt queue-wait histograms. Transfer and actual CPU/memory
-monitoring remain in progress.
+lease-renewal, and per-attempt queue-wait histograms. An optional
+[worker endpoint](docs/worker-metrics.md) measures transfer payload throughput.
+Actual worker CPU/memory monitoring remains in progress.
 Remaining deployment and release gates are tracked in the
 [release checklist](docs/release-checklist.md).
 

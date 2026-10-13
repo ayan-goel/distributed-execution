@@ -1,6 +1,7 @@
 //! Bounded, version-pinned dataset archive download.
 
 use crate::dataset_staging::{rename_noreplace, StageError};
+use crate::metrics::{TransferOperation, WorkerMetrics};
 use dispatch_protocol::v1::ObjectVersion;
 use reqwest::Url;
 use ring::digest::{Context, SHA256};
@@ -45,6 +46,7 @@ impl Drop for PendingFile {
 pub struct DatasetDownloader {
     client: reqwest::Client,
     allow_loopback_http: bool,
+    metrics: Option<WorkerMetrics>,
 }
 
 impl DatasetDownloader {
@@ -70,7 +72,13 @@ impl DatasetDownloader {
         Ok(Self {
             client,
             allow_loopback_http,
+            metrics: None,
         })
+    }
+
+    pub fn with_metrics(mut self, metrics: WorkerMetrics) -> Self {
+        self.metrics = Some(metrics);
+        self
     }
 
     pub async fn download(
@@ -135,6 +143,11 @@ impl DatasetDownloader {
                 .await
                 .map_err(|_| DownloadError::Transport)?
             {
+                // Received bytes consumed network/HTTP work even if digest,
+                // length, local disk, or publication checks subsequently fail.
+                if let Some(metrics) = &self.metrics {
+                    metrics.record(TransferOperation::DatasetDownload, chunk.len() as u64);
+                }
                 total = total
                     .checked_add(chunk.len() as u64)
                     .filter(|count| *count <= object.size_bytes)

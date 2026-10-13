@@ -7,6 +7,7 @@ use crate::{
     finalization::FinalizationError,
     journal::{new_uuid, AsyncJournal, Journal, JournalError, JournalLimits},
     launch::ExecutionError,
+    metrics::{MetricsListener, WorkerMetrics},
     runtime::{DockerRuntime, RecoveryRuntime, RuntimeError},
     supervisor::{AuthorityController, StopReason},
 };
@@ -35,6 +36,7 @@ pub enum AgentError {
     Configuration,
     File,
     Task,
+    Metrics,
     Journal(JournalError),
     Control(ClientError),
     Runtime(RuntimeError),
@@ -49,6 +51,7 @@ impl fmt::Display for AgentError {
             Self::Configuration => f.write_str("invalid worker configuration"),
             Self::File => f.write_str("worker local state or credential file unavailable"),
             Self::Task => f.write_str("worker blocking task failed"),
+            Self::Metrics => f.write_str("worker metrics listener unavailable"),
             Self::Journal(e) => e.fmt(f),
             Self::Control(e) => e.fmt(f),
             Self::Runtime(e) => e.fmt(f),
@@ -127,6 +130,8 @@ pub struct AgentConfig {
     #[serde(default = "default_multipart_part_mib")]
     multipart_part_mib: u64,
     execution_slots: u32,
+    #[serde(default)]
+    metrics_listen: Option<std::net::SocketAddr>,
     #[serde(deserialize_with = "crate::execution::unique_map")]
     labels: BTreeMap<String, String>,
 }
@@ -150,6 +155,9 @@ impl AgentConfig {
             || !(5..=64).contains(&config.multipart_threshold_mib)
             || !(5..=config.multipart_threshold_mib).contains(&config.multipart_part_mib)
             || !(1..=1000).contains(&config.execution_slots)
+            || config
+                .metrics_listen
+                .is_some_and(|address| !address.ip().is_loopback())
             || [
                 &config.ca_cert,
                 &config.client_cert,
@@ -295,6 +303,33 @@ pub fn initialize_scratch(config: &AgentConfig) -> Result<(), AgentError> {
 }
 
 async fn run_profile(config: AgentConfig, strict: bool) -> Result<(), AgentError> {
+    let Some(address) = config.metrics_listen else {
+        return Box::pin(run_worker(config, strict, None)).await;
+    };
+    let listener = MetricsListener::bind(address)
+        .await
+        .map_err(|_| AgentError::Metrics)?;
+    let address = listener.local_addr().map_err(|_| AgentError::Metrics)?;
+    let metrics = WorkerMetrics::default();
+    println!(
+        "{}",
+        serde_json::json!({"event":"metrics_listening","address":address})
+    );
+    // Own both futures together: startup failure/cancellation closes monitoring,
+    // and listener failure cannot leave an apparently healthy orphaned endpoint.
+    // Heap-pin the large execution future so composition stays within Tokio's
+    // normal thread stacks, including unoptimized test builds.
+    tokio::select! {
+        result = Box::pin(run_worker(config, strict, Some(metrics.clone()))) => result,
+        _ = listener.serve(metrics.clone()) => Err(AgentError::Metrics),
+    }
+}
+
+async fn run_worker(
+    config: AgentConfig,
+    strict: bool,
+    metrics: Option<WorkerMetrics>,
+) -> Result<(), AgentError> {
     let prepared = config.clone();
     let (journal, saved, workspaces, ca, cert, key) = tokio::task::spawn_blocking(move || {
         let root = workspace(&prepared.workspace_root)?;
@@ -382,6 +417,7 @@ async fn run_profile(config: AgentConfig, strict: bool) -> Result<(), AgentError
                 session_id: &session_id,
                 runtime: &runtime,
                 journal: &journal,
+                metrics,
             },
             &mut acquisition_client,
             ready_rx,

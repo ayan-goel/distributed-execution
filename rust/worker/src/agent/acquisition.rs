@@ -24,6 +24,7 @@ pub(super) struct ExecutionContext<'a> {
     pub session_id: &'a str,
     pub runtime: &'a DockerRuntime,
     pub journal: &'a AsyncJournal,
+    pub metrics: Option<WorkerMetrics>,
 }
 
 struct InputServices<'a> {
@@ -42,13 +43,17 @@ pub(super) async fn acquire_and_run(
         worker_id: context.config.worker_id.clone(),
         session_id: context.session_id.to_owned(),
     };
-    let transfers = TransferClient::with_multipart(
+    let mut transfers = TransferClient::with_multipart(
         true,
         context.config.multipart_threshold_mib << 20,
         context.config.multipart_part_mib << 20,
     )
     .map_err(|_| AgentError::Configuration)?;
-    let downloader = DatasetDownloader::new(true).map_err(|_| AgentError::Configuration)?;
+    let mut downloader = DatasetDownloader::new(true).map_err(|_| AgentError::Configuration)?;
+    if let Some(metrics) = &context.metrics {
+        transfers = transfers.with_metrics(metrics.clone());
+        downloader = downloader.with_metrics(metrics.clone());
+    }
     while !*ready.borrow_and_update() {
         ready.changed().await.map_err(|_| AgentError::Task)?;
     }
