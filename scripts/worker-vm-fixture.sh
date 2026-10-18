@@ -71,6 +71,22 @@ case "$action" in
         ids=$(docker ps -aq --filter "label=dev.dispatch.worker=$(cat "$root/worker-id")")
         test -z "$ids" && test ! -e "$root/fs/work/$attempt"
         ;;
+    pressure-fill|pressure-release)
+        # Fault injection is confined to this disposable loop filesystem. A
+        # fixed 180 MiB allocation must never fill the VM root or Docker storage.
+        device=$(cat "$root/device")
+        test "$(findmnt -n -o SOURCE --mountpoint "$root/fs")" = "$device"
+        test "$(losetup -n -O BACK-FILE "$device")" = "$root/disk"
+        file="$root/fs/work/.test-pressure"
+        if test "$action" = pressure-fill; then
+            test ! -e "$file" && test ! -L "$file"
+            dd if=/dev/zero of="$file" bs=1M count=180 conv=fsync status=none
+        else
+            test -f "$file" && test ! -L "$file" && test "$(stat -c %u "$file")" = 0
+            rm -- "$file"
+            sync -f "$root/fs"
+        fi
+        ;;
     cleanup)
         # Failed inventory or removal retains the mount and allocator evidence.
         # Only the unpredictable enrolled identity in this fixture is a target.

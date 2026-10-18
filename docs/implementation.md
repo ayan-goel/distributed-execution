@@ -5899,3 +5899,21 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/linux-vm-return-and-partition-vet.log`. R05's remaining
   dependency/server outages, disk pressure, live quota loss and runtime cases
   remain open; no production code or protocol changed.
+
+### R05h — Strict Linux disk-pressure admission and recovery (2026-10-18)
+
+- Added a bounded injection on only the fixture's new 256 MiB loop filesystem.
+  A fixed 180 MiB file lowers available space below the worker's admission margin;
+  the script verifies both mounted loop identity and backing file first. Removal
+  targets only that root-owned regular file. VM-root/Docker storage are untouched.
+- Actual healthy strict-quota worker reports disk pressure and QUARANTINED. A CLI
+  job remains QUEUED with no attempts/reservations; two new authenticated mTLS
+  acquisition requests explicitly return WORKER_NOT_READY. Removing the pressure
+  file restores successful execution on the same worker/session without restart.
+- Red run established the missing injection operation; green actual race test
+  passed in 11.33 seconds. Tagged vet, formatting, shell syntax and diff checks
+  passed. Review covered bounded writes, filesystem ownership, unchanged strict
+  health, genuine acquisition refusal and same-session recovery. No production
+  code/protocol changed. Logs: `.local/verification/linux-vm-disk-pressure-{red,green,vet}.log`.
+  Full ENOSPC during log spooling/transfers and their explicit failure status remain
+  open; this slice closes only low-space admission/recovery.

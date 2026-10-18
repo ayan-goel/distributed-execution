@@ -54,7 +54,7 @@ the exact fault is not yet established by the consolidated release audit.
 | S3 unavailable | Open: interrupt actual storage availability; verify bounded spool/retry and finalization failure/deadline |
 | Cancellation races completion | Recorded: both commit orders, real running/pre-launch/finalizing cancellation; consolidate race/replay evidence |
 | Completion reply lost | Recorded: identical replay and journal recovery; confirm fault injected after commit, before response |
-| Worker disk fills | Open: real dedicated-VM pressure, acquisition stops, bounded logs, explicit transfer failure and status |
+| Worker disk fills | [Strict VM low-space admission/recovery](project-quotas.md#disk-pressure-admission-gate) passes: pressure quarantines the worker and fresh acquisitions leave work unassigned; full ENOSPC during logs/transfers and explicit failure status remain open |
 | Server restarts | Open: restart actual server with queued and unexpired active work; preserve history and resume reaping |
 
 The §21.3 dedicated-VM runtime gate now verifies actual OOM versus application

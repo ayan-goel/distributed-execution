@@ -205,3 +205,24 @@ The implementation follows Linux's [quota syscall contract](https://www.man7.org
 and [quota UAPI](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/quota.h).
 Attribute protection follows Linux's [user namespace checks](https://github.com/torvalds/linux/blob/v6.12/fs/ioctl.c#L569-L579).
 VM initialization uses cloud-init's [NoCloud datasource](https://docs.cloud-init.io/en/latest/reference/datasources/nocloud.html).
+## Disk-pressure admission gate
+
+`TestIndependentLinuxWorkerDiskPressureStopsAdmissionAndRecovers` allocates a fixed
+180 MiB file on the disposable 256 MiB scratch filesystem, outside job quota
+directories. The injection verifies the mount's loop device and backing file
+before writing; it never fills the VM root or Docker storage. Existing strict
+enforcement remains healthy while the worker reports disk pressure and QUARANTINED.
+
+After CLI submission, fresh authenticated acquisition RPCs return WORKER_NOT_READY.
+The job stays QUEUED with no attempt or reservation. Removing only the owned
+pressure file restores execution on that same worker/session without restart.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerDiskPressureStopsAdmissionAndRecovers$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The race-enabled case passed on 2026-10-18 in 11.33 seconds. Evidence:
+`.local/verification/linux-vm-disk-pressure-green.log`. This proves low-space
+admission/recovery, not ENOSPC during active log spooling or artifact transfers;
+those remain open in R05.
