@@ -5981,3 +5981,20 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   kernel evidence and scoped recovery. No production code or protocol changed.
   Logs: `.local/verification/linux-vm-full-disk-{red,green,vet}.log`. ENOSPC during
   active log spooling and input/output transfer failure handling remains open.
+
+### R05j.2 — Verified storage-front fixture for transfer faults (2026-10-18)
+
+- Added a private loopback streaming proxy to the actual disposable versioned
+  storage service. It preserves signed Host/headers and object bytes, disables
+  ambient proxies/compression, and redacts proxy/hook errors. The strict VM keeps
+  using its normal SSH-forwarded signed origin, never a fabricated input version.
+  An atomic request hook will position the next disk fault after transfer starts.
+- Actual CLI registration, strict VM input staging/container execution, accepted
+  output publication and verified CLI download passed through the front in 1.79
+  seconds with race detection. Downloaded bytes equal the registered source and
+  refer to the accepted attempt/exact version. Tagged vet, formatting and diff
+  checks passed. Review covered loopback-only origin, SigV4 Host preservation,
+  streaming bounds, explicit credentials and error redaction. No production code
+  or public API changed. Logs:
+  `.local/verification/linux-vm-storage-proxy-{baseline,vet}.log`. This qualifies
+  the injection fixture; actual full-disk transfer failure remains the next gate.
