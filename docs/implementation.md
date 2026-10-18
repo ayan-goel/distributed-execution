@@ -6750,3 +6750,31 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Updated rollback scope/inventory and the contract audit. Production behavior
   did not change. Cancellation/phase write coverage and the remaining operation
   inventory/evidence reconciliation keep R06 and the whole v0.1 goal active.
+
+### R06i — Cancellation write/commit rollback from all mutable states (2026-10-18)
+
+- Added 12 real PostgreSQL cases: intent UPDATE, event INSERT, audit INSERT and
+  deferred Commit from QUEUED, RETRY_WAIT and ACTIVE. Exception details must
+  independently show the correct pending state/intent/sequence/event/audit prefix;
+  complete rows from all fixture-schema application tables survive failure.
+- Retry permits only intended target state/intent/event sequence/terminal-clock
+  changes plus one event and audit. Attempts, reservations, authority, workers,
+  immutable job fields and unrelated jobs remain unchanged. Existing API audit
+  history is produced through IssueToken (raw token discarded), so preservation
+  is not tested against an empty table. Prior histories remain byte-identical.
+- The initial test incorrectly required identical QueueDiagnostics.AsOf samples.
+  GetJob deliberately reads fresh DB time. The revised test bounds each sample
+  to its request's fixed database window and compares all remaining diagnostic
+  content strictly, alongside unchanged stored rows. Terminal/event/audit clocks
+  also use the request window. Review prompted seeded audit history and those
+  clock checks; the reconciled review found no substantive issues.
+- The reviewed race run, including existing state/replay/event-failure and
+  cancellation/completion contention tests, passed in 7.296 seconds. A test-only
+  overlay with the intent fault disabled fails for the expected missing-boundary
+  reason. Final lint passed; the earlier repository test/lint/smoke gate in this
+  turn passed. This slice changes only integration tests and documentation.
+  Evidence: `.local/verification/r06-cancel-rollback-{initial,green,final,reviewed,control,lint}.log`.
+- RETRY_WAIT fixture setup accelerates a private lease and invokes real reaping;
+  no natural expiry or physical worker-stop proof is claimed. Updated rollback
+  scope/inventory and the contract audit. Phase reports and the remaining core
+  write inventories/evidence reconciliation keep R06 and the full release active.

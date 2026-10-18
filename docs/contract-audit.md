@@ -135,8 +135,9 @@ The following independently exercised paths extend that evidence:
    also passes with a prior range, same-request recovery and continued sequencing.
    [Single-job admission](transaction-rollback.md#single-job-admission) now passes its six
    write/commit cases with original/resolved hash separation and same-key recovery.
-   The remaining inventory names cancellation and phase write/commit boundaries,
-   followed by the other core operations.
+   [Cancellation](transaction-rollback.md#cancellation-intent) now passes all four
+   write/commit boundaries from QUEUED/RETRY_WAIT/ACTIVE (12 cases). Phase-report
+   boundaries and the other core-operation inventories remain open.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.
