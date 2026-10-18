@@ -341,6 +341,31 @@ issues; cross-model review was skipped in this autonomous run. Faults require th
 disposable schema. Setup uses approved database takeover, not naturally expired
 leases or actual containers; physical cleanup remains covered by runtime gates.
 
+## Operator takeover approval
+
+`TestTakeoverApprovalRollsBackEachWriteAndDeferredCommit` faults the approval
+INSERT, audit INSERT and deferred Commit. Each fault is scoped to the exact
+worker/from/to approval. Exception details must expose the expected unused
+approval/audit prefix without creating a replacement session. Complete pending
+attempt, reservation, session, worker and job rows must equal their original
+snapshots; counts alone cannot hide a changed lease or reserved resource amount.
+Every application row must also survive the failed transaction.
+
+The fixture has two live assignments, queued work and another worker's existing
+approval/audit. Recovery appends exactly one unused approval and one null-credential
+operator audit with the correct identity and DB-bounded times. All prior rows and
+other application tables remain unchanged. Exact replay is inert; a different
+replacement UUID conflicts without stored mutation. Approval itself does not
+fence a session or grant new execution authority.
+
+Evidence: `.local/verification/r06-takeover-approval-rollback-{initial,final,reviewed,control,control-final,repository,lint}.log`.
+The final race regression run covers takeover, recovery and registration. Review
+prompted the exact audit predicate and full pending authority-row comparisons;
+the reconciled review found no remaining substantive gaps. An overlay disabling
+the approval fault fails for the intended missing-boundary reason. Cross-model
+review was skipped in this autonomous run. Faults require the isolated schema;
+executing replacement/fencing and physical cleanup remain separate gates.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -359,7 +384,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Acquisition diagnostics | each sampled blocker INSERT or ring-slot UPDATE before assignment/no-work writes | Both branches and all later assignment/no-work write/commit boundaries explicitly faulted (13 cases); exact pending prefix, evicted-row restoration, retained/fresh history preservation and recovery/replay checked |
 | New session and registration alias | session INSERT, worker capacity/readiness UPDATE, registration history INSERT, audit INSERT, commit; alias INSERT/commit on an existing session | All five first-session boundaries plus alias/commit while REGISTERING and READY explicitly faulted (nine cases); exact claims/hash/history recovery and inert/conflicting replay checked. Takeover fencing is separate |
 | Heartbeat and predecessor cleanup | each released reservation/attempt cleanup flag, session sequence, worker readiness/clock, conditional audit, commit | All eight occurrences in a two-predecessor cleanup plus three ordinary-refresh boundaries explicitly faulted (11 cases); exact recovery, audit presence/absence, immutable authority and inert/conflicting replay checked |
-| Operator takeover approval | approval INSERT, worker audit INSERT, commit | Source inventory established; deliberate write/commit faults still need reconciliation. Executing the subsequent takeover/fencing is a separate transaction |
+| Operator takeover approval | approval INSERT, worker audit INSERT, commit | All three boundaries explicitly faulted; pending complete authority rows, full rollback, unused approval/audit recovery and inert/conflicting replay checked. Executing replacement/fencing is separate |
 
 Other core operations have named event/history/manifest rollback tests in the
 [contract audit](contract-audit.md), but their exact write inventories also require

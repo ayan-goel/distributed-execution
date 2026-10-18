@@ -6964,3 +6964,28 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   natural lease-expiry claim. Production behavior did not change. Updated rollback
   and contract scope; operator-approval/fencing and remaining operation/evidence
   inventories keep R06 and the full release active.
+
+### R06q — Operator takeover-approval write/commit rollback (2026-10-18)
+
+- Added three real PostgreSQL cases: approval INSERT, audit INSERT and deferred
+  Commit. The fixture contains two live assignments, queued work and another
+  worker's preexisting approval/audit. Exceptions expose the expected unused
+  approval/audit prefix, current unfenced session and absent replacement session.
+- Review identified that the audit predicate did not select the exact approval
+  and pending active/reservation counts could conceal changed row values. The
+  revised predicate requires worker/from/to; exception details now compare complete
+  attempts/reservations/sessions/workers/jobs against baseline snapshots. Every
+  application row also survives rollback. Reconciled review found no remaining gaps.
+- Same-request recovery appends exactly one unused approval and null-credential
+  operator audit with exact identity and DB-bounded times. Prior rows and all other
+  tables remain strict. Exact replay is inert; a conflicting replacement UUID
+  cannot reuse the approval or mutate state. Approval grants no execution authority.
+- Initial cases passed in 2.668 seconds; takeover/recovery/registration race
+  regressions passed in 7.299 seconds. The strengthened three-case gate passed in
+  2.470 seconds. An overlay disabling the approval fault fails for the intended
+  missing-boundary reason. Repository test/lint/smoke and final lint passed.
+  Cross-model review was skipped in this autonomous run. Evidence:
+  `.local/verification/r06-takeover-approval-rollback-{initial,final,reviewed,control,control-final,repository,lint}.log`.
+- Updated rollback/contract scope. Production behavior did not change. Actual
+  replacement/fencing writes and remaining operation/evidence inventories keep
+  R06 and the entire release active; this fixture claims no runtime cleanup proof.

@@ -150,8 +150,10 @@ The following independently exercised paths extend that evidence:
    pass nine cases with exact claims/hash/history recovery and unchanged alias
    readiness/clock. [Heartbeat cleanup/refresh](transaction-rollback.md#heartbeat-cleanup-and-refresh)
    passes 11 cases with exact sequence/hash/readiness, preserved authority/history
-   and expected audit presence/absence. Operator approval, takeover fencing and
-   the other core-operation inventories remain open.
+   and expected audit presence/absence. [Operator approval](transaction-rollback.md#operator-takeover-approval)
+   passes all three boundaries with exact pending authority-row preservation and
+   unused approval/audit recovery. Takeover fencing and the other core-operation
+   inventories remain open.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.
