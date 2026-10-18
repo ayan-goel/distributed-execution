@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,16 +13,20 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 )
 
 var fixtureUUID = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
 var fixtureContainer = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var fixtureStart = regexp.MustCompile(`/containers/([a-f0-9]{64})/start$`)
 var errDropCreateReply = errors.New("drop committed fixture create reply")
+var errDropStartReply = errors.New("drop committed fixture start reply")
 
 type runtimeFaultState struct {
 	CreateRequests, CreateCommitted, StartsRejected, StartsForwarded int
 	DroppedCreateReplies                                             int
+	StartsCommitted, DroppedStartReplies                             int
+	StartExitedBeforeDrop                                            bool
 	ContainerID                                                      string
 }
 
@@ -42,7 +47,7 @@ func configureRuntimeFaults(proxy *httputil.ReverseProxy, root string) (*runtime
 		return nil, err
 	}
 	p := &runtimeFaultProxy{proxy: proxy, root: root, mode: strings.TrimSpace(string(mode)), worker: strings.TrimSpace(string(worker))}
-	if p.mode != "pass" && p.mode != "reject-start" && p.mode != "drop-create-reply" || !fixtureUUID.MatchString(p.worker) {
+	if p.mode != "pass" && p.mode != "reject-start" && p.mode != "drop-create-reply" && p.mode != "drop-start-reply" || !fixtureUUID.MatchString(p.worker) {
 		return nil, os.ErrInvalid
 	}
 	if err := p.saveLocked(); err != nil {
@@ -124,6 +129,9 @@ func (p *runtimeFaultProxy) ServeHTTP(w http.ResponseWriter, request *http.Reque
 }
 
 func (p *runtimeFaultProxy) observeResponse(response *http.Response) error {
+	if response.Request.Method == http.MethodPost && fixtureStart.MatchString(response.Request.URL.Path) && response.StatusCode == http.StatusNoContent {
+		return p.observeStart(response)
+	}
 	if !isFixtureCreate(response.Request) || response.StatusCode != http.StatusCreated {
 		return nil
 	}
@@ -149,13 +157,69 @@ func (p *runtimeFaultProxy) observeResponse(response *http.Response) error {
 	return nil
 }
 
+func (p *runtimeFaultProxy) observeStart(response *http.Response) error {
+	p.mu.Lock()
+	p.state.StartsCommitted++
+	drop := p.mode == "drop-start-reply" && p.state.StartsCommitted == 1
+	err := p.saveLocked()
+	p.mu.Unlock()
+	if err != nil || !drop {
+		return err
+	}
+	// Prove the fast process already exited before losing its successful start
+	// reply. A second start could otherwise appear harmless while still running.
+	ctx, cancel := context.WithTimeout(response.Request.Context(), 2*time.Second)
+	defer cancel()
+	target := *response.Request.URL
+	target.Path, target.RawQuery = strings.TrimSuffix(target.Path, "/start")+"/json", ""
+	for {
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, target.String(), nil)
+		if err != nil {
+			return err
+		}
+		observed, err := p.proxy.Transport.RoundTrip(request)
+		if err != nil {
+			return err
+		}
+		body, readErr := io.ReadAll(io.LimitReader(observed.Body, (1<<20)+1))
+		observed.Body.Close()
+		var inspection struct {
+			State struct {
+				Status   string
+				Running  *bool
+				ExitCode *int
+			}
+		}
+		if readErr != nil || observed.StatusCode != http.StatusOK || len(body) > 1<<20 || json.Unmarshal(body, &inspection) != nil {
+			return os.ErrInvalid
+		}
+		// Missing fields cannot stand in for confirmed stopped/exit-zero evidence.
+		if inspection.State.Status == "exited" && inspection.State.Running != nil && !*inspection.State.Running && inspection.State.ExitCode != nil && *inspection.State.ExitCode == 0 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.state.StartExitedBeforeDrop = true
+	if err := p.saveLocked(); err != nil {
+		return err
+	}
+	return errDropStartReply
+}
+
 func (p *runtimeFaultProxy) handleError(w http.ResponseWriter, _ *http.Request, err error) {
-	if !errors.Is(err, errDropCreateReply) {
+	dropCreate, dropStart := errors.Is(err, errDropCreateReply), errors.Is(err, errDropStartReply)
+	if !dropCreate && !dropStart {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
 	// ModifyResponse runs before any response header/body is copied. Hijack and
-	// close that connection after a real 201 commit; never fabricate Docker state.
+	// close after a real daemon commit; never fabricate Docker state.
 	hijacker, ok := w.(http.Hijacker)
 	if !ok {
 		w.WriteHeader(http.StatusServiceUnavailable)
@@ -168,7 +232,11 @@ func (p *runtimeFaultProxy) handleError(w http.ResponseWriter, _ *http.Request, 
 	defer connection.Close()
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.state.DroppedCreateReplies++
+	if dropCreate {
+		p.state.DroppedCreateReplies++
+	} else {
+		p.state.DroppedStartReplies++
+	}
 	// No reply can report evidence-write failure after hijacking. The final
 	// snapshot must contain this event or the external fault gate rejects it.
 	_ = p.saveLocked()

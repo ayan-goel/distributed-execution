@@ -6285,3 +6285,28 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   while remaining server-process faults and final release audits stay open.
 - Tagged server/helper vet, formatting/diff checks and `make test lint smoke`
   passed. Evidence: `.local/verification/linux-vm-create-reply-{vet,repository}.log`.
+
+### R05n.4 — Lost successful start reply after actual fast exit (2026-10-18)
+
+- Added drop-start-reply mode. The proxy observes a real HTTP 204, then performs
+  bounded read-only Docker inspections of that same ID before losing the reply.
+  It requires exited status plus explicitly present stopped/exit-zero evidence;
+  the inspect body is bounded and never logged. Only successful hijacking records
+  a dropped reply. This exercises §11.1's same-container start under uncertainty.
+- The workload appends one output marker and exits immediately. Actual counters
+  require one create, one forwarded/committed start, one dropped start response
+  and observed exit before the drop. Exact downloaded bytes independently reveal
+  any repeated execution. SQL binds acceptance to Docker's original ID, one
+  attempt/completion/output, strict capability and released capacity; complete
+  stdout/stderr and physical container/workspace removal are also verified.
+- Red unsupported-mode run failed before execution. Actual race cases passed:
+  fast-exit lost start 1.64 seconds, pass 5.10, lost create 4.81 and rejected start
+  1.53 seconds. `make test lint smoke` passed. Final current observer with explicit
+  field-presence checks passed in 2.06 seconds; helper race guards, tagged vet,
+  formatting and diff checks passed. Review covered real start versus observation,
+  pre-drop exit timing, bounded immutable metadata reads, single marker, no restart,
+  preserved accepted identity, redaction and scoped cleanup.
+- Evidence: `.local/verification/linux-vm-start-reply-{red,green,repository,final,final-guards,final-vet}.log`.
+  Production worker/protocol behavior is unchanged. These named runtime gates
+  do not establish exactly-once side effects across attempts; remaining server
+  process faults and final release audits stay open.

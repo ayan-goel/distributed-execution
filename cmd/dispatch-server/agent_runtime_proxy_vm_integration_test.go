@@ -28,11 +28,20 @@ func TestIndependentLinuxWorkerRecoversLostDockerCreateReply(t *testing.T) {
 	testIndependentLinuxWorkerRuntimeProxyExecution(t, "drop-create-reply")
 }
 
+func TestIndependentLinuxWorkerRecoversLostStartReplyAfterExit(t *testing.T) {
+	testIndependentLinuxWorkerRuntimeProxyExecution(t, "drop-start-reply")
+}
+
 func testIndependentLinuxWorkerRuntimeProxyExecution(t *testing.T, mode string) {
 	t.Helper()
 	f := newIndependentSweepDaemonFixture(t)
 	f.vms, f.vmRuntimeProxy = f.vms[:1], mode
-	f.job.Spec.Command = []string{"sh", "-c", `printf 'runtime stdout\n'; printf 'runtime stderr\n' >&2; printf 'proxied\n' > /outputs/result.txt; sleep 3`}
+	// Append makes an accidental second process execution visible in exact output.
+	command := `printf 'runtime stdout\n'; printf 'runtime stderr\n' >&2; printf 'proxied\n' >> /outputs/result.txt`
+	if mode != "drop-start-reply" {
+		command += "; sleep 3"
+	}
+	f.job.Spec.Command = []string{"sh", "-c", command}
 	f.job.Spec.Outputs = []spec.Output{{Name: "result", Path: "/outputs/result.txt", Required: true, MaxBytes: 64}}
 	f.job.Spec.Timeouts.StartupSeconds, f.job.Spec.Timeouts.ExecutionSeconds, f.job.Spec.Timeouts.FinalizationSeconds = 30, 30, 30
 	submitted := submitVMFixtureJob(t, f)
@@ -55,6 +64,8 @@ func testIndependentLinuxWorkerRuntimeProxyExecution(t *testing.T, mode string) 
 	}
 	var observed struct {
 		CreateRequests, CreateCommitted, DroppedCreateReplies, StartsForwarded, StartsRejected int
+		StartsCommitted, DroppedStartReplies                                                   int
+		StartExitedBeforeDrop                                                                  bool
 		ContainerID                                                                            string
 	}
 	output, err := f.vms[0].command(f.ctx, "runtime-proxy-status "+daemon.vmRoot).CombinedOutput()
@@ -62,7 +73,11 @@ func testIndependentLinuxWorkerRuntimeProxyExecution(t *testing.T, mode string) 
 	if mode == "drop-create-reply" {
 		wantDropped = 1
 	}
-	if err != nil || json.Unmarshal(output, &observed) != nil || observed.CreateRequests != 1 || observed.CreateCommitted != 1 || observed.DroppedCreateReplies != wantDropped || observed.StartsForwarded != 1 || observed.StartsRejected != 0 {
+	wantStartDropped := 0
+	if mode == "drop-start-reply" {
+		wantStartDropped = 1
+	}
+	if err != nil || json.Unmarshal(output, &observed) != nil || observed.CreateRequests != 1 || observed.CreateCommitted != 1 || observed.DroppedCreateReplies != wantDropped || observed.StartsForwarded != 1 || observed.StartsCommitted != 1 || observed.DroppedStartReplies != wantStartDropped || observed.StartExitedBeforeDrop != (wantStartDropped == 1) || observed.StartsRejected != 0 {
 		t.Fatal("runtime recovery duplicated mutation or did not inject its actual lost reply", observed, err)
 	}
 	var valid bool
@@ -82,7 +97,7 @@ func testIndependentLinuxWorkerRuntimeProxyExecution(t *testing.T, mode string) 
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	t.Logf("runtime mode=%s real create requests/commits=%d/%d, dropped replies=%d, forwarded starts=%d; exact accepted output and physical cleanup verified", mode, observed.CreateRequests, observed.CreateCommitted, observed.DroppedCreateReplies, observed.StartsForwarded)
+	t.Logf("runtime mode=%s create requests/commits=%d/%d, create/start replies dropped=%d/%d, forwarded/committed starts=%d/%d, exited before drop=%t; exact accepted output and physical cleanup verified", mode, observed.CreateRequests, observed.CreateCommitted, observed.DroppedCreateReplies, observed.DroppedStartReplies, observed.StartsForwarded, observed.StartsCommitted, observed.StartExitedBeforeDrop)
 }
 
 func TestIndependentLinuxWorkerRejectsRuntimeStart(t *testing.T) {

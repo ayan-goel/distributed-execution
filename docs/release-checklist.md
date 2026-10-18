@@ -71,6 +71,9 @@ pass on the strict VM. [Actual created-container start rejection](runtime-failur
 also passes with physical absence before failure acceptance, no invented exit,
 and released strict capacity. Existing tests on one Docker Desktop daemon can be reused
 as fixtures, but cannot close that deployment-specific gate.
+The [lost successful start response after actual exit](runtime-failures.md#lost-start-reply-after-the-process-exits)
+also passes with one forwarded/committed start, one output marker and unchanged
+real container identity; the worker does not restart the completed process.
 Dedicated same-worker restart and old-worker return after reassignment both prove
 physical cleanup before readiness; remaining dependency/runtime faults stay open.
 The [active quota-loss gate](project-quotas.md#enforcement-loss-during-execution)

@@ -274,3 +274,33 @@ named lost-create reply case, not every delayed-visibility, lost-start or proces
 crash interleaving. Existing component fixtures cover delayed visibility separately.
 Tagged vet, formatting/diff checks and `make test lint smoke` also passed. Evidence:
 `.local/verification/linux-vm-create-reply-{vet,repository}.log`.
+
+## Lost start reply after the process exits
+
+`TestIndependentLinuxWorkerRecoversLostStartReplyAfterExit` forwards the real start
+and observes Docker's successful HTTP 204. Before dropping it, the helper makes
+bounded read-only inspections through the real Unix transport and requires the
+same container to be exited, stopped and exit zero. Missing stopped/exit-code
+fields cannot substitute for that evidence. Only then is the client connection
+hijacked and closed without delivering the start response.
+
+The short job appends one marker to its output, so running it again would change
+the verified bytes. Actual counters require one create, one forwarded/committed
+start, one dropped start reply and confirmed exit before the drop. The worker must
+accept the observed exit, retain complete stdout/stderr, publish one completion
+and output artifact, release strict capacity and remove physical container/quota
+workspace state. Its accepted container ID must equal Docker's original create.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerRecoversLostStartReplyAfterExit$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+After the unsupported-mode red run, the actual race case passed on 2026-10-18 in
+1.64 seconds; transparent, lost-create and rejected-start regressions passed in
+5.10/4.81/1.53 seconds. `make test lint smoke` passed. The final observer, including
+explicit field-presence checks, passed in 2.06 seconds; final helper race guards,
+tagged vet and format/diff checks passed. Evidence:
+`.local/verification/linux-vm-start-reply-{red,green,repository,final,final-guards,final-vet}.log`.
+This proves no restart for this actual ambiguous fast-exit start; it does not
+promise exactly-once execution across different attempts or external side effects.
