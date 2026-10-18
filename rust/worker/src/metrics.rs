@@ -8,6 +8,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+#[cfg(any(target_os = "linux", test))]
+mod host;
 mod listener;
 pub use listener::MetricsListener;
 
@@ -21,6 +23,8 @@ pub(crate) enum TransferOperation {
 struct State {
     started: f64,
     payload_bytes: [AtomicU64; 3],
+    #[cfg(target_os = "linux")]
+    host_read: Arc<tokio::sync::Semaphore>,
 }
 
 #[derive(Clone)]
@@ -33,11 +37,28 @@ impl Default for WorkerMetrics {
                 .duration_since(UNIX_EPOCH)
                 .map_or(0.0, |d| d.as_secs_f64()),
             payload_bytes: std::array::from_fn(|_| AtomicU64::new(0)),
+            #[cfg(target_os = "linux")]
+            host_read: Arc::new(tokio::sync::Semaphore::new(1)),
         }))
     }
 }
 
 impl WorkerMetrics {
+    pub(crate) async fn scrape(&self) -> Result<String, ()> {
+        #[cfg(target_os = "linux")]
+        let snapshot = host::collect(self.0.host_read.clone(), host::read_live).await?;
+        let mut body = self.render();
+        body.push_str("# HELP dispatch_worker_host_metrics_supported Whether this OS supports Linux host usage collection.\n# TYPE dispatch_worker_host_metrics_supported gauge\n");
+        #[cfg(target_os = "linux")]
+        {
+            body.push_str("dispatch_worker_host_metrics_supported 1\n");
+            snapshot.append(&mut body)?;
+        }
+        #[cfg(not(target_os = "linux"))]
+        body.push_str("dispatch_worker_host_metrics_supported 0\n");
+        Ok(body)
+    }
+
     pub(crate) fn record(&self, operation: TransferOperation, bytes: u64) {
         // Independent atomics keep observation off the transfer/lease lock paths.
         // Saturation preserves monotonic counters even at the u64 boundary.
@@ -70,6 +91,51 @@ impl WorkerMetrics {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn failed_host_scrapes_return_no_partial_metrics_and_recover() {
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        let metrics = WorkerMetrics::default();
+        let permit = metrics.0.host_read.clone().acquire_owned().await.unwrap();
+        let listener = MetricsListener::bind("127.0.0.1:0".parse().unwrap())
+            .await
+            .unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        let task = tokio::spawn(listener.serve(metrics));
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(std::time::Duration::from_secs(3))
+            .build()
+            .unwrap();
+        let response = client
+            .get(format!("{base}/metrics?secret=private"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 500);
+        assert_eq!(
+            response.text().await.unwrap(),
+            "worker metrics unavailable\n"
+        );
+        assert_eq!(
+            client
+                .get(format!("{base}/other"))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+            404
+        );
+        drop(permit);
+        let response = client.get(format!("{base}/metrics")).send().await.unwrap();
+        assert_eq!(response.status(), 200);
+        let body = response.text().await.unwrap();
+        assert!(body.contains("dispatch_worker_host_metrics_supported 1"));
+        assert!(body.contains("dispatch_worker_transfer_payload_bytes_total"));
+        task.abort();
+        let _ = task.await;
+    }
 
     #[test]
     fn concurrent_observations_share_one_epoch_and_saturate_without_wrapping() {

@@ -5471,3 +5471,43 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   scope, and unchanged execution authority. Host CPU/memory monitoring and
   request-limit/audit reconciliation remain in R04; the full v0.1 goal stays open.
   Evidence: `.local/verification/worker-transfer-metrics-{build,gate}.log`.
+
+### R04j — Actual Linux host CPU and memory (2026-10-17)
+
+- Revalidated the preceding worker-transfer slice after Docker Desktop recovery:
+  all 202 enabled Linux worker tests passed. Then extended the optional worker
+  endpoint with aggregate host CPU execution seconds, online logical CPU count,
+  total/available memory bytes, a successful-read timestamp, and an explicit OS
+  support gauge. Native macOS exposes support zero without invented host values.
+  No dependencies, protocol, schema, scheduler, or execution-authority changes.
+- CPU ticks use runtime `_SC_CLK_TCK`; busy time excludes idle, iowait and steal
+  and avoids adding guest time twice. This kernel-boot counter is independent of
+  process-local transfer counters. Memory uses kernel `MemAvailable` rather than
+  treating cache as irreclaimable. Fixed series have no workload/host identity
+  labels; measured usage is separate from reservations and includes other host
+  processes. The [worker guide](worker-metrics.md) documents units, queries,
+  hotplug/VM/procfs boundaries, and unsupported native development behavior.
+- Procfs reads have fixed paths/byte caps, nonblocking/no-follow opens, and strict
+  required-field/overflow validation. They run outside async lease tasks with a
+  500 ms deadline and one permit held until blocking work actually exits. Timeout
+  or scrape cancellation cannot enqueue additional work behind a stuck read.
+  Any read failure invalidates the complete scrape with a generic HTTP 500;
+  successful reads recover without cached samples or authority changes.
+- Red tests established missing parser/collector APIs and missing HTTP host
+  series. Parser/source tests verify units, sparse/duplicate CPUs, guest handling,
+  malformed/missing/overflowing memory, byte bounds, invalid UTF-8, and symlinks.
+  Async tests cover source failure/panic, timeout, cancellation, registry isolation,
+  retained permits and recovery. Linux HTTP tests verify generic failure without
+  partial metrics, exact kernel memory totals, and CPU counter movement during
+  a bounded real load; macOS verifies explicit unsupported output.
+- `make test lint smoke` passed: Go race checks, 207 enabled native Rust tests,
+  Go/Rust protocol checks, formatting/vet/strict Clippy, and three binary smoke
+  checks. The pinned Linux worker suite passed all 209 enabled tests, including
+  the Linux-only collector/HTTP checks. Four native and ten Linux fixture-dependent
+  tests remain ignored by these gates; actual runtime/strict-VM fault validation
+  and benchmarks remain separate requirements. Review covered correctness,
+  readability, authority separation, source/endpoint privacy, and bounded work.
+  README, worker/platform guides and release checklist now reflect this boundary.
+- R04 still requires request-limit and audit reconciliation. R05–R10 and the full
+  v0.1 release goal remain open. Evidence:
+  `.local/verification/worker-host-metrics-{linux-baseline,red,parser,endpoint-red,native,linux,gate}.log`.

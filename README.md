@@ -109,8 +109,8 @@ server runtime/process metrics and durable queue, attempt, reservation, and work
 health counts, durable attempt/retry/lease-expiry totals, stale worker rejection
 counters, cleanup backlog, retained log-gap/completeness evidence, and acquisition,
 lease-renewal, and per-attempt queue-wait histograms. An optional
-[worker endpoint](docs/worker-metrics.md) measures transfer payload throughput.
-Actual worker CPU/memory monitoring remains in progress.
+[worker endpoint](docs/worker-metrics.md) measures transfer payload throughput
+and actual Linux host CPU/memory usage separately from scheduler reservations.
 Remaining deployment and release gates are tracked in the
 [release checklist](docs/release-checklist.md).
 

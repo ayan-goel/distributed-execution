@@ -14,8 +14,9 @@ per-attempt queue-wait histograms, stale worker rejection counters, and durable
 attempt outcome/retry/lease-expiry totals, storage/metadata cleanup backlog, and
 retained log-gap/completeness evidence.
 Transfer payload counters use a separate optional [worker endpoint](worker-metrics.md)
-because payloads go directly between workers and storage. Actual host CPU/memory
-monitoring and the limit/audit reconciliation remain to be implemented.
+because payloads go directly between workers and storage. That endpoint also
+measures actual Linux host CPU/memory separately from reservations. The
+request-limit/audit reconciliation remains open.
 R04 remains incomplete until every required measurement has evidence.
 
 ## Listener boundary
@@ -70,7 +71,8 @@ is counted once. Reserved totals include active and quarantined reservations and
 exclude released reservations. A capacity reduction can leave reserved totals
 above advertised capacity; metrics preserve that evidence without clamping.
 Use the state/health gauges and worker inspection for context. Actual CPU/memory
-use and job throughput are not yet measured here.
+use is measured on the worker endpoint; this server snapshot does not measure
+observed utilization or job throughput.
 
 One read-only aggregate statement supplies a consistent snapshot without locking
 scheduler rows. Pool acquisition and transaction work share a 1.5-second context

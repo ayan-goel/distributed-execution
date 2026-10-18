@@ -73,8 +73,9 @@ and a second full read for server verification; slow storage can exhaust that de
 The attempt upload budget also includes logs and manifests.
 
 Optional `metrics_listen` enables a literal-loopback [worker metrics endpoint](worker-metrics.md),
-for example `127.0.0.1:9091`. It measures HTTP transfer payload bytes separately
-from reservations and accepted results. Omit the setting to disable monitoring.
+for example `127.0.0.1:9091`. It measures HTTP transfer payload bytes and actual
+Linux host CPU/memory usage separately from reservations and accepted results.
+Omit the setting to disable monitoring.
 
 For strict execution, `workspace_root` is the dedicated filesystem root; the worker
 uses its `work/` child and preserves `.dispatch-projects/` across cleanup and restart.

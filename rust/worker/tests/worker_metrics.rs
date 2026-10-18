@@ -16,6 +16,90 @@ fn client() -> reqwest::Client {
         .unwrap()
 }
 
+fn sample(body: &str, name: &str) -> f64 {
+    body.lines()
+        .find_map(|line| line.strip_prefix(&format!("{name} ")))
+        .unwrap_or_else(|| panic!("missing {name}"))
+        .parse()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn host_scrapes_distinguish_linux_usage_from_unsupported_native_hosts() {
+    let listener = MetricsListener::bind("127.0.0.1:0".parse().unwrap())
+        .await
+        .unwrap();
+    let url = format!("http://{}/metrics", listener.local_addr().unwrap());
+    let task = tokio::spawn(listener.serve(WorkerMetrics::default()));
+    let client = client();
+    let body = client
+        .get(&url)
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+    #[cfg(target_os = "linux")]
+    {
+        assert_eq!(sample(&body, "dispatch_worker_host_metrics_supported"), 1.0);
+        assert!(sample(&body, "dispatch_worker_host_logical_cpus") >= 1.0);
+        let total = sample(&body, "dispatch_worker_host_memory_bytes{kind=\"total\"}");
+        let available = sample(
+            &body,
+            "dispatch_worker_host_memory_bytes{kind=\"available\"}",
+        );
+        let kernel_total: u64 = std::fs::read_to_string("/proc/meminfo")
+            .unwrap()
+            .lines()
+            .find_map(|line| line.strip_prefix("MemTotal:"))
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(total, (kernel_total * 1024) as f64);
+        assert!(available >= 0.0 && available <= total);
+        let cpu_before = sample(&body, "dispatch_worker_host_cpu_busy_seconds_total");
+        let timestamp = sample(&body, "dispatch_worker_host_snapshot_timestamp_seconds");
+        assert!(timestamp > 0.0);
+        // A bounded real CPU workload verifies counter movement without a flaky
+        // utilization threshold on the shared Docker/Linux test host.
+        tokio::task::spawn_blocking(|| {
+            let start = std::time::Instant::now();
+            while start.elapsed() < Duration::from_millis(200) {
+                std::hint::black_box((0_u64..1000).sum::<u64>());
+            }
+        })
+        .await
+        .unwrap();
+        let later = client
+            .get(&url)
+            .send()
+            .await
+            .unwrap()
+            .error_for_status()
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert!(sample(&later, "dispatch_worker_host_cpu_busy_seconds_total") > cpu_before);
+        assert!(sample(&later, "dispatch_worker_host_snapshot_timestamp_seconds") >= timestamp);
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        assert_eq!(sample(&body, "dispatch_worker_host_metrics_supported"), 0.0);
+        assert!(!body.contains("dispatch_worker_host_cpu_busy_seconds_total"));
+        assert!(!body.contains("dispatch_worker_host_memory_bytes"));
+        assert!(!body.contains("dispatch_worker_host_snapshot_timestamp_seconds"));
+    }
+    task.abort();
+    let _ = task.await;
+}
+
 #[tokio::test]
 async fn loopback_metrics_serve_fixed_private_series_and_close_on_cancellation() {
     let listener = MetricsListener::bind("127.0.0.1:0".parse().unwrap())

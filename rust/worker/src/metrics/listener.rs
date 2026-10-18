@@ -47,7 +47,7 @@ impl MetricsListener {
                         TokioIo::new(stream),
                         service_fn(move |request| {
                             let metrics = metrics.clone();
-                            async move { Ok::<_, Infallible>(response(request, &metrics)) }
+                            async move { Ok::<_, Infallible>(response(request, &metrics).await) }
                         }),
                     ),
             )
@@ -56,7 +56,7 @@ impl MetricsListener {
     }
 }
 
-fn response(request: Request<Incoming>, metrics: &WorkerMetrics) -> Response<Full<Bytes>> {
+async fn response(request: Request<Incoming>, metrics: &WorkerMetrics) -> Response<Full<Bytes>> {
     let (status, body) = if request.uri().path() != "/metrics" {
         (StatusCode::NOT_FOUND, String::new())
     } else if request.method() != Method::GET {
@@ -69,7 +69,15 @@ fn response(request: Request<Incoming>, metrics: &WorkerMetrics) -> Response<Ful
     {
         (StatusCode::BAD_REQUEST, String::new())
     } else {
-        (StatusCode::OK, metrics.render())
+        // Failed host reads invalidate the whole scrape; partial or cached samples
+        // would conceal monitoring failure. Never echo source paths or OS errors.
+        match metrics.scrape().await {
+            Ok(body) => (StatusCode::OK, body),
+            Err(()) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "worker metrics unavailable\n".into(),
+            ),
+        }
     };
     let mut response = Response::builder()
         .status(status)
