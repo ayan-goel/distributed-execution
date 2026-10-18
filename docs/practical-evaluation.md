@@ -1,10 +1,9 @@
-# CPU ML evaluation plan
+# CPU ML evaluation
 
-Status: local image/data/model fixture and one actual strict Linux Dispatch job
-verified; the 27-child sweep and JSON/CSV exports also pass. Per-child artifact
-checks remain pending. This is R07 in the [release checklist](release-checklist.md),
-following the user's choice of a small CPU machine-learning sweep. Container
-checks below are separate from end-to-end workload/deployment evidence.
+Status: R07 complete. All 27 CPU ML jobs ran on two independent strict Linux
+workers, with matching JSON/CSV exports, complete logs and 54 verified downloads.
+This follows the user's choice of a small CPU machine-learning sweep. Broader
+deployment and performance gates remain in the [release checklist](release-checklist.md).
 
 ## Workload
 
@@ -122,15 +121,43 @@ The single-job regression also passed. Evidence is retained locally in
 private evidence directory printed in that log. Only public experiment exports
 are persisted; credentials and signed URLs are excluded.
 
-Remaining: verify complete logs and both downloaded artifacts for every sweep
-child, compare accepted/exported/downloaded metrics, and validate predictions.
+### Completed practical evaluation
 
-Each job will emit bounded `metrics.json` scalars for classification quality,
+The final race-enabled gate passed in 89.11 seconds, including all per-child
+checks; completion was observed 82.192 seconds after worker startup. Sweep
+`285c5e38-029b-4d48-bd7c-fa2f782c626b` used the same image/archive/CSV hashes above,
+dataset `9909c0c8-afc7-4dff-9893-e56ad6d6d417`, and immutable data version
+`67207f6870426782002e4e4ee8156c80`. Configuration and Linux/Docker versions match
+the single-job gate; both independent two-vCPU/one-GiB VMs ran one slot each.
+
+Every child had one accepted successful attempt, complete CLI training logs and
+both outputs downloaded through the CLI. All 54 receipts matched the accepted
+attempt, immutable object version, byte length and SHA-256. Downloaded metrics
+matched the manifest and both exports. Recomputed accuracy and macro F1 from all
+450 prediction rows matched within `1e-12` floating-point roundoff; every child
+used identical validation row IDs/labels and its requested model parameters.
+Both workers reported enforced scratch quotas and all reservations released.
+
+| Maximum depth | Configurations | Minimum / mean / maximum accuracy |
+| --- | --- | --- |
+| 4 | 9 | 86.44% / 88.79% / 90.67% |
+| 8 | 9 | 94.89% / 96.12% / 97.33% |
+| Unlimited | 9 | 94.67% / 96.77% / 97.78% |
+
+The best accuracy was 440/450 (97.78%), achieved by 50 and 100 trees with unlimited
+depth and seed 11. These are illustrative results on the fixed demo split, not
+an independent benchmark or research claim. Raw [accepted CSV](../examples/cpu-ml/results/sweep.csv)
+and [54 download receipts](../examples/cpu-ml/results/downloads.json) are checked in.
+Receipt paths are blank; ephemeral fixture object versions are evidence of checks
+performed before teardown, not persistent download links. The complete local log
+is `.local/verification/cpu-ml-sweep-artifacts-green.log`.
+
+Each job emits bounded `metrics.json` scalars for classification quality,
 training/prediction time, row counts, and model parameters, plus a predictions
 CSV with source row IDs and expected/predicted labels. Use read-only inputs,
 disabled job networking, one CPU, explicit memory/scratch ceilings, and bounded
-startup/execution/finalization deadlines. Size the resource ceilings during the
-single-job gate before committing the final sweep template.
+startup/execution/finalization deadlines, with ceilings established by the
+single-job gate before expanding the sweep.
 
 Record image/data identities, hardware/architecture, worker configuration,
 dependency versions, commands, accepted attempt IDs, log completeness and output
@@ -138,7 +165,7 @@ receipts. Observe actual host CPU/memory separately from reservations using the
 [worker endpoint](worker-metrics.md). Use existing isolated VM/registry/storage
 fixtures; do not present two agents sharing one Docker daemon as two machines.
 
-R07 requires this real execution evidence. It does not close dedicated-host fault
+This real execution evidence closes R07. It does not close dedicated-host fault
 coverage in R05, the full performance measurements in R08, or the independent
 second-user tutorial gate in R10. The later `make demo` task can reuse the
 verified workload and instructions.

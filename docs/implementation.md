@@ -27,9 +27,9 @@ expand existing tests only to resolve a named requirement or observed defect:
    deployment fault coverage is tracked in R05.
 2. Close the named contract/fault gaps (R05/R06), including the strict agent's live
    enforcement-loss transition, without repeating already-established coverage.
-3. Complete the selected CPU ML evaluation workload (R07) and measured
-   benchmarks (R08) with hardware, offered load, cache state, and limitations.
-   The verified synthetic two-VM sweep does not establish practical research use.
+3. Preserve the completed CPU ML evaluation (R07) and add measured benchmarks
+   (R08) with hardware, offered load, cache state, and limitations. The practical
+   sweep establishes real workload use, separately from performance targets.
 4. Finish release packaging/CI, backup and restore, operator documentation, and
    second-user tutorial (R09/R10), then audit specification sections 1–26.
 
@@ -5692,3 +5692,28 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/cpu-ml-sweep-exports.log`; vet: `cpu-ml-sweep-vet.log`.
   Remaining R07 evidence is per-child complete logs, verified output downloads,
   metric/artifact agreement and prediction checks. This run is not an R08 benchmark.
+
+### R07c.2 — Verified ML artifacts and completed evaluation (2026-10-17)
+
+- All 27 strict Linux ML children passed CLI inspection, complete training logs,
+  and both exact-version artifact downloads. All 54 receipts match accepted
+  attempt IDs, lengths and SHA-256; local destination paths are removed from saved
+  receipts. Accepted, downloaded and JSON/CSV-exported metrics agree exactly.
+- Checked every prediction row and class, identical validation populations across
+  children, requested model parameters, and recomputed accuracy/macro F1 within
+  `1e-12` decimal floating-point roundoff. The pinned baseline retains its 427/450
+  prediction check. Every accepted worker reports strict quota support and all
+  reservations released. No production behavior or dependency changed.
+- Final actual race test passed in 89.11 seconds; observed completion was 82.192
+  seconds from worker startup. Best accuracy was 440/450 (97.78%) for unlimited
+  depth, seed 11 and either 50 or 100 trees. Published the raw accepted CSV and
+  download receipts under `examples/cpu-ml/results/`, with image/data identities,
+  reproducible commands, hardware limits and scope in the evaluation guide.
+- The initial artifact run exposed an incorrect test command (`get` rather than
+  documented `jobs get`); after correction all checks passed. The enhanced
+  single-job regression also passed in 5.15 seconds. Tagged vet, formatting and
+  diff checks passed. Review covered metric arithmetic, byte/version provenance,
+  public-only retained evidence, immutable inputs and bounded fixture cleanup.
+  R07 is complete; R05/R06/R08/R09/R10 and the full release remain open.
+  Logs: `.local/verification/cpu-ml-sweep-artifacts{,-green}.log` and
+  `.local/verification/cpu-ml-sweep-final-vet.log`.

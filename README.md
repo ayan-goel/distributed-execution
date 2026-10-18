@@ -115,9 +115,9 @@ API request limits and transactional [audit records](docs/security.md) cover
 supported operator actions.
 Remaining deployment and release gates are tracked in the
 [release checklist](docs/release-checklist.md).
-The [CPU ML evaluation](docs/practical-evaluation.md) has a verified strict Linux
-job with registered data, training logs and checked output downloads. Its 27-job
-sweep and JSON/CSV exports pass; checks of every child's outputs are in progress.
+The [CPU ML evaluation](docs/practical-evaluation.md) completes a 27-job sweep on
+two independent Linux workers, with registered data, complete training logs,
+matching JSON/CSV exports and 54 verified output downloads.
 
 ## Development
 

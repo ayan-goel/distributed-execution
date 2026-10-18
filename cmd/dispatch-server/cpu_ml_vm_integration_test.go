@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -135,8 +136,17 @@ func TestIndependentLinuxWorkerRunsCPUMLEvaluation(t *testing.T) {
 	verifyCPUMLEvaluationJob(t, f, completed)
 }
 
-func verifyCPUMLEvaluationJob(t *testing.T, f *sweepDaemonFixture, completed store.JobRecord) {
+type cpuMLEvaluationEvidence struct {
+	Metrics    map[string]json.Number
+	Population string
+	Downloads  []client.DownloadReceipt
+}
+
+func verifyCPUMLEvaluationJob(t *testing.T, f *sweepDaemonFixture, completed store.JobRecord) cpuMLEvaluationEvidence {
 	t.Helper()
+	if completed.State != "SUCCEEDED" || completed.AcceptedAttemptID == nil {
+		t.Fatal("ML result has no accepted successful attempt")
+	}
 	var manifest struct {
 		Spec         spec.Job               `json:"spec"`
 		LogsComplete bool                   `json:"logsComplete"`
@@ -150,6 +160,7 @@ func verifyCPUMLEvaluationJob(t *testing.T, f *sweepDaemonFixture, completed sto
 		t.Fatal("CLI logs did not contain the actual training event")
 	}
 	outputs := make(map[string][]byte)
+	evidence := cpuMLEvaluationEvidence{}
 	for _, name := range []string{"metrics", "predictions"} {
 		destination := filepath.Join(f.root, "downloaded-"+completed.ID+"-"+name)
 		var receipt client.DownloadReceipt
@@ -166,15 +177,25 @@ func verifyCPUMLEvaluationJob(t *testing.T, f *sweepDaemonFixture, completed sto
 		}
 		outputs[name] = data
 		t.Logf("verified output name=%s attempt=%s bytes=%d sha256=%s version=%q", name, receipt.AttemptID, receipt.SizeBytes, receipt.SHA256, receipt.Version)
+		receipt.Path = ""
+		evidence.Downloads = append(evidence.Downloads, receipt)
 	}
 	var metrics map[string]json.Number
 	if err := json.Unmarshal(outputs["metrics"], &metrics); err != nil {
 		t.Fatal(err)
 	}
 	t.Log("downloaded model metrics:", string(outputs["metrics"]))
+	if len(metrics) != 10 || len(manifest.Metrics) != len(metrics) {
+		t.Fatal("ML metrics have missing or extra values")
+	}
 	for key, value := range metrics {
 		if manifest.Metrics[key] != value {
 			t.Fatal("accepted and downloaded metrics differ", key)
+		}
+	}
+	for metric, parameter := range map[string]string{"n_estimators": "N_ESTIMATORS", "max_depth": "MAX_DEPTH", "seed": "SEED"} {
+		if metrics[metric].String() != manifest.Spec.Spec.Env[parameter] {
+			t.Fatal("trained parameters disagree with accepted job", metric)
 		}
 	}
 	rows, err := csv.NewReader(bytes.NewReader(outputs["predictions"])).ReadAll()
@@ -182,6 +203,8 @@ func verifyCPUMLEvaluationJob(t *testing.T, f *sweepDaemonFixture, completed sto
 		t.Fatal("invalid downloaded predictions", err)
 	}
 	correct, previous := 0, -1
+	var trueCount, predictedCount, truePositive [10]int
+	var population strings.Builder
 	for _, row := range rows[1:] {
 		if len(row) != 3 {
 			t.Fatal("invalid prediction row")
@@ -191,11 +214,35 @@ func verifyCPUMLEvaluationJob(t *testing.T, f *sweepDaemonFixture, completed sto
 			t.Fatal("unstable prediction row IDs")
 		}
 		previous = id
-		if row[1] == row[2] {
+		expected, expectedErr := strconv.Atoi(row[1])
+		predicted, predictedErr := strconv.Atoi(row[2])
+		if expectedErr != nil || predictedErr != nil || expected < 0 || expected > 9 || predicted < 0 || predicted > 9 {
+			t.Fatal("invalid prediction class")
+		}
+		fmt.Fprintf(&population, "%d,%d\n", id, expected)
+		trueCount[expected]++
+		predictedCount[predicted]++
+		if expected == predicted {
 			correct++
+			truePositive[expected]++
 		}
 	}
-	if correct != 427 {
+	var macroF1 float64
+	for label := range trueCount {
+		if trueCount[label] == 0 {
+			t.Fatal("validation population lost a class")
+		}
+		macroF1 += 2 * float64(truePositive[label]) / float64(trueCount[label]+predictedCount[label]) / 10
+	}
+	// Allow decimal floating-point roundoff only, far below one changed prediction
+	// (1/450 accuracy). Recompute both quality metrics from verified source bytes.
+	for name, want := range map[string]float64{"accuracy": float64(correct) / 450, "macro_f1": macroF1} {
+		got, err := metrics[name].Float64()
+		if err != nil || math.IsNaN(got) || math.IsInf(got, 0) || math.Abs(got-want) > 1e-12 {
+			t.Fatal("model metric disagrees with predictions", name, got, want, err)
+		}
+	}
+	if metrics["n_estimators"] == "20" && metrics["max_depth"] == "8" && metrics["seed"] == "11" && correct != 427 {
 		t.Fatal("pinned model changed validation predictions", correct)
 	}
 	until := time.Now().Add(15 * time.Second)
@@ -217,5 +264,7 @@ func verifyCPUMLEvaluationJob(t *testing.T, f *sweepDaemonFixture, completed sto
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
-	t.Logf("strict Linux CPU ML job=%s attempt=%s accuracy=427/450; CLI data/submission/wait/logs/exact-output checks passed", completed.ID, *completed.AcceptedAttemptID)
+	t.Logf("strict Linux CPU ML job=%s attempt=%s accuracy=%d/450; CLI data/submission/wait/logs/exact-output checks passed", completed.ID, *completed.AcceptedAttemptID, correct)
+	evidence.Metrics, evidence.Population = metrics, population.String()
+	return evidence
 }

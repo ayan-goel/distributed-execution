@@ -58,6 +58,8 @@ func TestIndependentLinuxWorkersRunCPUMLSweep(t *testing.T) {
 	if err := json.Unmarshal(body, &results); err != nil || results.SweepID != submitted.ID || results.SpecHash != submitted.SpecHash || len(results.Children) != 27 {
 		t.Fatal("ML JSON export lost sweep identity or membership", err)
 	}
+	var population string
+	downloads := make(map[string][]client.DownloadReceipt)
 	for index, child := range results.Children {
 		parameters := map[string]string{"MAX_DEPTH": []string{"4", "8", "0"}[index/9], "N_ESTIMATORS": []string{"20", "50", "100"}[index/3%3], "SEED": []string{"11", "22", "33"}[index%3]}
 		if child.Index != index || child.ID != submitted.ChildIDs[index] || child.State != "SUCCEEDED" || child.AcceptedAttemptID == nil || !reflect.DeepEqual(child.Parameters, parameters) || len(child.Metrics) != 10 ||
@@ -65,6 +67,15 @@ func TestIndependentLinuxWorkersRunCPUMLSweep(t *testing.T) {
 			child.Metrics["split_seed"].String() != "2026" || child.Metrics["train_rows"].String() != "1347" || child.Metrics["validation_rows"].String() != "450" {
 			t.Fatal("ML export lost parameters or accepted metrics", child)
 		}
+		var completed store.JobRecord
+		if err := json.Unmarshal(f.runCLI(t, "jobs", "get", child.ID, "--json"), &completed); err != nil || completed.ID != child.ID || completed.AcceptedAttemptID == nil || *completed.AcceptedAttemptID != *child.AcceptedAttemptID {
+			t.Fatal("ML child lookup disagrees with sweep export", err)
+		}
+		evidence := verifyCPUMLEvaluationJob(t, f, completed)
+		if !reflect.DeepEqual(evidence.Metrics, child.Metrics) || index > 0 && population != evidence.Population {
+			t.Fatal("ML export/artifacts disagree or validation population changed", index)
+		}
+		population, downloads[child.ID] = evidence.Population, evidence.Downloads
 	}
 	csvBody := f.runCLI(t, "sweep", "export", submitted.ID, "--format", "csv")
 	rows, err := csv.NewReader(bytes.NewReader(csvBody)).ReadAll()
@@ -96,7 +107,11 @@ func TestIndependentLinuxWorkersRunCPUMLSweep(t *testing.T) {
 	// Persist only public experiment results in the wrapper's new private directory.
 	// Never serialize credentials, signed URLs or worker key/configuration material.
 	if directory := os.Getenv("DISPATCH_TEST_CPU_ML_EVIDENCE_DIR"); directory != "" {
-		for name, data := range map[string][]byte{"sweep.json": body, "sweep.csv": csvBody} {
+		receipts, err := json.MarshalIndent(downloads, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, data := range map[string][]byte{"sweep.json": body, "sweep.csv": csvBody, "downloads.json": receipts} {
 			file, err := os.OpenFile(filepath.Join(directory, name), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 			if err != nil {
 				t.Fatal(err)
@@ -107,5 +122,5 @@ func TestIndependentLinuxWorkersRunCPUMLSweep(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("ML sweep=%s; all 27 accepted metric rows agree in JSON/CSV; two independent workers released all reservations", submitted.ID)
+	t.Logf("ML sweep=%s; all 27 children have complete logs, verified outputs, recomputed metrics and matching JSON/CSV; two independent strict workers released all reservations", submitted.ID)
 }

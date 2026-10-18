@@ -27,13 +27,13 @@ when its scope matches; do not repeat tests merely for reassurance.
 | R04 | §14.3, §18 | Bounded platform metric labels, latency histograms, queue/reservation/health/retry/transfer/log-gap/cleanup measurements; verify request-rate limits and audited operator/token actions | Complete: [bounded server metrics](platform-metrics.md), [worker transfer and actual Linux host usage](worker-metrics.md), and [request-limit/audit coverage](security.md). Linux metric/load checks, concurrent HTTP admission checks, fault-injected project/token audits and full Docker integration pass; dedicated-host faults remain R05 |
 | R05 | §17, §21.3 | Close the fault matrix below on the supported Linux profile, including live quota-enforcement loss and physical cleanup before restored readiness | Existing VM evidence covers quotas, sweep loss, and fencing; remaining dedicated-VM runtime scenarios unproven |
 | R06 | §4–16, §21.1–2 | Contract audit of CLI/HTTP/gRPC, eight invariants, generated transition interleavings, DB races/rollback, schemas, replay and protocol compatibility | Substantial tests exist; consolidated requirement coverage and published schemas remain open |
-| R07 | §1, §21.4, §23 | Run one actual CPU evaluation with immutable data, a sweep, exported metrics, logs, and verified downloaded outputs without per-job SSH | [Pinned CPU ML workload](practical-evaluation.md): strict Linux single-job outputs and 27-child two-VM matrix/JSON/CSV exports pass; per-child artifact/log checks remain pending |
+| R07 | §1, §21.4, §23 | Run one actual CPU evaluation with immutable data, a sweep, exported metrics, logs, and verified downloaded outputs without per-job SSH | Complete: [27-job CPU ML evaluation](practical-evaluation.md) on two independent strict Linux workers; all accepted/exported/downloaded metrics agree, complete logs, 54 exact-version/hash downloads and prediction-derived quality checks pass |
 | R08 | §20, §22 | Reproducible `make bench` and published measurements for every §22 row with hardware, dependency versions, offered load, cache conditions, utilization, transfer/log/retry timing, and limitations | No `benchmarks/` or root task |
 | R09 | §19.2–3, §20 | Paired Linux binary packaging, declared architecture builds/CI, TLS deployment, drain/upgrade, combined metadata/object-version backup and isolated restore | CI exists for x86 Linux contracts; release artifacts and verified recovery instructions missing |
 | R10 | §20, §23, §26 | Runnable `make demo`, clean tutorial, actual second-user completion, repository/license decision, final sections 1–26 audit | Author-run tests do not prove second-user usability; repository/license decision remains with owner |
 
 R02 precedes multipart retention in R03. R04 supplies benchmark instrumentation.
-R07 can proceed independently once a workload is selected. R09/R10 consume the
+R07's practical evaluation is verified. R09/R10 consume the
 completed runtime and data contracts. None of these gaps changes v0.1's CPU-only,
 trusted-workload, dedicated-Linux deployment boundary.
 
