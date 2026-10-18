@@ -87,7 +87,7 @@ provisioned verified certificate on each call, including live revocation.
 | --- | --- |
 | `RegisterWorker` | fixed protocol, provisioned capacities/capabilities, idempotent session and fenced takeover; current mTLS lifecycle and concurrent registration tests |
 | `Heartbeat` | monotonic report sequence, bounded inventory, readiness/stop/drain and cleanup; current mTLS lifecycle and heartbeat rollback test |
-| `AcquireWork` | one durable assignment or no-work result; replay never renews; [seven assignment](transaction-rollback.md#work-assignment) and [four no-work](transaction-rollback.md#no-work-acquisition) write/commit rollback cases, current concurrent acquisition and nonrevival tests; diagnostic write boundaries remain open |
+| `AcquireWork` | one durable assignment or no-work result; replay never renews; [seven assignment](transaction-rollback.md#work-assignment), [four no-work](transaction-rollback.md#no-work-acquisition) and [13 diagnostic](transaction-rollback.md#acquisition-diagnostics) write/commit rollback cases, current concurrent acquisition and nonrevival tests |
 | `ListAssignments` | bounded scoped pages with remaining authority, no implicit lease renewal; [inventory store tests](../internal/store/assignments_integration_test.go) and golden page round-trip |
 | `ReportPhase` | monotonic evidence-bound phase transitions, stable event ID and unchanged lease; current lifecycle/deadline tests and [26 write/commit rollback cases](transaction-rollback.md#phase-reports) |
 | `RenewLeases` | independent ordered per-item decisions; [five write/commit rollback cases](transaction-rollback.md#lease-renewal), current mixed-decision store test and [wire-boundary tests](../internal/workerapi/leases_test.go); service restart/replay verified over mTLS |
@@ -144,7 +144,10 @@ The following independently exercised paths extend that evidence:
    and reordered replay. [Work assignment](transaction-rollback.md#work-assignment)
    passes all seven assignment boundaries without blockers. [No-work acquisition](transaction-rollback.md#no-work-acquisition)
    passes response/commit faults for empty queues and draining workers (four cases).
-   Diagnostic INSERT/ring replacement and other core-operation inventories remain open.
+   [Diagnostic INSERT/ring replacement](transaction-rollback.md#acquisition-diagnostics)
+   and every later assignment/no-work write/commit boundary pass 13 cases with
+   restored evictions and exact retained history. New-session/registration-alias,
+   heartbeat cleanup and the other core-operation inventories remain open.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.

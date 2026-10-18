@@ -45,6 +45,11 @@ func installAcquisitionRollbackFault(t *testing.T, pool *pgxpool.Pool, jobID str
 		table, operation, predicate = "scheduler_state", "UPDATE", "true"
 	case "response", "commit":
 		table, predicate = "worker_requests", "NEW.request_id='"+r.RequestID+"'::uuid"
+	case "blocker_insert", "blocker_update":
+		table, predicate = "job_queue_blockers", "NEW.job_id='"+jobID+"'::uuid AND NEW.request_id='"+r.RequestID+"'::uuid"
+		if stage == "blocker_update" {
+			operation = "UPDATE"
+		}
 	}
 	// AFTER observes the written row; deferred INSERT observes the entire pending
 	// transaction at Commit. Static fixture UUIDs identify the exact write prefix.
@@ -57,7 +62,8 @@ func installAcquisitionRollbackFault(t *testing.T, pool *pgxpool.Pool, jobID str
  'cursor',(SELECT project_cursor FROM scheduler_state WHERE singleton),
  'requests',(SELECT count(*) FROM worker_requests WHERE request_id='%s'::uuid),
  'lease',(SELECT lease_expires_at FROM attempts WHERE job_id=j.id),
- 'phase',(SELECT phase_deadline FROM attempts WHERE job_id=j.id))::text FROM jobs j WHERE j.id='%s'::uuid);
+ 'phase',(SELECT phase_deadline FROM attempts WHERE job_id=j.id),
+ 'observations',(SELECT COALESCE(jsonb_agg(to_jsonb(b) ORDER BY job_id,slot),'[]'::jsonb) FROM job_queue_blockers b))::text FROM jobs j WHERE j.id='%s'::uuid);
  END IF; RETURN NEW; END $$`, predicate, r.RequestID, jobID)
 	if _, err := pool.Exec(ctx, body); err != nil {
 		t.Fatal(err)

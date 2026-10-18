@@ -6881,3 +6881,32 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Production behavior did not change. Updated rollback/contract audit scope.
   Diagnostic INSERT/ring replacement and the remaining operation inventories
   still require reconciliation; these metadata checks do not complete R06 or v0.1.
+
+### R06n — Diagnostic insertion/ring replacement and acquisition rollback (2026-10-18)
+
+- Added 13 real PostgreSQL cases: diagnostic INSERT and full-ring oldest-slot
+  UPDATE, every later assignment write/Commit, or both diagnostics plus no-work
+  response/Commit. The shared fault helper now exposes complete pending diagnostic
+  rows and can target either write branch. Failure requires the exact injected
+  error, an empty result, the expected observation/request prefix and unchanged
+  complete application rows, including restoration of an evicted history entry.
+- Two stale histories exercise a vacant slot and the full 16-entry ring. New
+  rows have exact provenance/reason/counter/slot, IDs above prior history despite
+  rollback gaps, and a shared database-bounded selection timestamp. A third job's
+  fresh history, another project's active assignment and all prior data remain
+  strict. Fixture timestamps are aged explicitly, not evidence of natural cooldown.
+- Same-request recovery verifies only the two expected diagnostic slots change,
+  exact response/hash/time and assignment capacity/ownership/event/cursor or
+  no-work result. Prior append-only rows survive. Replay preserves all stored rows
+  and the complete assignment except request-bounded fresh ServerTime, or returns
+  the exact no-work response. No runtime/storage proof is claimed by these fixtures.
+- The initial 13 cases passed in 6.363 seconds. Acquisition, blocker history/schema,
+  scheduler and timing race regressions passed in 21.598 seconds. Fresh-context
+  review found no substantive issues; cross-model review was skipped in this
+  autonomous run. Disabling the ring-update fault with an overlay fails for the
+  intended missing-boundary reason. Final lint passed; repository test/lint/smoke
+  passed earlier in this turn. Evidence:
+  `.local/verification/r06-diagnostics-rollback-{initial,final,control,lint}.log`.
+- Updated the rollback/contract audit and named the next bounded session/alias
+  and heartbeat-cleanup write inventories. Production behavior did not change.
+  Those and the wider operation/evidence audit keep R06 and the full release active.

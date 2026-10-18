@@ -248,7 +248,38 @@ The race run includes assignment rollback, no-work replay, nonrevival and schedu
 response-failure regressions. A test-only overlay disabling the response fault
 fails for the intended missing-boundary reason. Fresh-context review found no
 substantive issues; cross-model review was skipped in this autonomous run. These
-fixtures do not sample diagnostics; their INSERT/ring replacement remains separate.
+fixtures do not sample diagnostics; their INSERT/ring replacement has a separate gate.
+
+## Acquisition diagnostics
+
+`TestAcquisitionDiagnosticsRollBackEachWriteAndDeferredCommit` samples two stale
+histories: one with a vacant slot and one with all 16 slots occupied. It faults
+the diagnostic INSERT, the oldest-slot UPDATE, and every later assignment write
+through Commit. The no-work path faults both diagnostic writes, its response and
+Commit. There are 13 cases. A third job has fresh history that must not be sampled;
+an unrelated cross-project assignment seeds live authority/capacity and history.
+
+The injected error must expose the exact prefix of complete diagnostic rows in
+job-ID order. New entries have the requested host/session/request, attempt counter,
+reason and independently expected slot. IDs must follow prior history, allowing
+sequence gaps after rollback; entries share the selection's database-bounded
+timestamp. Every untouched slot remains identical. Failure exposes no result and
+restores every application row, including the entry tentatively evicted by UPDATE.
+
+Same-request recovery changes exactly the two intended slots, commits the exact
+request/hash/time and assignment ownership/capacity/event/cursor or no-work result,
+and preserves all other history. Assignment lease/startup bounds are independently
+checked; old append-only rows and immutable/unrelated data stay strict. Replay
+preserves stored rows and the entire assignment except request-bounded fresh
+server time, or preserves the exact no-work response. It cannot resample history.
+
+Evidence: `.local/verification/r06-diagnostics-rollback-{initial,final,control,lint}.log`.
+The final race run includes acquisition, diagnostic history/schema, scheduler
+rotation and queue timing. Disabling the ring-update fault with a test-only
+overlay fails for the intended missing-boundary reason. Fresh-context review
+found no substantive issues; cross-model review was skipped in this autonomous
+run. Only fixture observations are aged to bypass the cooldown; no natural
+30-second wait, worker execution or storage-byte proof is claimed.
 
 ## Remaining inventory
 
@@ -265,7 +296,9 @@ at every write. The next bounded gaps are visible in the current source:
 | Lease renewal | request claim, each eligible lease, response history, commit | All five occurrences explicitly faulted in a two-lease batch; full-row rollback, 30-second grants, prior history/unrelated attempt preservation, reordered replay and conflicting replay checked |
 | Assignment without blockers | attempt, reservation, job state/counter/sequence, event, cursor, response, commit | All seven boundaries explicitly faulted with prior cross-project live work; full-row rollback, exact recovery and immutable replay checked |
 | No-work acquisition without diagnostics | response, commit | Both faulted for QUEUE_EMPTY and draining WORKER_NOT_READY (four cases); exact recovery, prior authority/capacity preservation and stable replay after new work/readiness checked |
-| Acquisition diagnostics | each sampled blocker INSERT or ring-slot UPDATE before assignment/no-work writes | Sampling, eviction and lock tests exist; deliberate write/commit faults and preservation through later assignment/no-work failures still require reconciliation |
+| Acquisition diagnostics | each sampled blocker INSERT or ring-slot UPDATE before assignment/no-work writes | Both branches and all later assignment/no-work write/commit boundaries explicitly faulted (13 cases); exact pending prefix, evicted-row restoration, retained/fresh history preservation and recovery/replay checked |
+| New session and registration alias | session INSERT, worker capacity/readiness UPDATE, registration history INSERT, audit INSERT, commit; alias INSERT/commit on an existing session | `TestRacingIncarnationsAndRegistrationRollback` rejects the audit; earlier writes, alias and commit still need explicit reconciliation. Takeover fencing is a separate path |
+| Heartbeat and predecessor cleanup | each released reservation/attempt cleanup flag, session sequence, worker readiness/clock, conditional audit, commit | `TestHeartbeatCleanupAndSequenceRollbackTogether` rejects the final audit; earlier writes and commit still need explicit reconciliation |
 
 Other core operations have named event/history/manifest rollback tests in the
 [contract audit](contract-audit.md), but their exact write inventories also require
