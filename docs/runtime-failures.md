@@ -212,7 +212,7 @@ the helper, the race-enabled baseline passed on 2026-10-18 in 4.99 seconds. Tagg
 vet, shell syntax, formatting, diff checks and `make test lint smoke` passed.
 Evidence: `.local/verification/linux-vm-runtime-proxy-{red,green,vet,repository}.log`.
 This qualifies transparent real-Docker forwarding only. The rejected-start gate
-below adds one explicit fault; lost create replies remain separate work.
+below adds explicit start rejection; the post-commit create-reply loss gate follows it.
 
 ## Dedicated strict Linux rejected start
 
@@ -243,3 +243,34 @@ syntax, format/diff checks and `make test lint smoke` passed. Evidence:
 `.local/verification/linux-vm-runtime-start-{red,final,guards,vet,repository}.log`.
 This verifies explicit pre-start rejection and physical absence before acceptance,
 not a lost successful start response or retry execution for this one-attempt job.
+
+## Lost real Docker create reply
+
+`TestIndependentLinuxWorkerRecoversLostDockerCreateReply` forwards an owned create
+to the real VM daemon and observes its HTTP 201 and actual ID. Before any response
+header/body reaches the worker, the proxy hijacks and closes that client connection.
+The dropped-reply counter is recorded only after successful hijacking; a fabricated
+HTTP 503 cannot satisfy this gate. Other Docker requests and object bytes remain real.
+
+The worker recovers by deterministic name and validates that container. The proxy
+must observe exactly one create request, one committed container, one dropped reply
+and one forwarded start. The accepted attempt must record that same real Docker ID,
+exit zero, one completion and one OUTPUT artifact, with strict capabilities and
+released capacity. Verified CLI logs retain both streams without incompleteness;
+download receipt and bytes identify the exact accepted immutable version. Physical
+container and quota workspace cleanup must finish within a bounded wait.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerRecoversLostDockerCreateReply$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The unsupported-mode red run failed before execution. After adding actual response
+loss, the strict VM race gate passed on 2026-10-18 in 4.64 seconds. Transparent
+execution and rejected-start regressions passed in 5.13/1.54 seconds; all ownership,
+size and mode guards passed. Evidence:
+`.local/verification/linux-vm-create-reply-{red,green,guards}.log`. This proves the
+named lost-create reply case, not every delayed-visibility, lost-start or process
+crash interleaving. Existing component fixtures cover delayed visibility separately.
+Tagged vet, formatting/diff checks and `make test lint smoke` also passed. Evidence:
+`.local/verification/linux-vm-create-reply-{vet,repository}.log`.

@@ -6259,3 +6259,29 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/linux-vm-runtime-start-{red,final,guards,vet,repository}.log`.
   No production execution/protocol code changed. This closes dedicated startup
   rejection; lost create/start responses and remaining R05/release audits are open.
+
+### R05n.3 — Actual committed Docker create reply lost (2026-10-18)
+
+- Added an explicit drop-create-reply mode. The real daemon first returns HTTP
+  201 with an actual ID; the proxy records that commit before its response can be
+  copied. Its error hook hijacks/closes the client connection without sending a
+  header or synthetic Docker response. The drop counter requires successful
+  hijacking; otherwise the external fault assertions fail.
+- Actual worker recovery observes the deterministic container name, validates
+  that object and starts it. Counters prove one create request/commit, one lost
+  reply and one forwarded start. SQL binds the accepted attempt to the same actual
+  Docker ID with exit zero, one attempt/completion/OUTPUT artifact, strict scratch
+  and released reservation. CLI verifies complete stdout/stderr and exact accepted
+  artifact bytes/version. Physical container/workspace removal is awaited.
+- Red unsupported-mode gate failed before execution. Actual race cases passed:
+  lost create 4.64 seconds, transparent regression 5.13 seconds and rejected start
+  1.54 seconds. Ownership/size/mode guard tests passed. Reviewed the pinned Go
+  ReverseProxy source to confirm ModifyResponse precedes response header copying.
+  Review also covered actual commit versus transport uncertainty, no duplicate
+  mutation, matching accepted identity, redaction and bounded cleanup.
+- Evidence: `.local/verification/linux-vm-create-reply-{red,green,guards}.log`.
+  This closes the named real-create reply-loss row. Production worker/protocol
+  behavior is unchanged; delayed visibility is separately covered by components,
+  while remaining server-process faults and final release audits stay open.
+- Tagged server/helper vet, formatting/diff checks and `make test lint smoke`
+  passed. Evidence: `.local/verification/linux-vm-create-reply-{vet,repository}.log`.

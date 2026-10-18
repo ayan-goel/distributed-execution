@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httputil"
@@ -16,9 +17,11 @@ import (
 var fixtureUUID = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$`)
 var fixtureContainer = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var fixtureStart = regexp.MustCompile(`/containers/([a-f0-9]{64})/start$`)
+var errDropCreateReply = errors.New("drop committed fixture create reply")
 
 type runtimeFaultState struct {
 	CreateRequests, CreateCommitted, StartsRejected, StartsForwarded int
+	DroppedCreateReplies                                             int
 	ContainerID                                                      string
 }
 
@@ -39,13 +42,14 @@ func configureRuntimeFaults(proxy *httputil.ReverseProxy, root string) (*runtime
 		return nil, err
 	}
 	p := &runtimeFaultProxy{proxy: proxy, root: root, mode: strings.TrimSpace(string(mode)), worker: strings.TrimSpace(string(worker))}
-	if p.mode != "pass" && p.mode != "reject-start" || !fixtureUUID.MatchString(p.worker) {
+	if p.mode != "pass" && p.mode != "reject-start" && p.mode != "drop-create-reply" || !fixtureUUID.MatchString(p.worker) {
 		return nil, os.ErrInvalid
 	}
 	if err := p.saveLocked(); err != nil {
 		return nil, err
 	}
 	proxy.ModifyResponse = p.observeResponse
+	proxy.ErrorHandler = p.handleError
 	return p, nil
 }
 
@@ -136,5 +140,36 @@ func (p *runtimeFaultProxy) observeResponse(response *http.Response) error {
 	defer p.mu.Unlock()
 	p.state.CreateCommitted++
 	p.state.ContainerID = created.ID
-	return p.saveLocked()
+	if err := p.saveLocked(); err != nil {
+		return err
+	}
+	if p.mode == "drop-create-reply" && p.state.CreateCommitted == 1 {
+		return errDropCreateReply
+	}
+	return nil
+}
+
+func (p *runtimeFaultProxy) handleError(w http.ResponseWriter, _ *http.Request, err error) {
+	if !errors.Is(err, errDropCreateReply) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	// ModifyResponse runs before any response header/body is copied. Hijack and
+	// close that connection after a real 201 commit; never fabricate Docker state.
+	hijacker, ok := w.(http.Hijacker)
+	if !ok {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	connection, _, err := hijacker.Hijack()
+	if err != nil {
+		return
+	}
+	defer connection.Close()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.state.DroppedCreateReplies++
+	// No reply can report evidence-write failure after hijacking. The final
+	// snapshot must contain this event or the external fault gate rejects it.
+	_ = p.saveLocked()
 }

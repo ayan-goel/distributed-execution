@@ -14,14 +14,24 @@ import (
 
 	pb "dispatch.local/dispatch/gen/dispatch/worker/v1"
 	"dispatch.local/dispatch/internal/cli"
+	"dispatch.local/dispatch/internal/client"
 	"dispatch.local/dispatch/internal/spec"
 	"dispatch.local/dispatch/internal/store"
 	"dispatch.local/dispatch/internal/workerapi"
 )
 
 func TestIndependentLinuxWorkerExecutesThroughRuntimeProxy(t *testing.T) {
+	testIndependentLinuxWorkerRuntimeProxyExecution(t, "pass")
+}
+
+func TestIndependentLinuxWorkerRecoversLostDockerCreateReply(t *testing.T) {
+	testIndependentLinuxWorkerRuntimeProxyExecution(t, "drop-create-reply")
+}
+
+func testIndependentLinuxWorkerRuntimeProxyExecution(t *testing.T, mode string) {
+	t.Helper()
 	f := newIndependentSweepDaemonFixture(t)
-	f.vms, f.vmRuntimeProxy = f.vms[:1], "pass"
+	f.vms, f.vmRuntimeProxy = f.vms[:1], mode
 	f.job.Spec.Command = []string{"sh", "-c", `printf 'runtime stdout\n'; printf 'runtime stderr\n' >&2; printf 'proxied\n' > /outputs/result.txt; sleep 3`}
 	f.job.Spec.Outputs = []spec.Output{{Name: "result", Path: "/outputs/result.txt", Required: true, MaxBytes: 64}}
 	f.job.Spec.Timeouts.StartupSeconds, f.job.Spec.Timeouts.ExecutionSeconds, f.job.Spec.Timeouts.FinalizationSeconds = 30, 30, 30
@@ -36,13 +46,43 @@ func TestIndependentLinuxWorkerExecutesThroughRuntimeProxy(t *testing.T) {
 		t.Fatal("runtime proxy broke upgraded Docker attachment or complete log delivery")
 	}
 	destination := filepath.Join(f.root, "proxied-result.txt")
-	f.runCLI(t, "artifacts", "download", completed.ID, "result", "--output", destination, "--json")
-	if body, err := os.ReadFile(destination); err != nil || string(body) != "proxied\n" {
+	var receipt client.DownloadReceipt
+	if err := json.Unmarshal(f.runCLI(t, "artifacts", "download", completed.ID, "result", "--output", destination, "--json"), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := os.ReadFile(destination); err != nil || string(body) != "proxied\n" || receipt.AttemptID != *completed.AcceptedAttemptID || receipt.Version == "" || receipt.Version == "null" {
 		t.Fatal("runtime proxy changed exact workload output", err)
 	}
-	if output, err := f.vms[0].command(f.ctx, "cleanup-status "+daemon.vmRoot+" "+*completed.AcceptedAttemptID).CombinedOutput(); err != nil {
-		t.Fatal("proxied worker retained physical state", err, string(output))
+	var observed struct {
+		CreateRequests, CreateCommitted, DroppedCreateReplies, StartsForwarded, StartsRejected int
+		ContainerID                                                                            string
 	}
+	output, err := f.vms[0].command(f.ctx, "runtime-proxy-status "+daemon.vmRoot).CombinedOutput()
+	wantDropped := 0
+	if mode == "drop-create-reply" {
+		wantDropped = 1
+	}
+	if err != nil || json.Unmarshal(output, &observed) != nil || observed.CreateRequests != 1 || observed.CreateCommitted != 1 || observed.DroppedCreateReplies != wantDropped || observed.StartsForwarded != 1 || observed.StartsRejected != 0 {
+		t.Fatal("runtime recovery duplicated mutation or did not inject its actual lost reply", observed, err)
+	}
+	var valid bool
+	if err := f.pool.QueryRow(f.ctx, `SELECT a.container_id=$2 AND a.exit_code=0 AND a.state='SUCCEEDED' AND r.state='released'
+		AND w.capabilities ? 'scratch.quota' AND NOT w.capabilities ? 'scratch.soft'
+		AND (SELECT count(*) FROM attempts WHERE job_id=a.job_id)=1
+		AND (SELECT count(*) FROM attempt_completions WHERE attempt_id=a.id)=1
+		AND (SELECT count(*) FROM artifacts x JOIN artifact_uploads u ON u.upload_id=x.upload_id WHERE u.attempt_id=a.id AND u.kind='OUTPUT')=1
+		FROM attempts a JOIN reservations r ON r.attempt_id=a.id JOIN workers w ON w.id=a.worker_id WHERE a.id=$1`, *completed.AcceptedAttemptID, observed.ContainerID).Scan(&valid); err != nil || !valid {
+		t.Fatal("accepted execution did not bind the same real Docker commit exactly once", valid, err)
+	}
+	ctx, cancel := context.WithTimeout(f.ctx, 15*time.Second)
+	defer cancel()
+	for f.vms[0].command(ctx, "cleanup-status "+daemon.vmRoot+" "+*completed.AcceptedAttemptID).Run() != nil {
+		if ctx.Err() != nil {
+			t.Fatal("proxied worker retained physical state")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Logf("runtime mode=%s real create requests/commits=%d/%d, dropped replies=%d, forwarded starts=%d; exact accepted output and physical cleanup verified", mode, observed.CreateRequests, observed.CreateCommitted, observed.DroppedCreateReplies, observed.StartsForwarded)
 }
 
 func TestIndependentLinuxWorkerRejectsRuntimeStart(t *testing.T) {
