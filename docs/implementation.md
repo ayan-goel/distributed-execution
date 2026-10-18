@@ -6937,3 +6937,30 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Updated rollback/contract scope. Production behavior did not change. Takeover
   fencing, heartbeat cleanup and the remaining operation/evidence inventories keep
   R06 and the full v0.1 release active; no physical readiness proof is claimed here.
+
+### R06p — Heartbeat cleanup and ordinary-refresh rollback (2026-10-18)
+
+- Added 11 real PostgreSQL cases: each reservation release/cleanup flag for two
+  predecessors, session sequence, worker readiness/liveness, audit and deferred
+  Commit (eight), plus sequence/worker/Commit for an already READY worker refresh
+  with no new audit (three). Ordinal faults count pending writes rather than
+  assuming Go map iteration order; pair-validity and all expected sequence/hash/
+  readiness/clock/audit prefixes are asserted before full-schema rollback checks.
+- Same-report recovery independently checks normalized empty-inventory hash,
+  current sequence/request, exact predecessor release/cleanup, healthy READY
+  state, DB-bounded clock and the expected audit count/identity/time. Snapshot
+  comparison permits only those fields and the new audit, preserving fences,
+  deadlines, resources, old history and another worker's active assignment.
+  Ordinary refresh preserves every audit row. Nil-to-empty inventory replay is
+  inert; a changed valid disk-pressure report conflicts without mutation.
+- The initial 11 cases passed in 5.565 seconds. Heartbeat, registration, recovery
+  and takeover-renewal race regressions passed in 10.536 seconds. Fresh-context
+  review found no substantive gaps; cross-model review was skipped in this
+  autonomous run. An overlay disabling the first reservation fault fails for the
+  expected missing-boundary reason. Final lint passed; repository test/lint/smoke
+  passed earlier in this turn. Evidence:
+  `.local/verification/r06-heartbeat-rollback-{initial,final,control,lint}.log`.
+- Setup uses real approved database takeover, with no running containers or
+  natural lease-expiry claim. Production behavior did not change. Updated rollback
+  and contract scope; operator-approval/fencing and remaining operation/evidence
+  inventories keep R06 and the full release active.

@@ -309,6 +309,38 @@ boundary reason. Fresh-context review found no substantive gaps; cross-model
 review was skipped in this autonomous run. Faults require the disposable schema.
 Takeover/fencing writes and physical readiness remain separate gates.
 
+## Heartbeat cleanup and refresh
+
+`TestHeartbeatRollsBackEachCleanupWriteAndDeferredCommit` uses an operator-approved
+takeover to create two fenced LOST attempts with quarantined reservations. Eight
+faults cover each reservation release/attempt cleanup flag, session sequence,
+worker readiness/liveness, audit and deferred Commit. Three further faults cover
+sequence, worker update and Commit for an already READY worker's ordinary refresh,
+which must not add an audit. There are 11 cases.
+
+Cleanup iterates a map, so the first/second fault is selected by pending row
+counts rather than an assumed attempt order. Exception details must expose the
+exact released/cleaned/partial pair counts and sequence/request/hash/readiness/
+liveness/audit prefix. The result stays empty on error, and every fixture-schema
+application row must survive failure, including both reservations and old history.
+
+Same-report recovery releases exactly the predecessor capacity, clears only its
+cleanup flags and advances the current session's sequence/request/hash and
+readiness clock. The expected hash independently encodes the empty inventory as
+`[]`. Generation/fences, execution deadlines, immutable/resource fields and a
+second worker's live assignment remain unchanged. Cleanup adds one exact,
+DB-bounded audit; ordinary refresh preserves the entire audit table. Replay with
+`[]` instead of nil inventory changes no rows or liveness, and a changed valid
+disk-pressure report cannot reuse the accepted sequence.
+
+Evidence: `.local/verification/r06-heartbeat-rollback-{initial,final,control,lint}.log`.
+The final race run includes registration, recovery, heartbeat and takeover-renewal
+regressions. An overlay disabling the first reservation fault fails for the
+intended missing-boundary reason. Fresh-context review found no substantive
+issues; cross-model review was skipped in this autonomous run. Faults require the
+disposable schema. Setup uses approved database takeover, not naturally expired
+leases or actual containers; physical cleanup remains covered by runtime gates.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -326,7 +358,8 @@ at every write. The next bounded gaps are visible in the current source:
 | No-work acquisition without diagnostics | response, commit | Both faulted for QUEUE_EMPTY and draining WORKER_NOT_READY (four cases); exact recovery, prior authority/capacity preservation and stable replay after new work/readiness checked |
 | Acquisition diagnostics | each sampled blocker INSERT or ring-slot UPDATE before assignment/no-work writes | Both branches and all later assignment/no-work write/commit boundaries explicitly faulted (13 cases); exact pending prefix, evicted-row restoration, retained/fresh history preservation and recovery/replay checked |
 | New session and registration alias | session INSERT, worker capacity/readiness UPDATE, registration history INSERT, audit INSERT, commit; alias INSERT/commit on an existing session | All five first-session boundaries plus alias/commit while REGISTERING and READY explicitly faulted (nine cases); exact claims/hash/history recovery and inert/conflicting replay checked. Takeover fencing is separate |
-| Heartbeat and predecessor cleanup | each released reservation/attempt cleanup flag, session sequence, worker readiness/clock, conditional audit, commit | `TestHeartbeatCleanupAndSequenceRollbackTogether` rejects the final audit; earlier writes and commit still need explicit reconciliation |
+| Heartbeat and predecessor cleanup | each released reservation/attempt cleanup flag, session sequence, worker readiness/clock, conditional audit, commit | All eight occurrences in a two-predecessor cleanup plus three ordinary-refresh boundaries explicitly faulted (11 cases); exact recovery, audit presence/absence, immutable authority and inert/conflicting replay checked |
+| Operator takeover approval | approval INSERT, worker audit INSERT, commit | Source inventory established; deliberate write/commit faults still need reconciliation. Executing the subsequent takeover/fencing is a separate transaction |
 
 Other core operations have named event/history/manifest rollback tests in the
 [contract audit](contract-audit.md), but their exact write inventories also require

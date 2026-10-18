@@ -86,7 +86,7 @@ provisioned verified certificate on each call, including live revocation.
 | RPC | Contract / evidence |
 | --- | --- |
 | `RegisterWorker` | fixed protocol, provisioned capacities/capabilities, idempotent session and fenced takeover; [nine first-session/alias rollback cases](transaction-rollback.md#session-registration-and-aliases), current mTLS lifecycle and concurrent registration tests; takeover write inventory remains open |
-| `Heartbeat` | monotonic report sequence, bounded inventory, readiness/stop/drain and cleanup; current mTLS lifecycle and heartbeat rollback test |
+| `Heartbeat` | monotonic report sequence, bounded inventory, readiness/stop/drain and cleanup; [11 cleanup/refresh write/commit rollback cases](transaction-rollback.md#heartbeat-cleanup-and-refresh), current mTLS lifecycle and inventory tests |
 | `AcquireWork` | one durable assignment or no-work result; replay never renews; [seven assignment](transaction-rollback.md#work-assignment), [four no-work](transaction-rollback.md#no-work-acquisition) and [13 diagnostic](transaction-rollback.md#acquisition-diagnostics) write/commit rollback cases, current concurrent acquisition and nonrevival tests |
 | `ListAssignments` | bounded scoped pages with remaining authority, no implicit lease renewal; [inventory store tests](../internal/store/assignments_integration_test.go) and golden page round-trip |
 | `ReportPhase` | monotonic evidence-bound phase transitions, stable event ID and unchanged lease; current lifecycle/deadline tests and [26 write/commit rollback cases](transaction-rollback.md#phase-reports) |
@@ -148,8 +148,10 @@ The following independently exercised paths extend that evidence:
    and every later assignment/no-work write/commit boundary pass 13 cases with
    restored evictions and exact retained history. [First-session/registration aliases](transaction-rollback.md#session-registration-and-aliases)
    pass nine cases with exact claims/hash/history recovery and unchanged alias
-   readiness/clock. Heartbeat cleanup, takeover fencing and the other core-operation
-   inventories remain open.
+   readiness/clock. [Heartbeat cleanup/refresh](transaction-rollback.md#heartbeat-cleanup-and-refresh)
+   passes 11 cases with exact sequence/hash/readiness, preserved authority/history
+   and expected audit presence/absence. Operator approval, takeover fencing and
+   the other core-operation inventories remain open.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.
