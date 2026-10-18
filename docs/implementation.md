@@ -6310,3 +6310,29 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Production worker/protocol behavior is unchanged. These named runtime gates
   do not establish exactly-once side effects across attempts; remaining server
   process faults and final release audits stay open.
+
+### R05o.1 — Qualified actual race-enabled server process (2026-10-18)
+
+- Added a fixture that builds the current production server executable with race
+  instrumentation and runs it as a separate owned process against the existing
+  disposable schema and versioned bucket. It kills only its `exec.Cmd`, confirms
+  actual exit, then reuses the same HTTP/mTLS endpoints, certificates and data.
+  Failure to confirm exit aborts replacement; PID change proves a new process.
+- Queued CLI identity/spec hash and zero-attempt state survive actual SIGKILL.
+  A strict Linux worker also completes real mTLS registration, input staging,
+  execution and accepted exact-version output through that child executable.
+  The gate verifies one attempt/completion, worker identity, strict capabilities,
+  released capacity and physical container/quota-workspace cleanup.
+- Actual race cases passed: queued restart 6.41 seconds and registered-input
+  execution 5.45 seconds, including executable build overhead. Tagged vet,
+  formatting and diff checks passed. Controller execution is native to the test
+  host; Linux controller packaging/TLS deployment remains R09. Jobs/datasets are
+  prepared through the existing API fixture; all subsequent worker state changes
+  and HTTP reads use the actual child server. No production code/protocol changed.
+- Review covered real process ownership/terminal observation, endpoint reuse,
+  scoped environment credentials, durable schema identity, real strict execution
+  and cleanup. Evidence: `.local/verification/server-process-baseline{,-vet}.log`.
+  This qualifies the new fixture; active unexpired work and post-assignment-commit
+  process failure remain the next named R05 checks.
+- Repository `make test lint smoke` also passed. Evidence:
+  `.local/verification/server-process-baseline-repository.log`.
