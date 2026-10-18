@@ -6460,3 +6460,31 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   R02 also retains its distinct submitted-multipart interruption/stale-completion
   cases; closing generic process/dependency faults does not close those specialized
   transfer demonstrations. Configurable threshold/part sizing is already implemented.
+
+### R02k — Submitted multipart transfer interrupted by actual agent death (2026-10-18)
+
+- Added a two-independent-VM gate for the submitted 65 MiB output. Its storage
+  front reads 64 KiB of the second actual PUT body while real S3 independently
+  reports exactly the acknowledged 8 MiB first part. The original workload exited
+  before its enrolled Rust agent is killed; no fabricated assignment or timestamp
+  edits position the fault.
+- Natural lease expiry yields LOST/WORKER_LOST and quarantined old capacity. The
+  other strict worker executes generation 2 and publishes all nine parts. No old
+  multipart completion, verified output or attempt completion appears. A full
+  exact-version CLI download checks the replacement's distinct attempt-derived
+  source size/hash, rather than just trusting a publication response.
+- Returning the old agent preserves its real journal/quota filesystem and must
+  remove its old container/workspace before observed READY/released capacity.
+  Two database snapshots preserve the accepted manifest byte for byte; a second
+  complete download preserves attempt/artifact/version/hash/length. History stays
+  at two attempts and one completion. Abandoned parts retain the existing R03
+  grace/abort policy; this is retry execution, not resumed predecessor authority.
+- Final actual race gate passed in 37.17 seconds including natural loss, with
+  68,157,477 accepted bytes. Tagged vet, format/diff checks and `make test lint smoke`
+  passed. Evidence:
+  `.local/verification/multipart-interruption-{verified,verified-vet,repository}.log`.
+  Initial test-only readiness column names and mixed CLI/database JSON formatting
+  assertions were corrected before the final complete run. No production behavior
+  changed. Review covered real part/body evidence, scoped SIGKILL, unchanged lease,
+  independent replacement, strict claims, bounded waits and physical cleanup.
+  R02 retains its separate fully uploaded stale-completion gate.

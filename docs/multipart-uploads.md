@@ -9,8 +9,9 @@ Rust client contracts, durable part evidence, and streamed delivery are implemen
 Collection, multipart publication, exact-version verification, and downloads share
 an 8 GiB cap. Single-part uploads retain their 64 MiB cap. A submitted 65 MiB job
 on the strict Linux profile now verifies lost-reply recovery and CLI retrieval.
-Cleanup and remaining deployment fault demonstrations are still required; R02 is
-not complete.
+Scheduled abandoned-upload cleanup is verified under R03. A submitted transfer
+also recovers after actual agent death mid-part; the remaining R02 gate is rejection
+of a fully uploaded stale multipart completion after replacement succeeds.
 
 ## Storage lifecycle
 
@@ -231,12 +232,47 @@ sufficient workspace/backend space and choose a realistic job finalization timeo
 
 ## Remaining R02 implementation
 
-Extend the submitted large-output job gate to interrupted transfers and stale
-completion on the supported Linux profile. Lost responses and exact CLI retrieval
-are verified. Abandoned initializers now use R03 retention's scheduled durable
+Extend the submitted large-output job gate to stale completion on the supported
+Linux profile. Lost responses, actual interrupted-transfer recovery and exact CLI
+retrieval are verified. Abandoned initializers use R03 retention's scheduled durable
 discovery/abort/retry/rescan executor, which preserves active uploads and completed
 versions. The remaining worker fault gates require submitted Linux workloads;
 the storage gate alone does not satisfy them.
+
+## Submitted transfer interrupted by actual agent death
+
+`TestIndependentLinuxMultipartTransferRecoversAfterAgentDeath` submits a 65 MiB
+output with the executed attempt ID appended. Both independent Linux VMs advertise
+strict scratch quotas; the output uses the default nine-part plan under a 128 MiB
+reservation. A private storage front receives 64 KiB of the second PUT body and
+holds the remainder. A real S3 `ListParts` must independently show exactly part
+one, 8 MiB with an ETag, already stored. The stopped workload's container is observed
+before SIGKILL targets only its enrolled agent.
+
+The issued lease stays unchanged. The production reaper marks natural loss and
+quarantines old capacity; another VM publishes a generation-2 nine-part result.
+The interrupted upload has no completed object, verified output or completion
+record. The replacement's full byte count/hash must match its own distinct attempt
+ID, with an exact-version CLI download. This reruns the workload under retry policy;
+it does not claim to resume uncommitted predecessor bytes after session replacement.
+
+Restarting the old agent reuses its actual journal and quota filesystem. Old
+container/workspace removal and released capacity/new READY session are verified.
+The canonical manifest remains byte-identical using database snapshots on both
+sides; a second full CLI download preserves attempt/artifact/version/hash/length.
+Exactly two attempts and one completion remain, with no old verified output.
+Abandoned backend parts remain subject to the separately verified R03 grace/abort
+policy; this gate does not bypass retention time or fabricate completion evidence.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxMultipartTransferRecoversAfterAgentDeath$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The final actual race gate passed on 2026-10-18 in 37.17 seconds, including natural
+lease expiry; accepted size was 68,157,477 bytes. Tagged vet, formatting/diff checks
+and repository `make test lint smoke` passed. Evidence:
+`.local/verification/multipart-interruption-{verified,verified-vet,repository}.log`.
 
 ## Observed evidence
 
