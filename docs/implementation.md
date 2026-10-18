@@ -7086,3 +7086,38 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   metadata gate signs no capability or transfers storage bytes. Declaration,
   backend binding, multipart completion/verification, result completion and loss
   branches still require reconciliation; R06 and the entire release remain active.
+
+### R06v — Upload declaration, initialization and binding rollback (2026-10-18)
+
+- Added 21 real PostgreSQL fault cases: four single-part creation boundaries,
+  five multipart creation, eight new-declaration binding and four existing-
+  declaration binding. Complete pending snapshots are compared to an independent
+  prefix model; errors expose no declaration and restore every fixture-schema row.
+- Recovery independently checks request hash, exact owner/generation/size/digest/
+  part plan, server-generated attempt-scoped object path, initialization/backend,
+  sequence/event payload and DB-bounded clocks. Existing initialization and all
+  unrelated/immutable history remain strict, including a verified log artifact,
+  finalization record and queued job. Response/replay identity, unchanged authority
+  bounds, fresh replay time and inert content/backend conflicts are checked.
+- Review found the expected hash still shared production authority serialization,
+  and single-part prior history could not expose an overbroad backend UPDATE.
+  The nested hash fields/tags/order are now explicit and independent; a second
+  unbound multipart declaration is seeded in every fixture. A production overlay
+  binding all unbound rows fails specifically on changed unrelated multipart
+  metadata in the pending snapshot. Reconciled review found no remaining
+  substantive issues; cross-model review was skipped in this autonomous run.
+- Compilation caught unused test imports. The first runtime fixture compared
+  equivalent zero-offset `time.Time` locations by struct equality; normalizing the
+  expected response location corrected that test without changing stored-instant
+  checks or production code. All 21 cases then passed in 9.411 seconds. Broader
+  upload/multipart race regressions passed in 17.456 seconds; the strengthened
+  post-review suite passed in 19.730 seconds. The negative control
+  disabling backend UPDATE failure is rejected for the intended missed-boundary
+  reason. Tagged vet and lint pass; the preceding slice's full repository gate is
+  reused because production/native sources are unchanged. Evidence:
+  `.local/verification/r06-upload-declaration-rollback-{compile,initial,green,verified,final,reviewed,control,control-reviewed,vet-final,lint-final}.log`
+  and `.local/verification/r06-upload-binding-isolation-control.log`.
+- Updated the rollback/contract inventory and named multipart-completion,
+  artifact-verification and result-completion write gaps explicitly. This slice
+  performs no actual object-store initialization, signing or byte transfer. R06
+  and the entire v0.1 goal remain active.
