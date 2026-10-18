@@ -41,3 +41,47 @@ This qualifies process control and durable queue/normal execution; unexpired act
 work and assignment-commit response loss remain separate open recovery gates.
 The repository `make test lint smoke` gate also passed. Evidence:
 `.local/verification/server-process-baseline-repository.log`.
+
+## Unexpired work and resumed periodic reaping
+
+`TestIndependentLinuxServerProcessPreservesActiveWorkAndResumesReaping` prepares
+three jobs, starts the strict worker through the actual server, and waits for a
+fresh accepted execution-phase renewal. The first job holds its running container;
+two jobs remain queued. SIGKILL then replaces the server process on the same ports.
+
+The worker must reconnect directly, receive a renewal committed after the old
+process exited, and retain the same attempt/container/session. The container stays
+running, committed job-event history remains byte-identical and queued jobs have
+no invented attempts. Releasing the first job lets it and the next queued job
+finish through the replacement server. CLI downloads must contain their own job
+IDs; the first succeeds through its original attempt.
+
+The third job then establishes a fresh lease. Killing its actual worker leaves
+the Docker container running. Without another server restart or any SQL deadline
+edit, the replacement process must reap natural lease expiry as LOST/WORKER_LOST,
+retain the issued deadline, and quarantine capacity after expiry. This distinguishes
+resumed periodic reaping from the server's initial startup reconciliation. A new
+worker incarnation cleans up and restores capacity; the earlier accepted manifests
+and artifact identities remain unchanged. All three physical workspaces/containers
+are checked after reconciliation.
+
+Child race reports halt the process and also fail the parent test explicitly;
+intentional SIGKILL cannot silently hide a reported race or unexpected early exit.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxServerProcessPreservesActiveWorkAndResumesReaping$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The final actual race gate passed on 2026-10-18 in 65.87 seconds, including building
+the executable and waiting for the normal lease. Queued-only restart and registered
+input regressions passed in 8.33/5.32 seconds. Tagged vet, formatting/diff checks
+and `make test lint smoke` passed. Evidence:
+`.local/verification/server-process-restart-{final,final-vet,repository}.log`.
+This closes the named server-restart/reaper case on the documented host-controller/
+Linux-worker topology. Post-assignment-commit reply loss remains a separate gate.
+
+That next gate must hold a committed acquisition response before the worker sees
+it, kill the actual server, then replay the exact request identity. Pausing storage
+alone cannot position that failure: registered-input URL presigning is local and
+does not make a storage RPC. It needs an explicit response-delivery barrier.

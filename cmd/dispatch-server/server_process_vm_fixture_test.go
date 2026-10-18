@@ -55,7 +55,7 @@ func (p *vmServerProcess) start(t *testing.T) {
 		"--object-endpoint", os.Getenv("DISPATCH_TEST_S3_ENDPOINT"), "--object-region", "us-east-1", "--object-bucket", "dispatch-test", "--object-dev-loopback", "--retention-interval", "0s")
 	// Credentials remain in the child environment and refer only to the wrapper's
 	// disposable schema/storage. Never print that environment or put keys in flags.
-	command.Env = append(os.Environ(), "DISPATCH_S3_ACCESS_KEY="+os.Getenv("DISPATCH_TEST_S3_ACCESS_KEY"), "DISPATCH_S3_SECRET_KEY="+os.Getenv("DISPATCH_TEST_S3_SECRET_KEY"), "DISPATCH_S3_SESSION_TOKEN=")
+	command.Env = append(os.Environ(), "DISPATCH_S3_ACCESS_KEY="+os.Getenv("DISPATCH_TEST_S3_ACCESS_KEY"), "DISPATCH_S3_SECRET_KEY="+os.Getenv("DISPATCH_TEST_S3_SECRET_KEY"), "DISPATCH_S3_SESSION_TOKEN=", "GORACE=halt_on_error=1 log_path=stderr")
 	log := &lockedBuffer{}
 	command.Stdout, command.Stderr = log, log
 	if err := command.Start(); err != nil {
@@ -69,11 +69,18 @@ func (p *vmServerProcess) start(t *testing.T) {
 		once.Do(func() {
 			// Kill only this owned exec.Cmd and observe its real process exit before
 			// reusing listeners. Restart must never mean running two server owners.
-			_ = command.Process.Kill()
+			if err := command.Process.Kill(); err != nil {
+				t.Error("owned server exited before its requested SIGKILL", err)
+			}
 			select {
 			case <-exited:
 			case <-time.After(10 * time.Second):
 				t.Fatal("owned server process exit is unconfirmed; refusing another owner")
+			}
+			// A child race report must fail the parent even when this test also
+			// intentionally uses SIGKILL, which bypasses a normal race exit status.
+			if strings.Contains(log.String(), "WARNING: DATA RACE") {
+				t.Error("actual server race detector reported a race")
 			}
 		})
 	}

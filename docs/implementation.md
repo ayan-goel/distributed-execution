@@ -6336,3 +6336,35 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   process failure remain the next named R05 checks.
 - Repository `make test lint smoke` also passed. Evidence:
   `.local/verification/server-process-baseline-repository.log`.
+
+### R05o.2 — Actual server restart preserves live work and resumes periodic reaping (2026-10-18)
+
+- Established fresh RUNNING renewal for a held strict-VM job with two others queued.
+  Actual SIGKILL/restart retains native controller HTTP/mTLS ports, certificates,
+  schema and bucket. Renewal after confirmed old-process exit must preserve the
+  exact attempt/container/session and running Docker state; committed job-event
+  history remains byte-identical and both queued jobs retain zero attempts.
+- Released the first job and verified it and the queued job complete through the
+  replacement executable, with exact own-job-ID output and accepted versions. The
+  first retains its original attempt. A third held job then receives a fresh lease;
+  actual worker death leaves its container alive. The replacement server, with no
+  further restart or SQL deadline edits, reaps natural expiry as WORKER_LOST and
+  quarantines capacity. Finished time must follow the unchanged issued expiry.
+- Worker return reconciles physical state and releases quarantine; earlier accepted
+  manifests/attempt identities remain unchanged. All three quota workspaces and
+  enrolled-container inventory are checked. This proves resumed periodic reaping,
+  not just startup cleanup of already-expired rows. Child race reports now halt
+  and explicitly fail the parent, including when SIGKILL is intentional; unexpected
+  early child exit also fails ownership validation.
+- Final race cases passed: active restart/reaper 65.87 seconds (including build and
+  natural expiry), queued restart 8.33 and registered-input execution 5.32 seconds.
+  Tagged vet, formatting/diff checks and `make test lint smoke` passed. Review
+  covered actual process replacement, direct worker reconnection, post-crash renewal,
+  immutable history, no invented attempts, natural reaping and scoped cleanup.
+  Evidence: `.local/verification/server-process-restart-{final,final-vet,repository}.log`.
+- Controller execution is native to the host, with dedicated strict Linux workers;
+  Linux controller packaging/TLS deployment remains R09. No production code/protocol
+  changed. The server-restart fault row is verified for this topology; assignment-
+  commit reply loss and remaining contract/benchmark/deployment/tutorial audits stay
+  open. Input URL signing performs no storage I/O, so that next crash checkpoint
+  requires a response-delivery barrier rather than a storage-only pause.

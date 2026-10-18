@@ -55,7 +55,7 @@ the exact fault is not yet established by the consolidated release audit.
 | Cancellation races completion | Recorded: both commit orders, real running/pre-launch/finalizing cancellation; consolidate race/replay evidence |
 | Completion reply lost | Recorded: identical replay and journal recovery; confirm fault injected after commit, before response |
 | Worker disk fills | [Low-space/full ENOSPC admission](project-quotas.md#disk-pressure-admission-gate), [actual input-write failure/recovery](runtime-failures.md#full-disk-during-registered-input-transfer), and [noisy-log ENOSPC](runtime-failures.md#full-disk-during-noisy-log-capture) pass: clear transfer failure, valid output preserved with explicit incomplete logs, bounded producer, physical cleanup and capacity recovery |
-| Server restarts | Open: restart actual server with queued and unexpired active work; preserve history and resume reaping |
+| Server restarts | [Actual executable SIGKILL/restart](server-process-recovery.md#unexpired-work-and-resumed-periodic-reaping) passes on the documented host-controller/strict-Linux-worker topology: queued state/history and live authority survive, both jobs complete, and later natural worker loss proves resumed periodic reaping and cleanup |
 
 The §21.3 dedicated-VM runtime gate now verifies actual OOM versus application
 exit 137, strict capabilities and physical container/workspace cleanup in
