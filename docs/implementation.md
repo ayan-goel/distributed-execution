@@ -5765,3 +5765,14 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   OOM behavior. No production code or protocol changed. Evidence:
   `.local/verification/linux-vm-output-{failures,vet}.log`. R05 remains open for
   the other named runtime, dependency, restart and enforcement-loss cases.
+
+### R05b.1 — Reusable owned VM process launch (2026-10-18)
+
+- Extracted the existing VM process launcher from filesystem/configuration setup.
+  Its restart handle stops the prior process and reuses the same private config,
+  journal, certificates and quota filesystem. Logs remain bounded by the fixture's
+  existing workload limits; native daemon launch behavior is unchanged.
+- All six established strict Linux failure cases passed after extraction; tagged
+  vet, formatting and diff checks passed. Evidence:
+  `.local/verification/linux-vm-relaunch-{baseline,vet}.log`. Restart/takeover
+  behavior itself remains to be exercised by the next dedicated runtime gate.

@@ -143,6 +143,8 @@ type sweepTestDaemon struct {
 	workerID string
 	vmRoot   string
 	stop     func()
+	restart  func() sweepTestDaemon
+	logs     func() string
 	endpoint string
 	tls      *tls.Config
 	inspect  func(string) string

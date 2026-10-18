@@ -134,6 +134,11 @@ func (vm sweepVM) start(t *testing.T, f *sweepDaemonFixture, worker store.Worker
 	// Preserve signed storage and approved image origins through loopback SSH
 	// forwards. The fixture exposes neither Docker TCP nor off-host HTTP services.
 	forwards := append([]string{endpoint, net.JoinHostPort("127.0.0.1", storage.Port())}, f.forwards...)
+	return vm.launch(t, f, worker.WorkerID, root, endpoint, pki, forwards)
+}
+
+func (vm sweepVM) launch(t *testing.T, f *sweepDaemonFixture, workerID, root, endpoint string, pki workerPKI, forwards []string) sweepTestDaemon {
+	t.Helper()
 	command := vm.command(f.ctx, "run "+root, forwards...)
 	log := &lockedBuffer{}
 	command.Stdout, command.Stderr = log, log
@@ -164,7 +169,7 @@ func (vm sweepVM) start(t *testing.T, f *sweepDaemonFixture, worker store.Worker
 			t.Log("VM worker:", log.String())
 		}
 	})
-	return sweepTestDaemon{workerID: worker.WorkerID, vmRoot: root, stop: stop, endpoint: endpoint,
+	daemon := sweepTestDaemon{workerID: workerID, vmRoot: root, stop: stop, endpoint: endpoint, logs: log.String,
 		tls: &tls.Config{RootCAs: pki.roots, Certificates: []tls.Certificate{pki.client}, MinVersion: tls.VersionTLS13},
 		inspect: func(container string) string {
 			if !regexp.MustCompile(`^[a-f0-9]+$`).MatchString(container) {
@@ -177,4 +182,13 @@ func (vm sweepVM) start(t *testing.T, f *sweepDaemonFixture, worker store.Worker
 			return strings.TrimSpace(string(output))
 		},
 	}
+	// Reuse the same private configuration, journal and quota filesystem so a
+	// restart must reconcile real old-session state rather than a fresh workspace.
+	daemon.restart = func() sweepTestDaemon {
+		stop()
+		next := vm.launch(t, f, workerID, root, endpoint, pki, forwards)
+		next.tls.RootCAs = daemon.tls.RootCAs
+		return next
+	}
+	return daemon
 }
