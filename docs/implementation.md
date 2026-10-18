@@ -6432,3 +6432,31 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   payload/acknowledgement replay, immutable canonical state and observed physical
   cleanup. No production behavior/protocol changed. The named §17 completion-
   response fault is closed on the documented host-controller/strict-Linux topology.
+
+### R05p — Consolidated submission and cancellation fault audit (2026-10-18)
+
+- Reconciled §21.4's exact 100-request requirement with both existing HTTP and
+  store gates. Strengthened HTTP assertions to require exactly one creation,
+  identical job identity on lost-reply retry without registry availability, and
+  one total durable job/key/event with the key bound to the original job.
+- Replaced SQL-seeded cancellation in the deterministic ordering gate with the
+  actual `RequestCancellation` transition. Both forced commit orders now replay
+  three cancellation/completion pairs, preserving the first accepted outcome and
+  manifest, event sequence, one attempt/completion/completion event, released
+  capacity and exactly the expected cancellation intent/audit. Database terminal
+  rewrite rejection remains covered. The separate six-fixture concurrent race,
+  identical-completion contention and HTTP cancellation regressions also pass.
+- Targeted real-PostgreSQL race suite passed: API 1.911 seconds, store 4.521 seconds.
+  Tagged vet, format/diff checks and `make test lint smoke` passed. Evidence:
+  `.local/verification/fault-matrix-submit-cancel-{final,vet,repository}.log`.
+  Review checked exact request counts, actual transition ordering, replay identity,
+  canonical success/cancellation separation, complete event/audit accounting and
+  the distinction between handler/database tests and dedicated physical VM gates.
+- Every §17 fault row and §21.3 runtime scenario now has recorded passing evidence
+  on the documented native host controller/strict Linux-worker topology. R05 is
+  complete within that boundary; packaged Linux controller/TLS deployment remains
+  R09. README now points to this audit and the already completed real CPU evaluation.
+  No production behavior/protocol changed; R06/R08/R09/R10 remain open.
+  R02 also retains its distinct submitted-multipart interruption/stale-completion
+  cases; closing generic process/dependency faults does not close those specialized
+  transfer demonstrations. Configurable threshold/part sizing is already implemented.

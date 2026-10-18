@@ -73,8 +73,10 @@ Declared metric outputs are collected into source-bound completion reports.
 The default Linux worker now uses [ext4 project quotas](docs/project-quotas.md).
 A submitted job on a dedicated VM hit its 64 MiB limit, then completed with
 verified logs, output download, and cleanup. Filesystem ownership and durable IDs
-also pass restart checks. Broader fault coverage, a real evaluation workload, and
-other v0.1 release gates remain. See the
+also pass restart checks. The [fault matrix](docs/release-checklist.md#required-fault-matrix)
+and a [27-job CPU ML evaluation](docs/practical-evaluation.md) are verified on strict
+Linux workers, including recovery from actual server-process crashes. Contract
+audits, benchmarks, packaging/deployment and tutorial release gates remain. See the
 [implementation ledger](docs/implementation.md) for verified progress and remaining work.
 The [release checklist](docs/release-checklist.md) tracks the finite remaining
 implementation, fault, benchmark, and packaging deliverables.

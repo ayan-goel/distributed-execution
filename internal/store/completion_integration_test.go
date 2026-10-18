@@ -186,39 +186,61 @@ func TestCompletionRejectsUnverifiedMissingAndChangedEvidence(t *testing.T) {
 }
 
 func TestCompletionCancellationOrderingAndAcknowledgement(t *testing.T) {
-	t.Run("intent-first", func(t *testing.T) {
-		pool, id, r := completedOutputFixture(t)
-		ctx := context.Background()
-		if _, err := pool.Exec(ctx, "UPDATE jobs SET state='CANCELLING',cancel_requested=true"); err != nil {
-			t.Fatal(err)
-		}
-		if result, err := CompleteAttempt(ctx, pool, id, r); err != nil || result.Decision != "STOP_REQUESTED" || len(result.Manifest) != 0 {
-			t.Fatal("success overtook cancellation", result, err)
-		}
-		r.Reason = "USER_CANCELLED"
-		signCompletion(t, &r)
-		if result, err := CompleteAttempt(ctx, pool, id, r); err != nil || result.Decision != "ACCEPTED" || result.State != "CANCELLED" || len(result.Manifest) != 0 {
-			t.Fatal("stop acknowledgement did not cancel", result, err)
-		}
-		var state, reservation string
-		if err := pool.QueryRow(ctx, "SELECT j.state,r.state FROM jobs j JOIN attempts a ON a.job_id=j.id JOIN reservations r ON r.attempt_id=a.id").Scan(&state, &reservation); err != nil || state != "CANCELLED" || reservation != "released" {
-			t.Fatal(state, reservation, err)
-		}
-	})
-	t.Run("success-first", func(t *testing.T) {
-		pool, id, r := completedOutputFixture(t)
-		ctx := context.Background()
-		if result, err := CompleteAttempt(ctx, pool, id, r); err != nil || result.State != "SUCCEEDED" {
-			t.Fatal(result, err)
-		}
-		changed, err := pool.Exec(ctx, "UPDATE jobs SET state='CANCELLING',cancel_requested=true WHERE state='ACTIVE'")
-		if err != nil || changed.RowsAffected() != 0 {
-			t.Fatal("cancellation changed successful job", err)
-		}
-		if _, err := pool.Exec(ctx, "UPDATE jobs SET state='CANCELLING',cancel_requested=true"); err == nil {
-			t.Fatal("database allowed terminal rewrite")
-		}
-	})
+	for _, order := range []string{"intent-first", "success-first"} {
+		t.Run(order, func(t *testing.T) {
+			pool, id, r := completedOutputFixture(t)
+			ctx := context.Background()
+			var project string
+			if err := pool.QueryRow(ctx, "SELECT project_id::text FROM jobs WHERE id=$1", r.Authority.JobID).Scan(&project); err != nil {
+				t.Fatal(err)
+			}
+			want, cancellationEvents := "SUCCEEDED", 0
+			// Force both real transaction orders rather than relying on which
+			// goroutine wins; the separate concurrent test still exercises contention.
+			if order == "intent-first" {
+				cancelled, err := RequestCancellation(ctx, pool, project, r.Authority.JobID)
+				if err != nil || cancelled.State != "CANCELLING" {
+					t.Fatal("cancellation intent did not commit first", cancelled.State, err)
+				}
+				if result, err := CompleteAttempt(ctx, pool, id, r); err != nil || result.Decision != "STOP_REQUESTED" || len(result.Manifest) != 0 {
+					t.Fatal("success overtook cancellation", result, err)
+				}
+				r.Reason, r.Outputs = "USER_CANCELLED", nil
+				signCompletion(t, &r)
+				want, cancellationEvents = "CANCELLED", 1
+			}
+			accepted, err := CompleteAttempt(ctx, pool, id, r)
+			if err != nil || accepted.Decision != "ACCEPTED" || accepted.State != want || (len(accepted.Manifest) > 0) != (want == "SUCCEEDED") {
+				t.Fatal("commit order produced the wrong terminal outcome", accepted, err)
+			}
+			var sequence int64
+			if err := pool.QueryRow(ctx, "SELECT event_sequence FROM jobs WHERE id=$1", r.Authority.JobID).Scan(&sequence); err != nil {
+				t.Fatal(err)
+			}
+			for range 3 {
+				cancelled, cancelErr := RequestCancellation(ctx, pool, project, r.Authority.JobID)
+				replayed, replayErr := CompleteAttempt(ctx, pool, id, r)
+				if cancelErr != nil || replayErr != nil || cancelled.State != want || replayed.Decision != accepted.Decision || replayed.State != want || string(replayed.Manifest) != string(accepted.Manifest) {
+					t.Fatal("repeated cancellation/completion changed the first outcome", cancelErr, replayErr)
+				}
+			}
+			var stable bool
+			if err := pool.QueryRow(ctx, `SELECT j.state=$2 AND a.state=$2 AND r.state='released' AND j.event_sequence=$3
+				AND j.cancel_requested=$4 AND (($4 AND j.accepted_attempt_id IS NULL) OR (NOT $4 AND j.accepted_attempt_id=a.id))
+				AND (j.accepted_manifest IS NOT NULL)=(NOT $4)
+				AND (SELECT count(*) FROM attempts WHERE job_id=j.id)=1
+				AND (SELECT count(*) FROM attempt_completions WHERE attempt_id=a.id)=1
+				AND (SELECT count(*) FROM job_events WHERE job_id=j.id AND type='ATTEMPT_COMPLETED')=1
+				AND (SELECT count(*) FROM job_events WHERE job_id=j.id AND type='CANCEL_REQUESTED')=$5
+				AND (SELECT count(*) FROM audit_events WHERE project_id=j.project_id AND action='JOB_CANCEL_REQUESTED')=$5
+				FROM jobs j JOIN attempts a ON a.job_id=j.id JOIN reservations r ON r.attempt_id=a.id WHERE j.id=$1`, r.Authority.JobID, want, sequence, want == "CANCELLED", cancellationEvents).Scan(&stable); err != nil || !stable {
+				t.Fatal("replays changed canonical identity, terminal history or cancellation audit", stable, err)
+			}
+			if _, err := pool.Exec(ctx, "UPDATE jobs SET state='CANCELLING',cancel_requested=true WHERE id=$1", r.Authority.JobID); err == nil {
+				t.Fatal("database allowed terminal rewrite")
+			}
+		})
+	}
 }
 
 func TestFailureCompletionRetriesAndQuarantinesUncertainStop(t *testing.T) {

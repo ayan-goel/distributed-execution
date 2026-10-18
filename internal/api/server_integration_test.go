@@ -144,6 +144,7 @@ func TestHTTPSubmissionRecoveryAndAuthorization(t *testing.T) {
 	wg.Wait()
 	close(results)
 	id := ""
+	created := 0
 	for w := range results {
 		if w.Code != 200 && w.Code != 201 {
 			t.Fatalf("submit status %d: %s", w.Code, w.Body.String())
@@ -158,10 +159,18 @@ func TestHTTPSubmissionRecoveryAndAuthorization(t *testing.T) {
 		if j.ID != id {
 			t.Fatal("duplicate HTTP submission")
 		}
+		if w.Code == http.StatusCreated {
+			created++
+		}
+	}
+	if created != 1 {
+		t.Fatal("same-key submissions did not identify exactly one creation", created)
 	}
 	before := lookups.Load()
 	unavailable.Store(true)
-	if w := call(h, "POST", "/v1/jobs", token, "same", body); w.Code != 200 || lookups.Load() != before {
+	w := call(h, "POST", "/v1/jobs", token, "same", body)
+	var recovered store.JobRecord
+	if w.Code != 200 || lookups.Load() != before || json.Unmarshal(w.Body.Bytes(), &recovered) != nil || recovered.ID != id {
 		t.Fatal("lost-reply retry depended on registry availability", w.Code)
 	}
 	if w := call(h, "POST", "/v1/jobs", token, "new-key", body); w.Code != 503 {
@@ -177,9 +186,12 @@ func TestHTTPSubmissionRecoveryAndAuthorization(t *testing.T) {
 	if w := call(h, "GET", "/v1/jobs/"+id, foreign, "", nil); w.Code != 404 {
 		t.Fatal("cross-project job disclosed", w.Code)
 	}
-	var count int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM jobs").Scan(&count); err != nil || count != 1 {
-		t.Fatal("failed admission left rows", count, err)
+	var jobs, keys, events int
+	var bound bool
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM jobs),
+		(SELECT count(*) FROM idempotency_keys),(SELECT count(*) FROM job_events),
+		EXISTS(SELECT 1 FROM idempotency_keys WHERE endpoint='/v1/jobs' AND key='same' AND response_reference=$1)`, id).Scan(&jobs, &keys, &events, &bound); err != nil || jobs != 1 || keys != 1 || events != 1 || !bound {
+		t.Fatal("100-request submission/replay changed durable job/key/event identity", jobs, keys, events, bound, err)
 	}
 }
 
