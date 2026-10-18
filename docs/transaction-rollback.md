@@ -764,6 +764,36 @@ reused because only integration tests changed. Evidence:
 `.local/verification/r06-dataset-rollback-{initial,green,final,reviewed,fault-control,vet-final,lint-final}.log`
 and `r06-dataset-{version,manifest-alias,resolver-payload}-control.log` in that directory.
 
+## Project token creation and revocation
+
+`TestTokenChangesRollBackEachWriteAndDeferredCommit` faults the token row, paired
+audit and deferred Commit for creation and revocation (six cases). Existing
+same-project operator/submit credentials, a foreign project's credential/audit,
+and live/queued work with worker authority remain in each full-schema snapshot.
+Every exact failure exposes the expected complete pending prefix, rolls back every
+row and leaves the original token's authentication unchanged. Failed creation
+returns neither bearer secret nor token ID.
+
+Creation permits only a new canonical UUID, unique SHA-256-shaped digest, exact
+project/submit role, bounded UTC creation time and one linked creation audit.
+Random secret bits are intentionally unavailable after failure. On recovery the
+returned secret is independently hashed and must match the durable digest, token
+ID and exact authenticated principal. No raw bearer secret appears in test failure
+diagnostics. Revocation changes only the target clock and one linked audit;
+recovery immediately rejects authentication with an empty principal. Repeated
+revocation changes no clocks, history, other credentials or work authority. Audit
+identities must be fresh without assuming sequence rollback.
+
+All six cases and related token permissions/revocation/disabled-project/operator-
+drain race regressions pass. A disabled revocation fault fails for the missed
+boundary. An overlay returning a secret with a failed Commit is rejected without
+printing that secret. Fresh-context review found no substantive issues; cross-model
+review was skipped in this autonomous run. Tagged vet/lint pass; prior native
+repository evidence is reused because only integration tests changed. Evidence:
+`.local/verification/r06-token-rollback-{initial,green,final,fault-control,vet,lint}.log`
+and `r06-token-error-secret-control.log` in the same directory. The initial build
+failure was an unused test import, removed before the passing runs.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -793,6 +823,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Failed/cancelled standalone completion | completion/each reference INSERT, finish/retry counters, attempt, reservation, job/event, commit | All 68 occurrences in six outcome profiles explicitly faulted; complete pending/rollback rows, independent diagnostic manifest/digest, release/quarantine/retry/terminal recovery, empty canonical results and immutable/reordered/conflicting replay checked |
 | Conditional sweep fail-fast | each selected sibling job state/sequence/intent/terminal clock and fail-fast event, enclosing commit | All 24 occurrences explicitly faulted through completion/reaper with cancel-running off/on; complete source/sibling pending prefixes, full rollback, scoped recovery, retained active capacity and inert replay checked. Other caller/policy functional evidence remains separate |
 | Dataset declaration/registration/removal | declaration INSERT/commit; verified registration INSERT/commit; tombstone/audit/commit | All seven boundaries explicitly faulted; independent claim/path/version/manifest, complete pending/rollback rows, exact UTC recovery, retained input bindings/foreign data, inert replay and empty conflicts/removed payloads checked |
+| Project token creation/revocation | token INSERT or revoke UPDATE, linked audit INSERT, commit | All six boundaries explicitly faulted; exact complete pending/rollback rows, empty failure credentials, durable secret-to-digest/scope recovery, preserved prior/foreign authorization and inert revocation replay checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
@@ -800,7 +831,6 @@ all writes and commit, rather than inferred from a final audit/event failure:
 | Operation group | Source and remaining inventory |
 | --- | --- |
 | Failed/cancelled-only sweep retry | `sweep_retry.go`: key, sweep, each selected child/input/event and commit. Existing four table-stage faults use counts; exact occurrences, key and deferred commit require reconciliation |
-| Project tokens | `auth.go`: issue token/audit/commit; revoke row/audit/commit. Audit rejection exists; earlier writes and commit require explicit coverage |
 | Worker administration | `workers.go`, `worker_drain.go`: provisioning host/authorization/credential/each project binding/audit/commit, credential revoke/audit/commit and drain flag/two audits/commit. Final-audit failure evidence is not the full inventory |
 | Retention and cleanup | Retention policy, artifact/upload/version/multipart/dataset tombstones; cleanup page/progress/deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 

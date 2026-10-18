@@ -178,7 +178,10 @@ The following independently exercised paths extend that evidence:
    retained active capacity and inert replay. [Dataset declaration/registration/removal](transaction-rollback.md#dataset-declaration-registration-and-removal)
    passes all seven write/commit boundaries with complete pending/rollback rows,
    independent claim/path/version/manifest, exact recovery and preserved bindings/
-   foreign data. Sweep retry, token/worker administration, retention/cleanup and
+   foreign data. [Project token creation/revocation](transaction-rollback.md#project-token-creation-and-revocation)
+   passes all six row/audit/commit boundaries with full pending/rollback schemas,
+   empty failed credentials, exact durable secret/digest/scope recovery and inert
+   revocation replay. Sweep retry, worker administration, retention/cleanup and
    final evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest

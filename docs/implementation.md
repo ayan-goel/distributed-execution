@@ -7338,3 +7338,32 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Updated rollback/contract inventory. Sweep retry, token/worker administration,
   retention/cleanup and final evidence reconciliation keep R06 and the full v0.1
   release active. Production behavior is unchanged.
+
+### R06ad — Project token creation/revocation rollback (2026-10-18)
+
+- Added six token-row/audit/deferred-Commit fault cases through public token issue
+  and revoke operations. Every exact injected failure has an independent complete
+  pending-row prefix and restores every fixture-schema row. Prior operator/submit
+  and foreign credentials/audits plus live/queued work/authority remain strict.
+  Failed issue returns no secret or ID; existing authentication is unchanged.
+- Creation recovery independently hashes the returned secret and binds it to one
+  durable project-scoped submit token and linked audit, exact identity/time and
+  authenticated principal. Pending random bits are unavailable after failure, so
+  that prefix instead validates canonical unique digest shape and every other field.
+  Revocation recovery changes only the target clock/audit, rejects authentication
+  with an empty principal and replays without changing rows or timestamps. Audit
+  IDs must be fresh without assuming transactional sequence rollback. Test errors
+  never print raw bearer secrets.
+- Removed an unused test import after the initial compile failure. All six cases
+  passed in 3.482 seconds; related permissions/revocation/disabled-project/drain
+  race regressions passed in 5.483 seconds. A disabled revoke fault fails for the
+  missed boundary. An overlay exposing a bearer secret alongside failed Commit is
+  rejected specifically by the empty-credential assertion without printing it.
+  Tagged vet/lint pass; prior native evidence is reused because only integration
+  tests changed. Evidence:
+  `.local/verification/r06-token-rollback-{initial,green,final,fault-control,vet,lint}.log`
+  and `r06-token-error-secret-control.log`.
+- Fresh-context review found no substantive issues; cross-model review was skipped
+  in this autonomous run. Updated rollback/contract inventory. Sweep retry, worker
+  administration, retention/cleanup and final reconciliation keep R06 and the full
+  v0.1 release active. Production behavior is unchanged.
