@@ -7385,3 +7385,33 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Documented fixture storage ownership in the development guide. The in-progress
   worker administration audit remains separate and uncommitted; this maintenance
   fix does not close the v0.1 release goal.
+
+### R06ae — Worker provisioning/credential revocation rollback (2026-10-18)
+
+- Added seven provision write/Commit faults (host, authorization, credential, both
+  project bindings, worker audit, deferred Commit) and three credential revoke/
+  audit/Commit faults. Complete expected pending/rollback schemas preserve prior
+  ready-host authority/live/queued work, an unrelated provisioned host/credential/
+  permission/audit, and operator token/history. Failed or conflicting provisioning
+  exposes no partial identity. Labels/project expectations have independent storage.
+- Recovery binds exact nondefault configuration/fingerprint and canonical host/
+  credential IDs; the new host remains REGISTERING/unhealthy/unreconciled without
+  a session/capabilities. Certificate lookup is checked without claiming a TLS
+  handshake or runtime readiness. Credential revocation changes only its target
+  clock/audit; failure retains lookup, recovery rejects with empty identity, repeat
+  is inert and existing execution authority remains unchanged. Audit IDs are fresh
+  without assuming transactional sequence rollback.
+- Initial ten cases passed in 4.847 seconds; strengthened unrelated-credential
+  fixture and related provisioning/auth/revoke/concurrent-duplicate regressions
+  passed in 5.793 seconds. The final rerun after the storage cleanup fix passed in
+  5.092 seconds and left zero Docker volumes/cache. Tagged vet/lint pass; prior
+  native evidence is reused because integration tests are the only source changes.
+  Disabling the second binding fault is rejected; an overlay revoking all worker
+  credentials is rejected specifically on the unrelated pending credential row.
+  Evidence: `.local/verification/r06-worker-admin-rollback-{initial,final,cleanup-verified,fault-control,vet,lint}.log`
+  and `r06-worker-revocation-scope-control.log`.
+- Review wording was reconciled to canonical server-allocated UUID/linkage checks,
+  without claiming UUID version or entropy. Fresh-context review found no remaining
+  substantive issues under that contract; cross-model review was skipped in this
+  autonomous run. Updated rollback/contract inventory. Sweep retry, worker drain,
+  retention/cleanup and final evidence reconciliation keep R06 and v0.1 open.

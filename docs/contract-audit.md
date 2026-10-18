@@ -181,8 +181,11 @@ The following independently exercised paths extend that evidence:
    foreign data. [Project token creation/revocation](transaction-rollback.md#project-token-creation-and-revocation)
    passes all six row/audit/commit boundaries with full pending/rollback schemas,
    empty failed credentials, exact durable secret/digest/scope recovery and inert
-   revocation replay. Sweep retry, worker administration, retention/cleanup and
-   final evidence reconciliation remain open. The fencing
+   revocation replay. [Worker provisioning/credential revocation](transaction-rollback.md#worker-provisioning-and-credential-revocation)
+   passes ten boundaries including both project bindings, exact configuration/
+   fingerprint, inert conflict/revoke recovery and unrelated host/work preservation.
+   Sweep retry, worker drain, retention/cleanup and final evidence reconciliation
+   remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest
    attempts, lease history, log metadata, both queue-history reads and nullable

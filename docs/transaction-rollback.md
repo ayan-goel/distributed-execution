@@ -794,6 +794,44 @@ repository evidence is reused because only integration tests changed. Evidence:
 and `r06-token-error-secret-control.log` in the same directory. The initial build
 failure was an unused test import, removed before the passing runs.
 
+## Worker provisioning and credential revocation
+
+`TestWorkerProvisionRollsBackEachWriteAndDeferredCommit` faults host, authorization,
+credential, both project bindings, worker audit and Commit (seven cases).
+`TestWorkerCredentialRevocationRollsBackEachWriteAndDeferredCommit` faults the
+credential update, audit and Commit (three cases). The strengthened baseline keeps
+an existing ready host with live/queued work and authority, another project's
+provisioned host/credential/permissions/audit, and an operator token/history.
+
+Every exact error must expose its complete expected pending prefix and restore
+every original schema row. Failed provisioning returns no partial identity and
+its certificate cannot resolve to a worker. Expected labels/project storage is
+independent of the mutable caller request. Nondefault resources/slots/labels,
+sorted project bindings and certificate fingerprint are exact. A new host remains
+REGISTERING, unhealthy and unreconciled, with no session or capabilities; provisioning
+alone never claims runtime readiness.
+
+Recovery binds the exact host/credential identities and certificate lookup. Duplicate
+certificate provisioning conflicts with an empty identity and no partial host.
+Revocation changes only its target credential clock and audit: failure retains
+authentication, recovery rejects it with an empty identity, and repeats are inert.
+Other host credentials and all existing sessions, reservations, leases, permissions
+and jobs remain strict. Audit IDs must be fresh, allowing sequence gaps. These
+checks cover database certificate lookup, not a real TLS handshake or physical stop;
+credential revocation does not claim containers have stopped.
+
+All ten cases and related provisioning/authentication/revocation/concurrent-
+duplicate regressions pass. A second host/credential was added to make isolation
+observable. An overlay revoking every credential is rejected on the unrelated
+pending row; disabling the second project-binding fault is rejected for exposing
+an accepted identity. Reconciled fresh-context review found no substantive issues
+within the canonical UUID/linkage contract; this gate does not assert UUID version
+or entropy. Cross-model review was skipped in this autonomous run. Tagged vet/lint
+pass; prior native evidence is reused because only integration tests changed.
+The final rerun with corrected fixture cleanup left zero Docker volumes/cache.
+Evidence: `.local/verification/r06-worker-admin-rollback-{initial,final,cleanup-verified,fault-control,vet,lint}.log`
+and `r06-worker-revocation-scope-control.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -824,6 +862,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Conditional sweep fail-fast | each selected sibling job state/sequence/intent/terminal clock and fail-fast event, enclosing commit | All 24 occurrences explicitly faulted through completion/reaper with cancel-running off/on; complete source/sibling pending prefixes, full rollback, scoped recovery, retained active capacity and inert replay checked. Other caller/policy functional evidence remains separate |
 | Dataset declaration/registration/removal | declaration INSERT/commit; verified registration INSERT/commit; tombstone/audit/commit | All seven boundaries explicitly faulted; independent claim/path/version/manifest, complete pending/rollback rows, exact UTC recovery, retained input bindings/foreign data, inert replay and empty conflicts/removed payloads checked |
 | Project token creation/revocation | token INSERT or revoke UPDATE, linked audit INSERT, commit | All six boundaries explicitly faulted; exact complete pending/rollback rows, empty failure credentials, durable secret-to-digest/scope recovery, preserved prior/foreign authorization and inert revocation replay checked |
+| Worker provisioning/revocation | host, authorization, credential, each project binding, worker audit, commit; credential revoke/audit/commit | All ten boundaries explicitly faulted; complete pending/rollback rows, exact independent configuration/fingerprint, empty failed/conflicting identities, scoped certificate lookup/revoke recovery and preserved unrelated host/execution authority checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
@@ -831,7 +870,7 @@ all writes and commit, rather than inferred from a final audit/event failure:
 | Operation group | Source and remaining inventory |
 | --- | --- |
 | Failed/cancelled-only sweep retry | `sweep_retry.go`: key, sweep, each selected child/input/event and commit. Existing four table-stage faults use counts; exact occurrences, key and deferred commit require reconciliation |
-| Worker administration | `workers.go`, `worker_drain.go`: provisioning host/authorization/credential/each project binding/audit/commit, credential revoke/audit/commit and drain flag/two audits/commit. Final-audit failure evidence is not the full inventory |
+| Worker drain | `worker_drain.go`: drain flag/state, worker audit, operator audit and commit. Existing final-audit rollback/functional health-policy tests are not the full write inventory |
 | Retention and cleanup | Retention policy, artifact/upload/version/multipart/dataset tombstones; cleanup page/progress/deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
