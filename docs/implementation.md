@@ -7622,3 +7622,25 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Evidence: `.local/verification/r06-multipart-retention-{rollback-initial,identity-control,fault-control,vet,lint}.log`.
   Dataset-upload seals, remaining cleanup receipts/progress, metadata expiry/
   compaction and final reconciliation still keep R06 and the release open.
+
+### R06ao — Dataset orphan upload seal rollback (2026-10-18)
+
+- Added three public registered/unregistered seal INSERT/deferred-Commit faults.
+  Fresh same-project and old foreign declarations expose scoping errors. Complete
+  independent pending/rollback schemas permit only two intended seals, exact
+  registered/null exclusions, 43-second policy with a 120-second expiry floor,
+  UTC DB-window creation and separate 120-second post-seal cleanup grace.
+- Exact failures expose no authority and restore every row, including dataset
+  manifests, declarations and policy/audit history. Recovery returns exact ordered
+  key/exclusion/UTC clocks; repeat sealing is inert. Explicit non-UTC decoding and
+  UTC fault snapshots work on UTC hosts. Fixture clocks establish metadata
+  eligibility, not elapsed wall time, storage-byte verification or deletion.
+- All three cases passed in 1.06 seconds. A cross-project overlay fails on an
+  unexpected foreign pending row; disabling the commit fault fails for exposing
+  accepted targets. Tagged vet/lint pass. Existing affected dataset retention/
+  concurrency and full native gates from R06ak are reused for this test-only
+  addition. Fresh-context review found no substantive issues; cross-model review
+  was skipped autonomously. Evidence:
+  `.local/verification/r06-dataset-orphan-{rollback-initial,scope-control,fault-control,vet,lint}.log`.
+  Cleanup seeding/pages/receipts, metadata expiry/compaction and final evidence
+  reconciliation still keep R06 and the full release open.

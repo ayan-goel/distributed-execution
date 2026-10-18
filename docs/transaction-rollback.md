@@ -1056,6 +1056,31 @@ affected retention and full native evidence is reused for this test-only additio
 Evidence: `.local/verification/r06-multipart-retention-{rollback-initial,identity-control,fault-control,vet,lint}.log`
 and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
 
+## Dataset orphan upload tombstones
+
+`TestDatasetOrphanRetentionRollsBackEachInsertAndDeferredCommit` faults the
+registered and unregistered upload seal INSERTs and deferred Commit (three cases).
+A fresh same-project declaration and old eligible foreign declaration make age
+and project scoping observable. The registered dataset's exact version/manifest,
+all upload declarations, policy and trusted history stay immutable.
+
+The complete independently expected pending schema permits exactly two seals:
+registered-version versus null exclusion, 43-second policy, declaration-relative
+120-second expiry floor, UTC DB-window creation and a separate 120-second
+post-seal cleanup grace. Exact errors expose no cleanup authority and restore all
+rows. Recovery returns the exact ordered key/exclusion/UTC policy clocks; repeat
+sealing is inert. Explicit non-UTC decoding and UTC function snapshots keep the
+oracle independent of host timezone. Backdated declarations establish metadata
+eligibility only; no actual age, stored bytes or physical deletion is claimed.
+
+All three cases pass in 1.06 seconds. Removing project scoping fails on the
+unexpected foreign pending seal; suppressing the commit fault fails for exposing
+accepted targets. Fresh-context review found no substantive issues; cross-model
+review was skipped autonomously. Tagged vet/lint pass. Prior affected dataset
+retention/concurrency and full native evidence is reused for this test-only slice.
+Evidence: `.local/verification/r06-dataset-orphan-{rollback-initial,scope-control,fault-control,vet,lint}.log`
+and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1095,13 +1120,14 @@ at every write. The next bounded gaps are visible in the current source:
 | Orphan upload retention | each upload seal INSERT, commit | All seven occurrences explicitly faulted; full pending/rollback schemas, independent verified/null exclusion, short-policy floor, exact UTC recovery, live upload/foreign candidate preservation and inert repeat sealing checked |
 | Orphan version tombstones | each discovered version INSERT, commit | All six occurrences with verified/null owner exclusions explicitly faulted; full pending/rollback schemas, preserved same/other-owner records, deduplicated/protected filtering, exact UTC recovery and inert reordered replay checked |
 | Multipart cleanup retention | seal INSERT, commit with bound/unbound binding | All four occurrences explicitly faulted; full pending/rollback schemas, immutable prior seal/binding preservation, exact backend/initializer/key and UTC policy-clock recovery, inert repeat checked |
+| Dataset orphan upload retention | each registered/unregistered seal INSERT, commit | All three occurrences explicitly faulted; full pending/rollback schemas, exact protected/null exclusions, short-policy floor and post-seal grace, fresh/foreign preservation, exact UTC recovery and inert repeat checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Dataset-upload tombstones; cleanup page/progress and non-artifact deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Cleanup scan seeding/page/progress and non-artifact deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains
