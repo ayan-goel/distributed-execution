@@ -24,9 +24,11 @@ sh scripts/test-objectstore.sh
 ```
 
 `make integration` includes the same gate. It starts one disposable Docker container
-with a 512-MiB data tmpfs, two volumes capped at 256 MiB each, one CPU, a 1-GiB
-memory limit, and a 256-PID limit. The volumes accommodate two large-output versions
-and pending parts during recovery tests. Only S3
+with a 512-MiB data tmpfs, four volume slots with a 128-MiB rollover threshold, one CPU, a
+1-GiB memory limit, and a 256-PID limit. Separate buckets use separate SeaweedFS
+collections: the adapter suite needs three slots for its shared, multipart and
+version-inventory buckets. The fourth permits rollover while retaining the same
+tmpfs bound for large-output versions and pending recovery parts. Only S3
 port 8333 is published, on a dynamically allocated host loopback port. Credentials
 are generated for each test and passed explicitly to that local backend and the
 test client. The script neither reads ambient AWS credentials nor uses cloud APIs.
@@ -130,6 +132,13 @@ backend is available. `make integration` uses
 PostgreSQL/mTLS grant API against SeaweedFS, in addition to the adapter-only suite.
 Running `scripts/test-store.sh` alone retains the controlled storage-delay tests
 but skips the test requiring a real S3 endpoint.
+
+The store/server gate uses a twenty-minute per-package test budget. Its server
+package includes real execution, sweep recovery, timeout and retention scenarios;
+individual fixtures retain their shorter operation/fault deadlines. The default
+ten-minute package budget interrupted a normally progressing retention test after
+the preceding execution checks. This budget is for integration completion, not a
+workload performance target.
 
 ## Primary references
 

@@ -44,7 +44,9 @@ objectstore-test:
 
 store-test:
 	cargo build -p dispatch-worker --bins --examples --locked
-	$(GO) test -race -tags integration -count=1 ./internal/store ./internal/admission ./internal/api ./internal/workerapi ./cmd/dispatch-server
+	# Real execution, sweep recovery and retention share the server package budget.
+	# Keep their individual fault deadlines while allowing the complete suite to finish.
+	$(GO) test -race -tags integration -timeout=20m -count=1 ./internal/store ./internal/admission ./internal/api ./internal/workerapi ./cmd/dispatch-server
 
 tools:
 	@if test "$$($(CURDIR)/.tools/bin/protoc-gen-go --version 2>/dev/null)" != 'protoc-gen-go v1.36.11'; then GOBIN=$(CURDIR)/.tools/bin $(GO) install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11; fi

@@ -5541,3 +5541,29 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   workload demo. Data/image pinning, execution through Dispatch, exported metrics,
   live logs and exact-output retrieval remain to be implemented and verified.
   This choice is scope agreement, not completed practical-evaluation evidence.
+
+### R04l — Restore the complete Docker integration gate (2026-10-17)
+
+- Reproduced the real S3 version-inventory failure twice. Backend evidence showed
+  three test-owned buckets need separate SeaweedFS collections, but the fixture
+  allowed only two volumes. Allocated four slots with a 128 MiB rollover threshold
+  while preserving the existing 512 MiB data tmpfs, one CPU, 1 GiB memory and
+  256-PID bounds. No application storage policy or user data was changed.
+  The complete adapter suite then passed on the pinned SeaweedFS image.
+- The combined PostgreSQL/HTTP/mTLS/server/storage run passed its first four
+  packages, then hit Go's default ten-minute package alarm during a retention
+  test that had run only eight seconds. No earlier assertion failures were
+  reported. Added an explicit twenty-minute package budget to `make store-test`;
+  individual fault and operation deadlines remain unchanged. The verbose rerun
+  passed every enabled test in all five packages, including the full server
+  package in 678.940 seconds. This is test-suite duration, not job performance.
+- Together with the preceding pinned Linux worker suite, three real Docker
+  runtime tests, PostgreSQL migration/constraint/rollback/reapply gate and real
+  object-storage adapter gate, every component of `make integration` now has
+  passing current evidence. Test-owned containers were removed by their cleanup
+  traps. Dedicated-VM tests self-skip without the explicit VM configuration and
+  remain part of R05; these Docker Desktop results do not replace them.
+- Updated the storage guide and reviewed fixture isolation, bounded capacity,
+  per-test deadlines and unchanged execution/storage authority. Syntax and diff
+  checks passed. Evidence:
+  `.local/verification/docker-restored-{runtime,schema,objectstore,objectstore-repro,objectstore-backend,objectstore-green,store,store-20m}.log`.
