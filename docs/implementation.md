@@ -5511,3 +5511,26 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - R04 still requires request-limit and audit reconciliation. R05–R10 and the full
   v0.1 release goal remain open. Evidence:
   `.local/verification/worker-host-metrics-{linux-baseline,red,parser,endpoint-red,native,linux,gate}.log`.
+
+### R04k — HTTP request-limit verification (2026-10-17)
+
+- Added characterization tests for the existing 200-request fixed window and
+  256-request in-flight cap, without changing production behavior. A race-enabled
+  512-request burst proves shared admission before database authentication,
+  retry guidance, generic private errors, and per-instance isolation. Explicit
+  elapsed-window recovery and full permit saturation/release checks avoid sleeps
+  and expensive database calls. The [security guide](security.md) records scope,
+  fixed-window boundary bursts, and separation from deployment/job benchmarks.
+- Focused tests, all Go race-enabled tests, package vet, formatting and diff
+  checks passed. The preceding native/Rust/protocol/lint/smoke and Linux gates
+  remain applicable because no production or Rust code changed. Review checked
+  deterministic timing, concurrent assertions, error envelopes, privacy and
+  unchanged handler behavior. Evidence:
+  `.local/verification/api-request-limits{,-go-gate}.log`.
+- Docker recovery also allowed all three real Docker runtime tests and fresh
+  PostgreSQL migration/constraint/rollback/reapply checks to pass. Storage checks
+  reproduced an independent fixture failure: the three isolated test buckets
+  exceed SeaweedFS's two-volume cap. Private backend logs identify no writable
+  volumes; correcting this bounded fixture is the next slice. Audit coverage
+  remains open, including the unaudited local `project create` command.
+  Evidence: `.local/verification/docker-restored-{runtime,schema,objectstore,objectstore-repro,objectstore-backend}.log`.

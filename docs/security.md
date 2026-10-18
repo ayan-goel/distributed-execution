@@ -104,6 +104,25 @@ approved takeover through the same mTLS boundary. Neither test proves execution.
 References: [Go TLS configuration](https://pkg.go.dev/crypto/tls#Config) and
 [gRPC TLS peer information](https://pkg.go.dev/google.golang.org/grpc/credentials#TLSInfo).
 
+## HTTP admission limits (R04k)
+
+Each HTTP server instance admits at most 200 requests in a one-second fixed
+window and 256 simultaneous requests. The cap runs before database authentication
+and includes health checks, invalid credentials and unknown paths. Excess rate
+returns HTTP 429 with `Retry-After: 1`; exhausted in-flight capacity returns 503.
+Both use retryable, correlated JSON errors without request secrets. Completed
+requests release their in-flight permit even on early authentication failure.
+The limits are shared across clients on that instance; they are not per-token,
+per-project, or coordinated across replicas. A fixed-window boundary can admit
+two adjacent bursts, so this is not a rolling-window throughput guarantee.
+
+Race-enabled tests send 512 concurrent requests through the actual handler,
+verify exactly 200 reach authentication, verify window reset and instance
+isolation, and exercise saturation/recovery of all 256 permits. Frozen test
+windows avoid timing-dependent sleeps. These are admission checks, not a
+completed-job throughput or deployment load benchmark. Worker gRPC and metrics
+listeners have their own bounds described above and in the metrics guides.
+
 ## Still required before release
 
 - Enforce these permissions at every HTTP endpoint, including artifact and event reads.
