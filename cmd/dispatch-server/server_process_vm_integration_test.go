@@ -49,12 +49,25 @@ func TestIndependentLinuxServerProcessPreservesQueuedWork(t *testing.T) {
 }
 
 func TestIndependentLinuxWorkerExecutesThroughServerProcess(t *testing.T) {
+	testIndependentLinuxWorkerExecutesThroughServerProcess(t, false)
+}
+
+func TestIndependentLinuxWorkerExecutesThroughServerProcessBridge(t *testing.T) {
+	testIndependentLinuxWorkerExecutesThroughServerProcess(t, true)
+}
+
+func testIndependentLinuxWorkerExecutesThroughServerProcess(t *testing.T, bridge bool) {
+	t.Helper()
 	f, _, _ := newVMDataFixture(t)
 	submitted := submitVMFixtureJob(t, f)
 	pki := testWorkerPKI(t)
 	p := newVMServerProcess(t, f, pki)
 	useServerProcessHTTP(f, p)
-	daemon := startVMForServerProcess(t, f, p, pki, "")
+	endpoint := ""
+	if bridge {
+		endpoint = newServerProcessBridge(t, p, pki, nil)
+	}
+	daemon := startVMForServerProcess(t, f, p, pki, endpoint)
 	var completed store.JobRecord
 	if err := json.Unmarshal(f.runCLI(t, "wait", submitted.ID, "--timeout", "45s", "--poll-interval", "100ms", "--json"), &completed); err != nil || completed.State != "SUCCEEDED" || completed.AcceptedAttemptID == nil {
 		t.Fatal("actual child server did not execute the strict VM's registered input", completed.State, err, daemon.logs())

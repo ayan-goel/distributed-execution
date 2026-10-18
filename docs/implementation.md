@@ -6368,3 +6368,23 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   commit reply loss and remaining contract/benchmark/deployment/tutorial audits stay
   open. Input URL signing performs no storage I/O, so that next crash checkpoint
   requires a response-delivery barrier rather than a storage-only pause.
+
+### R05o.3 — Qualified mTLS response barrier to the actual executable (2026-10-18)
+
+- Added a private loopback bridge for generated unary worker RPCs. Generated
+  response descriptors avoid duplicating production handlers; backend validation
+  and all worker-state mutations remain in the actual child executable. A hook
+  can observe a committed response before forwarding it to the worker.
+- The frontend requires a verified TLS 1.3 chain and exact enrolled client-leaf
+  fingerprint before using its test-owned copy of that same backend credential.
+  Missing/unverified peers, missing/null leaves, older TLS and foreign leaves are
+  rejected. Message/header limits match the worker listener; no payload/grant/key
+  logging or authority rewriting is introduced. This is not a public product API.
+- Actual strict-worker race baseline passes complete registration, registered-input
+  staging, execution and exact-version accepted output in 9.43 seconds, including
+  instrumented server build. Final identity guards, tagged vet, format/diff checks
+  and `make test lint smoke` passed. Review covered fixed-credential delegation,
+  descriptor/wire preservation, propagated deadlines, child-owned state and cleanup.
+  Evidence: `.local/verification/server-process-bridge-{baseline,identity-final,vet,repository}.log`.
+  No production code/protocol changed; post-commit assignment delivery failure
+  remains the next gate now that its forwarding fixture is verified.

@@ -85,3 +85,25 @@ That next gate must hold a committed acquisition response before the worker sees
 it, kill the actual server, then replay the exact request identity. Pausing storage
 alone cannot position that failure: registered-input URL presigning is local and
 does not make a storage RPC. It needs an explicit response-delivery barrier.
+
+## Qualified worker response bridge
+
+`TestIndependentLinuxWorkerExecutesThroughServerProcessBridge` runs the same strict
+worker/input/output gate through a loopback mTLS bridge. It forwards generated unary
+RPCs to the actual executable using their Protobuf descriptors; the child still
+validates requests and owns every worker-state mutation. An optional hook runs
+after the backend response returns but before the worker receives it.
+
+The frontend verifies TLS 1.3 and pins the enrolled client's exact leaf before
+delegating the test-owned copy of that same worker credential to the backend.
+Another CA-valid leaf cannot gain the bridge's fixed identity. Message/header
+limits match the worker listener; credentials, signed grants and message bodies
+are never logged. This is a private test barrier, not a production proxy interface.
+
+The actual race baseline passed on 2026-10-18 in 9.43 seconds, including executable
+build overhead. Identity checks reject missing/unverified peers, absent/null leaves,
+older TLS and a foreign leaf. Tagged vet, format/diff checks and repository
+`make test lint smoke` passed. Evidence:
+`.local/verification/server-process-bridge-{baseline,identity-final,vet,repository}.log`.
+This qualifies full RPC forwarding and the identity boundary; it does not yet
+establish the assignment-response crash itself.
