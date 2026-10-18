@@ -7367,3 +7367,21 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   in this autonomous run. Updated rollback/contract inventory. Sweep retry, worker
   administration, retention/cleanup and final reconciliation keep R06 and the full
   v0.1 release active. Production behavior is unchanged.
+
+### Disposable PostgreSQL storage cleanup (2026-10-18)
+
+- Investigated the owner's disk-space report. Docker had no containers, 197 unused
+  anonymous volumes created that day (19.99 GB), and unused build cache. A read-only
+  sample confirmed PostgreSQL 17 data. Removed those volumes and unused build cache;
+  Docker then reported zero volumes/cache. macOS free space rose from 2.1 GiB to
+  about 22 GiB as the sparse VM file reclaimed blocks. No VM disk file was manually
+  removed; reusable images remain.
+- Reproduced the leak with one successful `scripts/test-store.sh` invocation:
+  forced container cleanup left one anonymous volume. Added `-v` to its existing
+  exit trap. Real success and failure probes then left zero additional volumes;
+  the failing command preserved exit code 1. Removed the reproduction volume too.
+  Shell syntax and diff checks pass. Evidence:
+  `.local/verification/docker-storage-cleanup-{reproduction,fixed,failure}.json`.
+- Documented fixture storage ownership in the development guide. The in-progress
+  worker administration audit remains separate and uncommitted; this maintenance
+  fix does not close the v0.1 release goal.

@@ -59,6 +59,14 @@ The small development storage pool is bounded to two 64 MiB SeaweedFS volumes;
 use a separately sized backend for larger workloads. This is a local fixture,
 not the production storage or backup profile.
 
+## Disposable test storage
+
+`scripts/test-store.sh` creates an isolated PostgreSQL container for each test
+command. Its exit trap removes both the container and its anonymous database
+volume, including when the command reports failure. Forced container removal must
+include `-v`; otherwise the database volume remains and repeated runs accumulate
+storage. Images are reusable across test runs.
+
 ## Verification
 
 The initial gate wrote a PostgreSQL marker and two distinct immutable versions
