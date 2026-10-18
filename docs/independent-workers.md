@@ -102,6 +102,26 @@ remain distinct open faults. The [strict control-only partition](worker-leases.m
 and [execution-timeout gate](phase-timeouts.md#strict-linux-execution-timeout) now
 also verify physical cleanup before readiness using the same journal/filesystem.
 
+## Repeated live cancellation and capacity reuse
+
+`TestIndependentLinuxWorkerCancelsAndReusesCleanCapacity` submits a sleeping job
+through the CLI and confirms its real strict Linux container is RUNNING. Two live
+cancellation requests and three later terminal repeats preserve one CANCELLED/
+USER_CANCELLED attempt, one completion acknowledgement, one stop event and one
+audit record. No canonical result or retry is created. The fixture verifies strict
+quota capability, reservation release and physical container/workspace removal,
+then submits a successful follow-up job on the same worker without restarting it.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerCancelsAndReusesCleanCapacity$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The final race-enabled gate passed on 2026-10-18 in 11.34 seconds. Evidence:
+`.local/verification/linux-vm-cancellation-final.log`. This establishes dedicated
+running-job cancellation and reuse; both cancellation/completion commit orders
+and pre-launch/finalizing cancellation have separate recorded test evidence.
+
 ## Submitted multipart job
 
 To run the large-output gate with the same setup:

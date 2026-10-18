@@ -5838,3 +5838,21 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/linux-vm-control-partition{,-vet}.log`. Other R05 faults
   (dependency/server outages, disk pressure, live quota loss and remaining runtime
   cases) remain open.
+
+### R05f — Strict Linux cancellation repeats and capacity reuse (2026-10-18)
+
+- Submitted an actual sleeping job and proved its strict Linux container was
+  running before two CLI cancellation requests. The worker acknowledged exactly
+  one CANCELLED/USER_CANCELLED attempt, released reservations and removed the
+  physical container and quota workspace. No canonical result or retry appeared.
+- Three terminal CLI repeats preserve CANCELLED plus exactly one attempt,
+  completion acknowledgement, CANCEL_REQUESTED event and cancellation audit.
+  A follow-up job then succeeds on the same worker without process restart,
+  proving the cleaned capacity is usable through the regular scheduler/CLI.
+- Final actual race test passed in 11.34 seconds; tagged vet, formatting and diff
+  checks passed. Review covered real running-state precondition, repeated durable
+  mutations, strict enforcement, physical cleanup and worker identity on reuse.
+  No production behavior or protocol changed. Evidence:
+  `.local/verification/linux-vm-cancellation-final{,-vet}.log`. This closes the
+  dedicated running-cancellation case; the remaining R05 faults and other release
+  requirements remain open.
