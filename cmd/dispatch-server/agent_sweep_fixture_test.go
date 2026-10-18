@@ -146,6 +146,7 @@ type sweepTestDaemon struct {
 	stop     func()
 	restart  func() sweepTestDaemon
 	logs     func() string
+	exited   <-chan struct{}
 	endpoint string
 	tls      *tls.Config
 	inspect  func(string) string

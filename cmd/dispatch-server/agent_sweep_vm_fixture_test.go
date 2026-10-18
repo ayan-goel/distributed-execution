@@ -146,7 +146,11 @@ func (vm sweepVM) launch(t *testing.T, f *sweepDaemonFixture, workerID, root, en
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- command.Wait() }()
+	exited := make(chan struct{})
+	go func() {
+		done <- command.Wait()
+		close(exited)
+	}()
 	var stopped sync.Once
 	stop := func() {
 		stopped.Do(func() {
@@ -169,7 +173,7 @@ func (vm sweepVM) launch(t *testing.T, f *sweepDaemonFixture, workerID, root, en
 			t.Log("VM worker:", log.String())
 		}
 	})
-	daemon := sweepTestDaemon{workerID: workerID, vmRoot: root, stop: stop, endpoint: endpoint, logs: log.String,
+	daemon := sweepTestDaemon{workerID: workerID, vmRoot: root, stop: stop, endpoint: endpoint, logs: log.String, exited: exited,
 		tls: &tls.Config{RootCAs: pki.roots, Certificates: []tls.Certificate{pki.client}, MinVersion: tls.VersionTLS13},
 		inspect: func(container string) string {
 			if !regexp.MustCompile(`^[a-f0-9]+$`).MatchString(container) {

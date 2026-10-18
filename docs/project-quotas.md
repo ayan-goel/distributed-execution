@@ -62,8 +62,8 @@ Before registration, the agent verifies filesystem enforcement and Docker's quot
 profile, then advertises `scratch.quota`. Periodic health checks revalidate storage
 identity, counter health, enforcement, and the daemon profile. Observed loss of
 enforcement revokes readiness and requests termination of an active job. The idle
-enforcement-loss admission gate below is verified; active-job termination and
-replacement cleanup remain a separate pending fault gate.
+enforcement-loss admission gate and active-job termination/replacement-cleanup
+gate below are verified.
 
 ## Runtime enforcement profile
 
@@ -261,3 +261,30 @@ missing privilege, aliasing, unmounted directories and wrong ownership. Evidence
 `.local/verification/linux-vm-quota-idle-syscall.log` and
 `.local/verification/quota-enforcement-guards.log`. This idle gate does not yet
 prove a running workload stops when enforcement disappears.
+
+## Enforcement loss during execution
+
+`TestIndependentLinuxWorkerStopsAfterActiveQuotaEnforcementLoss` disables actual
+project enforcement while a submitted container is RUNNING, keeping accounting
+enabled. The strict agent stops that container. Restarting it against the still
+unenforced filesystem must exit with a local-state error before session creation
+or registration; queued work remains untouched. The fixture waits for the actual
+process exit rather than inferring rejection from missing output.
+
+After restoring kernel enforcement, an explicitly approved new session reuses the
+original journal and quota filesystem. A probe verifies physical container and
+workspace cleanup before forwarding its readiness claim. The old single-attempt
+job remains FAILED with one LOST/WORKER_LOST attempt, released reservation and no
+completion or canonical result. The queued follow-up succeeds on the same worker
+under the new strict session, without soft fallback.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerStopsAfterActiveQuotaEnforcementLoss$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The final race-enabled gate passed on 2026-10-18 in 8.07 seconds; physical stop
+was observed within 4.750 seconds after disabling enforcement. Idle quota loss,
+disk-pressure recovery and restart regressions passed in the same run. Evidence:
+`.local/verification/linux-vm-quota-loss-final.log`. These are fixture observations,
+not a measured worst-case detection bound.

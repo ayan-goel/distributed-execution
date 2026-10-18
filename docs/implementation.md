@@ -5940,3 +5940,26 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/linux-vm-quota-idle-{red,green,syscall,vet}.log` and
   `.local/verification/quota-enforcement-guards.log`. Active-job stop and cleanup
   after enforcement loss remain open in R05.
+
+### R05i.2 — Active quota enforcement loss and recovery (2026-10-18)
+
+- Disabled actual project enforcement while a strict Linux container was RUNNING;
+  kernel readback retains accounting and rejects the enforcement flag. The agent
+  stopped the physical container. An accounting-only restart exited with the
+  expected local-state error before session creation/registration; the fixture
+  observes its real process exit. A newly queued job remained unassigned.
+- After restoring kernel enforcement, explicitly approved a replacement while
+  the old lease was live. The original journal and quota filesystem are reused.
+  The exact-worker probe verifies physical container/workspace removal before
+  readiness. Original job remains FAILED with exactly one LOST/WORKER_LOST attempt,
+  released reservation, no completion and no canonical result. The queued job then
+  succeeds on that same worker/new session with strict quota and no soft fallback.
+- Final actual race gate passed in 8.07 seconds; stop was observed within 4.750
+  seconds of injection. Idle quota loss (11.42 seconds), disk pressure (11.43)
+  and restart (2.71) passed in the same run. Tagged vet, formatting and diff checks
+  passed. Review covered real enforcement flags, local stop, authoritative process
+  exit, startup refusal, preserved allocator/journal, live takeover and cleanup
+  before reuse. No production Rust code or protocol changed. Evidence:
+  `.local/verification/linux-vm-quota-loss-final{,-vet}.log`. R05 still requires
+  remaining dependency/server outages, full-disk log/transfer failures and other
+  named runtime cases; this closes the active enforcement-loss requirement.
