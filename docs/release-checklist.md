@@ -46,7 +46,7 @@ the exact fault is not yet established by the consolidated release audit.
 | --- | --- |
 | Submit reply lost | Recorded: HTTP replay and concurrent durable submission; reconcile the 100-request count with §21.4 |
 | Server crashes after assignment commit | Durable acquisition replay tests exist; open: actual process restart and recovery of the committed assignment |
-| Worker crashes before container start | Open: inject process death before start on the dedicated VM and observe natural expiry/retry with no accepted old output |
+| Worker crashes before container start | [Actual SIGKILL after committed STARTING, before creation](independent-workers.md#crash-before-container-creation) passes: prepared quota workspace/no container, natural loss and independent retry, no old execution/upload/completion, cleanup before returned readiness and unchanged accepted result |
 | Runtime create reply lost | Runtime identity/reconciliation tests exist; open: confirm injected ambiguous Docker response coverage |
 | Worker disconnects while running | Verified: [strict Linux control-only partition](worker-leases.md#dedicated-strict-linux-control-partition) stops the reachable Docker container before lease expiry, then natural fencing and physical cleanup precede restored READY capacity |
 | Old worker returns after reassignment | Verified: [old-worker return after independent replacement success](independent-workers.md#old-worker-returns-after-reassignment) removes its still-running orphan/workspace before readiness and preserves accepted manifest/artifact versions; delayed sealed-result rejection is separately recorded |

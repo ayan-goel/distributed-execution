@@ -6186,3 +6186,28 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   formatting and diff checks passed. Final evidence:
   `.local/verification/linux-vm-storage-outage-final{,-vet}.log`. This closes the
   named S3 outage row; other R05 process/runtime faults and release audits remain.
+
+### R05m — Actual worker death after durable STARTING, before Docker creation (2026-10-18)
+
+- Held every first-generation STARTING acknowledgement only after the real phase
+  transaction committed. The actual worker's launch gate requires that response
+  before creation. Independent VM inspection requires a prepared quota workspace,
+  no enrolled Docker container and no output before SIGKILL. SQL records one phase
+  report and no container/exit evidence; no response replay can release the gate.
+- Preserved the real lease and used a 120-second startup budget so natural lease
+  expiry produces retryable WORKER_LOST instead of permanent STARTUP_TIMEOUT.
+  The production reaper retains the issued expiry and quarantines capacity. A
+  different VM kernel/daemon runs generation 2 and publishes exact identifying
+  output. The old attempt remains LOST with no further phase, upload or completion.
+- Reused the existing return/reassignment assertions: the old journal/filesystem
+  is reconciled physically before readiness, capacity is released, and accepted
+  manifest bytes/artifact ID/version/hash/size are unchanged by the returning node.
+  Actual race gates passed: prestart crash 35.26 seconds, running-orphan return
+  36.50 seconds. Tagged vet, formatting, shell syntax and diff checks passed.
+- Review covered committed-versus-delivered phase state, blocked acknowledgement
+  replays, actual process death, independent physical evidence, natural deadlines,
+  retry classification, unchanged accepted output and scoped cleanup. No production
+  code/protocol changed. Evidence:
+  `.local/verification/linux-vm-prestart-crash{,-vet}.log`. The named prestart-crash
+  row is verified; Docker-create/start ambiguity, server-process crashes/restarts
+  and the broader release audits remain separate open work.

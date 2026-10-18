@@ -171,3 +171,35 @@ The reviewed local run passed with race detection in 9.82 seconds; evidence is i
 `.local/verification/multipart-daemon-vm-green.log`. Timing includes injected
 failures and backoff and is not a throughput benchmark. This gate does not kill
 the daemon or prove predecessor-incarnation authority can resume after restart.
+## Crash before container creation
+
+`TestIndependentLinuxWorkerCrashesBeforeContainerStart` holds every generation-1
+STARTING acknowledgement after the actual phase transaction commits. The worker
+has durably claimed the assignment and prepared its strict quota workspace, but
+cannot pass its normal creation gate. Before SIGKILL, independent VM inspection
+requires that workspace, no enrolled Docker container and no workload output.
+The database must show one STARTING report, no container ID and no exit status.
+
+The test retains the real issued lease. Its 120-second startup budget deliberately
+exceeds lease expiry so the reaper observes WORKER_LOST, rather than substituting
+a permanent STARTUP_TIMEOUT. After natural expiry, a different kernel/daemon runs
+the configured generation-2 retry and publishes exact attempt-identifying bytes.
+The old attempt remains LOST with no later phase, upload or completion; its
+reservation stays quarantined until the returning incarnation reconciles.
+
+The returning worker reuses the original journal/filesystem. A physical probe
+requires the prepared workspace and all enrolled containers to be gone before its
+reconciliation-complete heartbeat restores readiness. The accepted manifest and
+artifact ID/version/hash/size must remain identical before and after that return.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerCrashesBeforeContainerStart$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The actual race gate passed on 2026-10-18 in 35.26 seconds; the running-orphan
+return regression also passed in 36.50 seconds. Tagged vet, shell syntax,
+formatting and diff checks passed. Evidence:
+`.local/verification/linux-vm-prestart-crash{,-vet}.log`. This verifies process
+death after durable assignment/STARTING and before creation, not every crash point
+inside Docker create/start or a server-process restart.

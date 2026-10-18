@@ -84,6 +84,16 @@ case "$action" in
         ids=$(docker ps -aq --filter "label=dev.dispatch.worker=$(cat "$root/worker-id")")
         test -z "$ids" && test ! -e "$root/fs/work/$attempt"
         ;;
+    prestart-status)
+        attempt=$3
+        case "$attempt" in ''|*[!a-f0-9-]*) exit 1 ;; esac
+        # A committed STARTING report is not evidence of process execution.
+        # Require the prepared private workspace but no enrolled container/output.
+        ids=$(docker ps -aq --filter "label=dev.dispatch.worker=$(cat "$root/worker-id")")
+        directory="$root/fs/work/$attempt"
+        test -z "$ids" && test -d "$directory" && test ! -L "$directory"
+        test ! -e "$directory/outputs/result.txt"
+        ;;
     staging-status)
         # Failed downloads must not leave reusable-looking partial archives.
         # Inspect only this worker's private cache; keep verified trees intact.

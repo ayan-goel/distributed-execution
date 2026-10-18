@@ -10,17 +10,50 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	pb "dispatch.local/dispatch/gen/dispatch/worker/v1"
 	"dispatch.local/dispatch/internal/client"
 	"dispatch.local/dispatch/internal/spec"
 	"dispatch.local/dispatch/internal/store"
 	"dispatch.local/dispatch/internal/workerapi"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 )
 
+type preStartCrashGate struct {
+	pb.WorkerServiceServer
+	job     string
+	entered chan *pb.ReportPhaseRequest
+	fired   atomic.Bool
+}
+
+func (s *preStartCrashGate) ReportPhase(ctx context.Context, request *pb.ReportPhaseRequest) (*pb.MutationResponse, error) {
+	reply, err := s.WorkerServiceServer.ReportPhase(ctx, request)
+	if err == nil && reply.GetDecision() == pb.Decision_ACCEPTED && request.GetAuthority().GetJobId() == s.job && request.GetAuthority().GetGeneration() == 1 && request.Phase == pb.AttemptState_STARTING {
+		// The worker durably claimed this assignment, but Docker creation requires
+		// receiving this acknowledgement. No replay may pass that gate before death.
+		if s.fired.CompareAndSwap(false, true) {
+			s.entered <- proto.Clone(request).(*pb.ReportPhaseRequest)
+		}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	return reply, err
+}
+
 func TestIndependentLinuxWorkerReturnsAfterReassignment(t *testing.T) {
+	testIndependentLinuxWorkerReturnsAfterReassignment(t, false)
+}
+
+func TestIndependentLinuxWorkerCrashesBeforeContainerStart(t *testing.T) {
+	testIndependentLinuxWorkerReturnsAfterReassignment(t, true)
+}
+
+func testIndependentLinuxWorkerReturnsAfterReassignment(t *testing.T, beforeStart bool) {
+	t.Helper()
 	f := newIndependentSweepDaemonFixture(t)
 	// The frozen command keeps generation one alive through natural reassignment;
 	// generation two exits quickly and identifies its own accepted source bytes.
@@ -28,6 +61,12 @@ func TestIndependentLinuxWorkerReturnsAfterReassignment(t *testing.T) {
 	f.job.Spec.Args, f.job.Spec.Inputs = nil, nil
 	f.job.Spec.Outputs = []spec.Output{{Name: "result", Path: "/outputs/result.txt", Required: true, MaxBytes: 64}}
 	f.job.Spec.Timeouts.StartupSeconds, f.job.Spec.Timeouts.ExecutionSeconds, f.job.Spec.Timeouts.FinalizationSeconds = 30, 180, 30
+	if beforeStart {
+		// Keep startup expiry later than the real lease so death is WORKER_LOST,
+		// rather than silently substituting permanent STARTUP_TIMEOUT for failover.
+		f.job.Spec.Timeouts.StartupSeconds = 120
+		f.job.Spec.Command = []string{"sh", "-c", `printf '%s\n' "$DISPATCH_ATTEMPT_ID" > /outputs/result.txt`}
+	}
 	f.job.Spec.Retry.MaxAttempts, f.job.Spec.Retry.On = 2, []string{"WORKER_LOST"}
 	f.job.Spec.Retry.InitialBackoffSeconds, f.job.Spec.Retry.MaxBackoffSeconds = 1, 1
 	body, _, err := f.job.Canonical()
@@ -50,19 +89,39 @@ func TestIndependentLinuxWorkerReturnsAfterReassignment(t *testing.T) {
 	}()
 	t.Cleanup(func() { stop(); <-done })
 	service := &vmReconciliationProbe{WorkerServiceServer: workerapi.NewService(f.pool, store.AcquisitionPolicy{}, f.objects), observed: make(chan error, 1)}
-	daemons := f.startWorkers(t, service)
+	var endpoint pb.WorkerServiceServer = service
+	gate := &preStartCrashGate{WorkerServiceServer: service, job: submitted.ID, entered: make(chan *pb.ReportPhaseRequest, 1)}
+	if beforeStart {
+		endpoint = gate
+	}
+	daemons := f.startWorkers(t, endpoint)
 	ctx, cancel := context.WithTimeout(f.ctx, 100*time.Second)
 	defer cancel()
 	var attempt, container, worker, session string
-	for {
-		err := f.pool.QueryRow(ctx, "SELECT id::text,container_id,worker_id::text,session_id::text FROM attempts WHERE job_id=$1 AND state='RUNNING' AND generation=1", submitted.ID).Scan(&attempt, &container, &worker, &session)
-		if err == nil {
-			break
+	if beforeStart {
+		select {
+		case report := <-gate.entered:
+			authority := report.GetAuthority()
+			attempt, worker, session = authority.AttemptId, authority.WorkerId, authority.SessionId
+			var prepared bool
+			if err := f.pool.QueryRow(ctx, `SELECT state='STARTING' AND container_id IS NULL AND exit_code IS NULL
+				AND (SELECT count(*) FROM attempt_phase_reports WHERE attempt_id=a.id)=1 FROM attempts a WHERE id=$1`, attempt).Scan(&prepared); err != nil || !prepared {
+				t.Fatal("crash gate missed the real committed prelaunch state", prepared, err)
+			}
+		case <-ctx.Done():
+			t.Fatal("worker never reached its committed STARTING gate")
 		}
-		if err != pgx.ErrNoRows || ctx.Err() != nil {
-			t.Fatal("initial Linux generation never reached RUNNING", err)
+	} else {
+		for {
+			err := f.pool.QueryRow(ctx, "SELECT id::text,container_id,worker_id::text,session_id::text FROM attempts WHERE job_id=$1 AND state='RUNNING' AND generation=1", submitted.ID).Scan(&attempt, &container, &worker, &session)
+			if err == nil {
+				break
+			}
+			if err != pgx.ErrNoRows || ctx.Err() != nil {
+				t.Fatal("initial Linux generation never reached RUNNING", err)
+			}
+			time.Sleep(50 * time.Millisecond)
 		}
-		time.Sleep(50 * time.Millisecond)
 	}
 	var victim sweepTestDaemon
 	for index, daemon := range daemons {
@@ -73,8 +132,13 @@ func TestIndependentLinuxWorkerReturnsAfterReassignment(t *testing.T) {
 	if victim.stop == nil {
 		t.Fatal("running attempt did not belong to a fixture VM")
 	}
+	if beforeStart {
+		if output, err := service.vm.command(ctx, "prestart-status "+victim.vmRoot+" "+attempt).CombinedOutput(); err != nil {
+			t.Fatal("Docker execution preceded the held STARTING acknowledgement", err, string(output))
+		}
+	}
 	victim.stop()
-	if victim.inspect(container) != "true" {
+	if !beforeStart && victim.inspect(container) != "true" {
 		t.Fatal("killing the agent also stopped its orphan container")
 	}
 	var originalExpiry time.Time
@@ -93,8 +157,19 @@ func TestIndependentLinuxWorkerReturnsAfterReassignment(t *testing.T) {
 		Scan(&replacementWorker, &generation, &oldReservation, &expiry, &lostAt); err != nil || replacementWorker == worker || generation != 2 || oldReservation != "quarantined" || !expiry.Equal(originalExpiry) || lostAt.Before(expiry) {
 		t.Fatal("replacement bypassed natural loss, worker isolation or quarantine", replacementWorker, generation, oldReservation, err)
 	}
-	if victim.inspect(container) != "true" {
+	if !beforeStart && victim.inspect(container) != "true" {
 		t.Fatal("old execution did not survive through actual reassignment")
+	}
+	if beforeStart {
+		if output, err := service.vm.command(ctx, "prestart-status "+victim.vmRoot+" "+attempt).CombinedOutput(); err != nil {
+			t.Fatal("prestart crash lost its prepared workspace or created execution", err, string(output))
+		}
+		var unlaunched bool
+		if err := f.pool.QueryRow(ctx, `SELECT a.state='LOST' AND a.reason='WORKER_LOST' AND a.container_id IS NULL AND a.exit_code IS NULL
+			AND (SELECT count(*) FROM attempt_phase_reports WHERE attempt_id=a.id)=1
+			AND NOT EXISTS(SELECT 1 FROM artifact_uploads WHERE attempt_id=a.id) FROM attempts a WHERE id=$1`, attempt).Scan(&unlaunched); err != nil || !unlaunched {
+			t.Fatal("prestart crash invented execution, uploads or a permanent workload failure", unlaunched, err)
+		}
 	}
 	download := func(name string) client.DownloadReceipt {
 		t.Helper()
@@ -148,5 +223,5 @@ func TestIndependentLinuxWorkerReturnsAfterReassignment(t *testing.T) {
 	if afterReceipt.ArtifactID != before.ArtifactID || afterReceipt.Version != before.Version || afterReceipt.SHA256 != before.SHA256 || afterReceipt.SizeBytes != before.SizeBytes {
 		t.Fatal("old worker return changed immutable artifact identity")
 	}
-	t.Logf("old strict worker returned after independent generation-2 success; running orphan cleaned before readiness; accepted attempt=%s and exact artifact version preserved", *completed.AcceptedAttemptID)
+	t.Logf("old strict worker returned after independent generation-2 success; before-start crash=%t; old physical state removed before readiness; accepted attempt=%s and exact artifact version preserved", beforeStart, *completed.AcceptedAttemptID)
 }
