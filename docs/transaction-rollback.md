@@ -225,8 +225,30 @@ Evidence: `.local/verification/r06-assignment-rollback-{initial,green,final,revi
 The broader race run includes acquisition eligibility/capacity/replay, blocker
 sampling/locks, project rotation and queue timing. A test-only overlay disabling
 the attempt fault fails for the intended missing-boundary reason. Faults require
-the isolated schema. No-work and queue-blocker write/commit boundaries remain
-separate gaps; this metadata gate does not prove physical worker execution.
+the isolated schema. No-work and queue-blocker boundaries have separate gates;
+this metadata gate does not prove physical worker execution.
+
+## No-work acquisition
+
+`TestAcquisitionNoWorkRollsBackResponseAndDeferredCommit` covers response INSERT
+and deferred Commit for an empty queue and a draining worker, for four cases.
+Each fault must observe the new request while preserving the preexisting live
+assignment, lease, phase deadline and project cursor. Failure exposes no result
+and leaves every application row unchanged.
+
+Same-request recovery returns the exact expected no-work result. Only one request
+row may be appended, with the correct host/session/request, null attempt, reason,
+independently computed operation hash and DB-bounded creation time. Every other
+row, including queued work, active reservations and prior history, stays strict.
+After new work arrives and draining is cleared, replay still returns the original
+no-work result without changing rows or rotation. A fresh request acquires work.
+
+Evidence: `.local/verification/r06-no-work-rollback-{initial,final,control,repository}.log`.
+The race run includes assignment rollback, no-work replay, nonrevival and scheduler
+response-failure regressions. A test-only overlay disabling the response fault
+fails for the intended missing-boundary reason. Fresh-context review found no
+substantive issues; cross-model review was skipped in this autonomous run. These
+fixtures do not sample diagnostics; their INSERT/ring replacement remains separate.
 
 ## Remaining inventory
 
@@ -242,7 +264,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Phase reports | request claim, attempt state/deadline, job sequence, event, commit | All five boundaries explicitly faulted on four forward paths; claim/commit on three same-phase paths (26 cases), full-row rollback and evidence-bound recovery/replay checked |
 | Lease renewal | request claim, each eligible lease, response history, commit | All five occurrences explicitly faulted in a two-lease batch; full-row rollback, 30-second grants, prior history/unrelated attempt preservation, reordered replay and conflicting replay checked |
 | Assignment without blockers | attempt, reservation, job state/counter/sequence, event, cursor, response, commit | All seven boundaries explicitly faulted with prior cross-project live work; full-row rollback, exact recovery and immutable replay checked |
-| No-work acquisition | response, commit; optional diagnostic writes | Existing no-work replay tests do not explicitly fault both response/commit boundaries |
+| No-work acquisition without diagnostics | response, commit | Both faulted for QUEUE_EMPTY and draining WORKER_NOT_READY (four cases); exact recovery, prior authority/capacity preservation and stable replay after new work/readiness checked |
 | Acquisition diagnostics | each sampled blocker INSERT or ring-slot UPDATE before assignment/no-work writes | Sampling, eviction and lock tests exist; deliberate write/commit faults and preservation through later assignment/no-work failures still require reconciliation |
 
 Other core operations have named event/history/manifest rollback tests in the

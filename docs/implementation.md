@@ -6859,3 +6859,25 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   no-work response/commit and diagnostic INSERT/ring-replacement boundaries.
   These metadata checks do not prove physical execution. R06 and the complete
   release remain active while those and the wider operation audit remain open.
+
+### R06m — No-work response/commit rollback and stable replay (2026-10-18)
+
+- Added four real PostgreSQL cases: response INSERT and deferred Commit for
+  QUEUE_EMPTY and draining WORKER_NOT_READY. Each fault observes a new pending
+  request and unchanged prior assignment/lease/phase/cursor. Failure exposes no
+  result and preserves complete application rows in the isolated fixture.
+- Recovery with the same request changes only one appended history row. The test
+  independently checks host/session/request, reason, null attempt, operation hash
+  and DB-bounded creation time, retaining every prior row. After new work arrives
+  and readiness returns, replay stays no-work and changes no rows or rotation;
+  a fresh request can acquire work.
+- The initial four cases passed in 2.910 seconds. The final race regression run,
+  including assignment rollback, no-work replay, nonrevival and scheduler response
+  failure, passed in 5.849 seconds. Fresh-context review found no substantive
+  issues; cross-model review was skipped in this autonomous run. An overlay
+  disabling the response fault fails for the intended missing-boundary reason.
+  Standard repository test/lint/smoke passed. Evidence:
+  `.local/verification/r06-no-work-rollback-{initial,final,control,repository}.log`.
+- Production behavior did not change. Updated rollback/contract audit scope.
+  Diagnostic INSERT/ring replacement and the remaining operation inventories
+  still require reconciliation; these metadata checks do not complete R06 or v0.1.
