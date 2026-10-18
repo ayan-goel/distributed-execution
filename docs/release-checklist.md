@@ -60,8 +60,10 @@ the exact fault is not yet established by the consolidated release audit.
 The §21.3 dedicated-VM runtime gate now verifies actual OOM versus application
 exit 137, strict capabilities and physical container/workspace cleanup in
 [the Linux failure gate](runtime-failures.md#dedicated-strict-linux-oom-gate).
+The same gate also verifies missing, oversized, symlink and directory required
+outputs with no upload or canonical publication and complete physical cleanup.
 It still needs noisy logs, startup failure,
-execution timeout, cancellation, unsafe/missing outputs, agent restart, and
+execution timeout, cancellation, agent restart, and
 control-only partition. Existing tests on one Docker Desktop daemon can be reused
 as fixtures, but cannot close that deployment-specific gate.
 

@@ -5749,3 +5749,19 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   diff checks passed. This documentation-only slice changes no executable files,
   so prior runtime/test evidence remains applicable. R10's demo, tutorial, actual
   second user and final specification audit remain open.
+
+### R05b — Dedicated Linux invalid-output failures (2026-10-18)
+
+- Reused the verified strict Linux failure fixture for required output paths that
+  are missing, oversized by one byte, symlinks, or directories. Each actual CLI
+  job exits zero without OOM; all fail once as `OUTPUT_INVALID` despite enabled
+  infrastructure retries. No OUTPUT upload declaration or canonical result is
+  created. Enforced quota capability, reservation release and physical container/
+  quota-workspace cleanup pass in every case.
+- All four race cases passed in 5.86 seconds; existing OOM and exit-137 cases also
+  passed after extracting the shared helper. Tagged vet, formatting and diff
+  checks passed. Review covered exact size boundaries, symlink rejection before
+  upload, correct process-exit versus output-failure classification and unchanged
+  OOM behavior. No production code or protocol changed. Evidence:
+  `.local/verification/linux-vm-output-{failures,vet}.log`. R05 remains open for
+  the other named runtime, dependency, restart and enforcement-loss cases.

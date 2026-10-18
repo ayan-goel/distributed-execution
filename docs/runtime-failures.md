@@ -93,3 +93,19 @@ swap. Evidence: `.local/verification/linux-vm-oom-classification.log`. The fixtu
 prints only exit evidence and memory limits, excluding secret-bearing container
 configuration. This closes the dedicated OOM/classification case, not host-wide
 exhaustion or the other runtime/fault cases in the release checklist.
+
+`TestIndependentLinuxWorkerRejectsInvalidOutputs` also verifies all four required
+output cases on that strict VM: missing file, 4,097 bytes against a 4,096-byte
+limit, symlink and directory. Each process exits zero without OOM, yet Dispatch
+records one permanent `OUTPUT_INVALID` attempt, no OUTPUT upload declaration and
+no accepted result. Container, quota workspace and reservations are cleaned.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerRejectsInvalidOutputs$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The four race-enabled cases passed in 5.86 seconds on 2026-10-18; both OOM/exit-137
+regressions passed in the same run. Evidence:
+`.local/verification/linux-vm-output-failures.log`. These prove the named unsafe
+output cases, not every concurrent filesystem-mutation interleaving.
