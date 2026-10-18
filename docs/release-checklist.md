@@ -54,7 +54,7 @@ the exact fault is not yet established by the consolidated release audit.
 | S3 unavailable | Open: interrupt actual storage availability; verify bounded spool/retry and finalization failure/deadline |
 | Cancellation races completion | Recorded: both commit orders, real running/pre-launch/finalizing cancellation; consolidate race/replay evidence |
 | Completion reply lost | Recorded: identical replay and journal recovery; confirm fault injected after commit, before response |
-| Worker disk fills | [Low-space/full ENOSPC admission](project-quotas.md#disk-pressure-admission-gate) and [actual input-write failure/recovery](runtime-failures.md#full-disk-during-registered-input-transfer) pass: public TRANSFER_FAILED, no canonical result, physical/partial-byte cleanup and same-worker recovery; bounded noisy logs/spooling remain open |
+| Worker disk fills | [Low-space/full ENOSPC admission](project-quotas.md#disk-pressure-admission-gate), [actual input-write failure/recovery](runtime-failures.md#full-disk-during-registered-input-transfer), and [noisy-log ENOSPC](runtime-failures.md#full-disk-during-noisy-log-capture) pass: clear transfer failure, valid output preserved with explicit incomplete logs, bounded producer, physical cleanup and capacity recovery |
 | Server restarts | Open: restart actual server with queued and unexpired active work; preserve history and resume reaping |
 
 The §21.3 dedicated-VM runtime gate now verifies actual OOM versus application
@@ -66,7 +66,8 @@ The [strict Linux execution timeout](phase-timeouts.md#strict-linux-execution-ti
 also verifies permanent classification, quarantined capacity and replacement cleanup
 before readiness. The dedicated control-only partition and
 [repeated live cancellation with capacity reuse](independent-workers.md#repeated-live-cancellation-and-capacity-reuse)
-also pass. Noisy logs and startup failure remain open. Existing tests on one Docker Desktop daemon can be reused
+also pass. [Bounded noisy logs and actual ENOSPC spooling](runtime-failures.md#full-disk-during-noisy-log-capture)
+pass on the strict VM; startup failure remains open. Existing tests on one Docker Desktop daemon can be reused
 as fixtures, but cannot close that deployment-specific gate.
 Dedicated same-worker restart and old-worker return after reassignment both prove
 physical cleanup before readiness; remaining dependency/runtime faults stay open.

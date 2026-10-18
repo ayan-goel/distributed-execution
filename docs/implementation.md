@@ -6049,3 +6049,27 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   bounded observation and physical cleanup. No production code changed. Logs:
   `.local/verification/linux-vm-noisy-baseline{,-vet}.log`. Actual ENOSPC during
   the same producer remains the next gate.
+
+### R05j.6 — Real ENOSPC during noisy log capture (2026-10-18)
+
+- Reused the verified finite producer and exhausted only its owned loop mount
+  after valid output and a real registered ready segment existed. Kernel ENOSPC
+  occurred at 236,785,664 bytes; heartbeats reported healthy runtime with pressure
+  quarantine before the producer's 32 MiB maximum burst was released.
+- Held exhaustion until sealed completion: real spool failure yields incomplete
+  logs but preserves exit-zero success and exact output. Both acknowledgement
+  and accepted manifest explicitly report incomplete logs; CLI retrieval retains
+  the ready message and prints the incomplete-log line. No invented gap counts.
+- Both strict VM race cases passed: healthy 6.52 seconds/4,197,238 registered log
+  bytes, full disk 7.14 seconds/74 registered bytes. Completion spool snapshots
+  were 1,024 bytes, below the 64 MiB scratch quota. These are snapshots, not peak
+  memory measurements; the producer's finite budget also bounds pipe failure.
+  One attempt/completion, released capacity, exact downloaded output and removed
+  physical workspace/container are checked in both cases.
+- Tagged vet, formatting, shell syntax and diff checks passed. Review covered
+  causal fault timing, real ext4 evidence, preserved output, explicit public log
+  loss, finite production and scoped cleanup. Updated runtime, CLI, quota and
+  release docs; removed the obsolete claim that live logs lacked runner support.
+  No production code/protocol changed. Evidence:
+  `.local/verification/linux-vm-noisy-full-disk{,-vet}.log`. R05 startup/dependency/
+  server faults and the broader release audits remain open.

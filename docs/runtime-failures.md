@@ -139,5 +139,40 @@ DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerReportsDiskFullInputTransferFai
 The final race-enabled case passed on 2026-10-18 in 12.09 seconds; the healthy
 real-storage-front baseline also passed in 1.45 seconds. Evidence:
 `.local/verification/linux-vm-disk-input-transfer-final.log`. This proves input
-transfer failure and recovery under real ENOSPC; bounded noisy logs/spooling and
-storage-service outages remain separate open gates.
+transfer failure and recovery under real ENOSPC; storage-service outages remain
+a separate open gate.
+
+## Full disk during noisy log capture
+
+`TestIndependentLinuxWorkerBoundsNoisyLogProducer` qualifies a finite 4 MiB stdout
+burst on the strict VM. It writes valid output, publishes a verified ready marker,
+then waits for a fixed signal sent only to its enrolled container. The healthy
+run captures the whole burst with complete logs and exact CLI-downloaded output.
+
+`TestIndependentLinuxWorkerPreservesResultAfterDiskFullLogs` exhausts the owned
+256 MiB loop mount after that marker, observes real ENOSPC and disk-pressure
+quarantine, then releases a producer bounded to 32 MiB. Space remains exhausted
+until the worker seals its completion. A spool-write failure does not invalidate
+the already-written output: the job exits zero and succeeds with explicit
+`logsComplete: false` in both the acknowledgement and accepted manifest. The CLI
+prints the surviving ready message and `[logs incomplete ...]`; the worker does
+not invent sequence ranges for bytes it could not count.
+
+Both gates check one attempt/completion, strict scratch capability, released
+reservation, exact output bytes and removed physical container/quota workspace.
+The private spool's observed allocation at sealed completion is checked against
+the 64 MiB scratch limit. This is a completion snapshot, not a sampled memory or
+disk peak; the producer has a finite byte budget even if a closed pipe ends it
+early. The source queue separately limits retained payload to 256 × 64 KiB chunks.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorker(BoundsNoisyLogProducer|PreservesResultAfterDiskFullLogs)$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The race-enabled cases passed on 2026-10-18: healthy 6.52 seconds and ENOSPC 7.14
+seconds. Healthy logs retained 4,197,238 bytes; ENOSPC retained the 74-byte ready
+segment and reported incompleteness. Each spool snapshot was 1,024 bytes. Evidence:
+`.local/verification/linux-vm-noisy-full-disk.log`. Host/Docker root exhaustion,
+storage-service outages and every possible log-loss interleaving are outside this
+gate.

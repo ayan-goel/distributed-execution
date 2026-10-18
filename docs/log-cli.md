@@ -13,6 +13,9 @@ directly to the terminal. Frozen completion gaps appear in a single
 `[logs incomplete ...]` line for each attempt.
 
 The server cursor allows polling after empty pages. If the command stops, a
-new invocation replays available history from the start. Live worker capture
-and delivery still need runner integration, so a current deployment may have
-no registered log objects to show.
+new invocation replays available history from the start. Workers publish sealed
+segments during execution. A capture or spool failure can leave incomplete logs
+without invalidating a successful job's verified output. The
+[strict Linux full-disk gate](runtime-failures.md#full-disk-during-noisy-log-capture)
+verifies the surviving ready message and explicit incomplete-log line through
+this CLI.
