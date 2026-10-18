@@ -45,7 +45,7 @@ the exact fault is not yet established by the consolidated release audit.
 | §17 fault | Existing evidence or required next proof |
 | --- | --- |
 | Submit reply lost | Recorded: HTTP replay and concurrent durable submission; reconcile the 100-request count with §21.4 |
-| Server crashes after assignment commit | Durable acquisition replay tests exist; open: actual process restart and recovery of the committed assignment |
+| Server crashes after assignment commit | [Actual executable crash before assignment receipt](server-process-recovery.md#crash-after-assignment-commit-before-receipt) passes: durable unstarted assignment, same request/attempt after restart, reduced remaining lease, exact registered input/accepted output and strict physical cleanup |
 | Worker crashes before container start | [Actual SIGKILL after committed STARTING, before creation](independent-workers.md#crash-before-container-creation) passes: prepared quota workspace/no container, natural loss and independent retry, no old execution/upload/completion, cleanup before returned readiness and unchanged accepted result |
 | Runtime create reply lost | [Real Docker HTTP 201 followed by connection loss](runtime-failures.md#lost-real-docker-create-reply) passes: deterministic recovery of the same ID, exactly one create/start, complete logs, exact accepted output and physical cleanup |
 | Worker disconnects while running | Verified: [strict Linux control-only partition](worker-leases.md#dedicated-strict-linux-control-partition) stops the reachable Docker container before lease expiry, then natural fencing and physical cleanup precede restored READY capacity |

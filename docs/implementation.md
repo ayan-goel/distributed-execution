@@ -6388,3 +6388,26 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Evidence: `.local/verification/server-process-bridge-{baseline,identity-final,vet,repository}.log`.
   No production code/protocol changed; post-commit assignment delivery failure
   remains the next gate now that its forwarding fixture is verified.
+
+### R05o.4 — Actual server crash after committed assignment, before receipt (2026-10-18)
+
+- Held all committed acquisition responses at the qualified mTLS bridge. SQL and
+  physical VM checks require one durable unstarted assignment/request/reservation,
+  no phase report/container/workspace/exit and no accepted result before SIGKILL.
+- Replaced the owned actual server after confirmed exit on its original ports.
+  Held replies are discarded, so recovery requires a fresh RPC to the replacement.
+  The strict worker reuses the exact nonce/session and original attempt/generation;
+  frozen spec and registered input identity survive, without restarting authority.
+- Actual race gate passed in 12.06 seconds, including executable build. Lease
+  remaining fell from 30,000 to 28,788 ms. The same attempt completed with one
+  accepted output/completion, exact source/version download, released strict
+  capacity and observed physical cleanup. Tagged vet, format/diff checks and
+  `make test lint smoke` passed. Evidence:
+  `.local/verification/server-assignment-crash-{final,vet,repository}.log`.
+- Corrected a test-only artifact assertion to query `completion_artifacts` after
+  the initial run reached successful replay/completion but failed its SQL check.
+  No production behavior/protocol changed. Review covered barrier delivery order,
+  concurrent retries, immutable evidence, exact request identity, real process
+  replacement and the absence of lease/state rewrites. The named §17 assignment
+  crash row is closed for the documented host-controller/strict-Linux topology;
+  remaining completion-response, contract, benchmark and deployment gates stay open.

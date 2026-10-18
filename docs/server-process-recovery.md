@@ -37,8 +37,8 @@ Both actual race gates passed on 2026-10-18: queued restart 6.41 seconds and str
 worker execution 5.45 seconds. Times include rebuilding the instrumented executable
 and are not throughput/startup benchmark claims. Tagged vet, formatting and diff
 checks passed. Evidence: `.local/verification/server-process-baseline{,-vet}.log`.
-This qualifies process control and durable queue/normal execution; unexpired active
-work and assignment-commit response loss remain separate open recovery gates.
+This qualified process control and durable queue/normal execution; the active-work
+and assignment-commit recovery gates are recorded separately below.
 The repository `make test lint smoke` gate also passed. Evidence:
 `.local/verification/server-process-baseline-repository.log`.
 
@@ -79,7 +79,7 @@ input regressions passed in 8.33/5.32 seconds. Tagged vet, formatting/diff check
 and `make test lint smoke` passed. Evidence:
 `.local/verification/server-process-restart-{final,final-vet,repository}.log`.
 This closes the named server-restart/reaper case on the documented host-controller/
-Linux-worker topology. Post-assignment-commit reply loss remains a separate gate.
+Linux-worker topology. Post-assignment-commit reply loss is recorded below.
 
 That next gate must hold a committed acquisition response before the worker sees
 it, kill the actual server, then replay the exact request identity. Pausing storage
@@ -105,5 +105,37 @@ build overhead. Identity checks reject missing/unverified peers, absent/null lea
 older TLS and a foreign leaf. Tagged vet, format/diff checks and repository
 `make test lint smoke` passed. Evidence:
 `.local/verification/server-process-bridge-{baseline,identity-final,vet,repository}.log`.
-This qualifies full RPC forwarding and the identity boundary; it does not yet
-establish the assignment-response crash itself.
+This qualifies full RPC forwarding and the identity boundary; the assignment-response
+crash uses this fixture in the next gate.
+
+## Crash after assignment commit, before receipt
+
+`TestIndependentLinuxServerCrashAfterAssignmentCommit` withholds every committed
+acquisition response before the strict Rust worker receives it. An independent SQL
+read requires exactly one ASSIGNED attempt, its active reservation and durable
+request mapping, no phase reports/container/exit, and no accepted result. The VM
+must have no enrolled container or attempt workspace at this checkpoint.
+
+The fixture SIGKILLs the actual child, confirms exit, and replaces it on the same
+ports. Releasing the barrier discards the held responses with a transport error;
+it never delivers an old grant. The worker must retry the exact original request
+and session through the replacement executable. Job/attempt/generation and frozen
+spec/input identity stay identical, while remaining lease and phase time decrease.
+Refreshed signed URLs and server timestamps are allowed to change.
+
+The original attempt must succeed with one completion and one accepted output,
+released strict capacity and no duplicate attempts. CLI retrieval checks the
+immutable accepted version against the registered source bytes. Physical container
+and quota-workspace cleanup is observed. No database deadline/state edits, fabricated
+server outcomes or production fault hooks position this crash. This establishes
+acquisition recovery, not exactly-once arbitrary workload side effects.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxServerCrashAfterAssignmentCommit$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The actual race gate passed on 2026-10-18 in 12.06 seconds, including instrumented
+server build. Observed remaining lease: 30,000 to 28,788 ms. Tagged vet passed.
+Repository `make test lint smoke` also passed. Evidence:
+`.local/verification/server-assignment-crash-{final,vet,repository}.log`.
