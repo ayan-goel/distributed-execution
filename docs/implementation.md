@@ -5599,3 +5599,39 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   describes metadata-retained job history, and removes obsolete foundation-only
   claims. R04 is complete; R05–R10 and the full v0.1 release remain open.
   Evidence: `.local/verification/project-audit-{red,green,integration,go-gate,smoke}.log`.
+
+### R07a — Pinned offline CPU ML workload (2026-10-17)
+
+- Added a random-forest/digits fixture following the user's workload selection
+  and [evaluation plan](practical-evaluation.md). The image pins Python 3.12.15
+  by digest and seven binary dependencies by exact version and SHA-256. Downloaded
+  wheels were verified against version-specific PyPI metadata; the lock includes
+  CPython 3.12 Linux amd64/arm64 hashes. Current execution evidence is arm64 only.
+  Dependency imports and `pip check` passed without runtime networking.
+- Added deterministic, attributed data export with CSV SHA-256 and a refusal to
+  overwrite existing data. The model validates a one-MiB-bounded 1,797-row input,
+  fixed columns/value ranges, and the 27-point parameter domain. One fixed
+  stratified split preserves a comparable 450-row validation population while
+  model seeds vary. Single-threaded training/native pools avoid oversubscription.
+  Numeric metrics, ordered prediction CSV and bounded training logs are emitted.
+- Red tests established the missing runner; the first three semantic tests then
+  passed. The final packaged-image gate also tests actual exporter/evaluator CLIs
+  and environment defaults, including rejection of oversized implicit parameters.
+  All four tests pass with UID 65532, no networking, read-only root, dropped
+  capabilities/no-new-privileges, one CPU, 512 MiB memory/no extra swap, 128 PIDs
+  and 64 MiB tmpfs. The real 20-tree/depth-8/seed-11 model classified 427/450
+  validation rows correctly, and repeated prediction files were identical.
+  Measured durations are excluded from determinism claims.
+- Added `scripts/test-cpu-ml.sh`, minimal Docker build context, and runtime-only
+  source packaging. The test cleans only its unpredictable container identity.
+  Review covered data attribution/provenance, dependency hashes, split/seed
+  semantics, byte/resource bounds, overwrite behavior, and unchanged core APIs.
+  Shell syntax and diff checks passed; core Go/Rust/protocol/integration evidence
+  remains applicable because these are isolated example files and a new helper.
+- Restarted the existing dedicated Linux quota VM after verifying no QEMU was
+  running. Its saved SSH identity verifies Linux 6.12.111 and Docker 26.1.5;
+  no deployment fault or Dispatch ML job has yet been run in this slice. R07's
+  single strict-worker job and full CLI sweep/export/log/output evidence remain
+  open, along with R05/R06/R08/R09/R10. Evidence:
+  `.local/verification/cpu-ml-{base-image,wheels,dependencies,imports,workload-red,workload-green,image,packaged,packaged-final,image-identity}.log`
+  and `.local/verification/v01-linux-fixture.log`.
