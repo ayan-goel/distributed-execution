@@ -184,7 +184,9 @@ The following independently exercised paths extend that evidence:
    revocation replay. [Worker provisioning/credential revocation](transaction-rollback.md#worker-provisioning-and-credential-revocation)
    passes ten boundaries including both project bindings, exact configuration/
    fingerprint, inert conflict/revoke recovery and unrelated host/work preservation.
-   Sweep retry, worker drain, retention/cleanup and final evidence reconciliation
+   [Worker drain](transaction-rollback.md#worker-drain-intent) passes eight boundaries
+   from READY/QUARANTINED with exact health/authority preservation and paired-audit
+   recovery/replay. Sweep retry, retention/cleanup and final evidence reconciliation
    remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest

@@ -7415,3 +7415,27 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   substantive issues under that contract; cross-model review was skipped in this
   autonomous run. Updated rollback/contract inventory. Sweep retry, worker drain,
   retention/cleanup and final evidence reconciliation keep R06 and v0.1 open.
+
+### R06af — Worker drain rollback (2026-10-18)
+
+- Added eight public drain write/Commit faults across READY and preexisting
+  QUARANTINED states: worker flag/state, worker audit, operator audit and deferred
+  Commit. Full independent pending/rollback schemas protect exact health/heartbeat,
+  credentials, permissions, sessions, leases/deadlines, reservations, active/queued
+  jobs, unrelated host and prior operator/worker history. Errors return empty DTOs.
+- Recovery changes only drain intent, READY-to-DRAINING or preserved quarantine,
+  and correctly linked paired audits with fresh IDs and UTC DB-window clocks.
+  Repeat intent returns the exact DTO and changes no rows. Quarantine is injected
+  before the baseline to exercise state preservation, not to claim a physical
+  fault/cleanup transition. Existing functional tests retain admission, renewal,
+  concurrency and broader health/auth policy evidence.
+- Initial eight cases passed in 3.965 seconds; broader drain/provision/revocation
+  race regressions passed in 8.041 seconds. An overlay erasing quarantine is
+  rejected on its exact pending worker row. Disabling the operator-audit fault
+  fails for exposing accepted intent. Tagged vet/lint pass; prior native evidence
+  is reused because only integration tests changed. Evidence:
+  `.local/verification/r06-worker-drain-rollback-{initial,final,fault-control,vet,lint}.log`
+  and `r06-worker-drain-health-control.log`.
+- Fresh-context review found no substantive issues; cross-model review was skipped
+  in this autonomous run. Updated rollback/contract inventory. Sweep retry,
+  retention/cleanup and final evidence reconciliation keep R06 and v0.1 open.

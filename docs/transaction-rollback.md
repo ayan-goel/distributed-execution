@@ -832,6 +832,32 @@ The final rerun with corrected fixture cleanup left zero Docker volumes/cache.
 Evidence: `.local/verification/r06-worker-admin-rollback-{initial,final,cleanup-verified,fault-control,vet,lint}.log`
 and `r06-worker-revocation-scope-control.log` in the same directory.
 
+## Worker drain intent
+
+`TestWorkerDrainRollsBackEachWriteAndDeferredCommit` faults worker UPDATE, worker
+audit, operator audit and deferred Commit from READY and preexisting QUARANTINED
+states (eight cases). The health fixture is established before the snapshot; it
+is not a physical fault or cleanup demonstration. Existing active/queued work,
+authority/capacity, unrelated host/credential and operator history remain strict.
+
+Every exact error returns an empty DTO, exposes the independently expected full
+pending prefix and restores every original row. Recovery changes only the target
+drain flag and READY-to-DRAINING transition, or preserves QUARANTINED, plus the two
+exact host/operator audits. Audit clocks are UTC and DB-window bounded; identities
+are fresh without assuming sequence rollback. Repeated intent returns the same DTO
+and changes no rows, including heartbeat/health, credentials, permissions, sessions,
+leases/deadlines, reservations, jobs and all prior history. Broader admission,
+renewal, concurrency and authorization behavior has separate functional tests.
+
+All eight cases and related drain/provision/revocation race regressions pass.
+An overlay overwriting quarantine with DRAINING fails on the pending worker row;
+a disabled operator-audit fault is rejected for returning accepted intent. Fresh-
+context review found no substantive issues; cross-model review was skipped in this
+autonomous run. Tagged vet/lint pass; prior native evidence is reused because only
+integration tests changed. Evidence:
+`.local/verification/r06-worker-drain-rollback-{initial,final,fault-control,vet,lint}.log`
+and `r06-worker-drain-health-control.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -863,6 +889,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Dataset declaration/registration/removal | declaration INSERT/commit; verified registration INSERT/commit; tombstone/audit/commit | All seven boundaries explicitly faulted; independent claim/path/version/manifest, complete pending/rollback rows, exact UTC recovery, retained input bindings/foreign data, inert replay and empty conflicts/removed payloads checked |
 | Project token creation/revocation | token INSERT or revoke UPDATE, linked audit INSERT, commit | All six boundaries explicitly faulted; exact complete pending/rollback rows, empty failure credentials, durable secret-to-digest/scope recovery, preserved prior/foreign authorization and inert revocation replay checked |
 | Worker provisioning/revocation | host, authorization, credential, each project binding, worker audit, commit; credential revoke/audit/commit | All ten boundaries explicitly faulted; complete pending/rollback rows, exact independent configuration/fingerprint, empty failed/conflicting identities, scoped certificate lookup/revoke recovery and preserved unrelated host/execution authority checked |
+| Worker drain | target flag/state, worker audit, operator audit, commit | All eight boundaries from READY/QUARANTINED explicitly faulted; complete pending/rollback schemas, exact health-preserving drain/audit recovery, prior/unrelated authority preservation and inert replay checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
@@ -870,7 +897,6 @@ all writes and commit, rather than inferred from a final audit/event failure:
 | Operation group | Source and remaining inventory |
 | --- | --- |
 | Failed/cancelled-only sweep retry | `sweep_retry.go`: key, sweep, each selected child/input/event and commit. Existing four table-stage faults use counts; exact occurrences, key and deferred commit require reconciliation |
-| Worker drain | `worker_drain.go`: drain flag/state, worker audit, operator audit and commit. Existing final-audit rollback/functional health-policy tests are not the full write inventory |
 | Retention and cleanup | Retention policy, artifact/upload/version/multipart/dataset tombstones; cleanup page/progress/deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
