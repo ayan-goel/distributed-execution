@@ -7488,3 +7488,29 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   elapsed wall time or physical byte cleanup. Updated rollback/contract inventory;
   remaining tombstone, cleanup progress/deletion, metadata expiry/compaction and
   final evidence reconciliation keep R06 and the full v0.1 release open.
+
+### R06ai — Artifact retention rollback and UTC targets (2026-10-18)
+
+- Added ten public INSERT/deferred-Commit faults for four artifacts under success
+  and permanent failure policies. Complete independent pending/rollback schemas
+  bind frozen upload/object identities, 17/31-second policy and finish-relative
+  expiry while preserving another eligible project, canonical results and unrelated
+  active/queued authority. Recovery returns exact targets; repeat sealing is inert.
+- Initial cases exposed local-offset returned expiry/creation clocks. Production
+  now normalizes both to UTC without changing instants or eligibility. An explicit
+  non-UTC decoder/database pool makes the regression independent of host timezone.
+  Its first run exposed a fixture snapshot-format mismatch; function-scoped UTC
+  serialization fixes that without weakening any row comparison.
+- All ten corrected cases passed under `TZ=UTC` in 5.33 seconds; affected retention,
+  cleanup and UTC race regressions passed in 15.485 seconds. Omitting production
+  normalization fails the recovered response clock check; disabling the deferred
+  fault fails for exposing accepted targets. Tagged vet and `make test lint smoke`
+  passed, including both language suites and protocol round trips. Evidence:
+  `.local/verification/r06-artifact-retention-{rollback-initial,rollback-utc-red,rollback-utc-green,utc-control,fault-control,regressions,vet,repository}.log`.
+- Fresh-context review identified the fixture issue and found no further
+  substantive issues after reconciliation. Cross-model review was skipped in this
+  autonomous run. Fixture age and callback metadata do not establish elapsed time
+  or physical object deletion. Docker storage verification found zero containers,
+  volumes and builder cache; the eight retained images occupy about 3.1 GB.
+  Remaining retention/cleanup/metadata boundaries and final evidence reconciliation
+  keep R06 and the complete release open.

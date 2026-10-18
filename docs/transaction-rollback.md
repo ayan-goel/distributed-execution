@@ -916,6 +916,34 @@ native evidence is reused because only integration tests changed. Evidence:
 `.local/verification/r06-retention-policy-rollback-{initial,final,fault-control,vet,lint}.log`
 and `r06-retention-policy-scope-control.log` in the same directory.
 
+## Artifact retention tombstones
+
+`TestArtifactRetentionRollsBackEachInsertAndDeferredCommit` faults each of four
+artifact tombstone INSERT occurrences and deferred Commit for successful and
+permanently failed attempts (ten cases). Two outputs and two log artifacts use
+nondefault 17/31-second outcome policies. A second project's eligible artifact,
+prior accepted results and unrelated live/queued work remain unchanged.
+
+The independently constructed complete pending schema checks exact artifact and
+upload identities, frozen policy, finish-relative expiry, null deletion receipts
+and DB-window creation clocks. Batch AFTER faults observe all four INSERT rows.
+Every exact injected error returns no deletion targets and restores every original
+row. Recovery returns exactly those four immutable key/version/size/hash targets;
+repeat sealing is inert. Backdated fixture finish times establish eligibility,
+not elapsed wall time, storage-byte verification or physical deletion.
+
+The initial cases found local-offset return timestamps. `TombstoneExpiredArtifacts`
+now normalizes both returned clocks to UTC without changing their instants or
+eligibility. A non-UTC decoder/database pool makes this deterministic on UTC hosts;
+function-scoped UTC fault snapshots preserve strict comparison with the baseline.
+An initial fixture-format mismatch was corrected before the final gate. All ten
+cases pass; omitting normalization fails the recovered response clock assertion,
+and disabling the deferred fault fails for exposing accepted targets. Related
+retention/cleanup/UTC race regressions, tagged vet and `make test lint smoke` pass. Fresh-context review
+identified the fixture issue and found no further substantive issues after its
+correction; cross-model review was skipped in this autonomous run. Evidence:
+`.local/verification/r06-artifact-retention-{rollback-initial,rollback-utc-red,rollback-utc-green,utc-control,fault-control,regressions,vet,repository}.log`.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -950,13 +978,14 @@ at every write. The next bounded gaps are visible in the current source:
 | Worker drain | target flag/state, worker audit, operator audit, commit | All eight boundaries from READY/QUARANTINED explicitly faulted; complete pending/rollback schemas, exact health-preserving drain/audit recovery, prior/unrelated authority preservation and inert replay checked |
 | Failed/cancelled-only sweep retry | claim, retry sweep, each child/input/event, commit | All eleven occurrences explicitly faulted in a two-child/two-mount subset; complete pending/rollback rows, exact frozen declaration/hash/lineage/bindings, fresh lifecycle state and inert same-key replay checked |
 | Retention policy | project policy UPDATE, trusted audit, commit | All three boundaries explicitly faulted; complete pending/rollback rows, exact scoped policy/audit recovery, unchanged frozen expiry and unrelated project/work state, inert reads checked |
+| Artifact retention | each expired artifact INSERT, commit | All ten occurrences across success/failure explicitly faulted; complete pending/rollback rows, frozen outcome policy/expiry, exact UTC immutable targets, unrelated eligible project preservation, recovery and inert repeat sealing checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Artifact/upload/version/multipart/dataset tombstones; cleanup page/progress/deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Upload/version/multipart/dataset tombstones; cleanup page/progress/deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains

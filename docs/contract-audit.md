@@ -191,7 +191,10 @@ The following independently exercised paths extend that evidence:
    selection/declaration/hash/lineage/bindings and fresh lifecycle/replay identity.
    [Retention policy update](transaction-rollback.md#retention-policy-update) passes
    policy/audit/commit faults with exact scoped recovery, frozen expiry preservation
-   and inert reads. Tombstone/cleanup/metadata transaction coverage and final
+   and inert reads. [Artifact retention](transaction-rollback.md#artifact-retention-tombstones)
+   passes ten success/failure INSERT/commit occurrences with exact frozen policy,
+   complete schemas, UTC target recovery and inert repeat sealing. Remaining
+   upload/version/multipart/dataset tombstone, cleanup/metadata coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest

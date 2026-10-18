@@ -124,6 +124,9 @@ func TombstoneExpiredArtifacts(ctx context.Context, pool *pgxpool.Pool, projectI
 			rows.Close()
 			return nil, err
 		}
+		// Database decoding can attach a local zone; expose UTC without changing
+		// the instants used to authorize later exact-version cleanup.
+		t.ExpiresAt, t.CreatedAt = t.ExpiresAt.UTC(), t.CreatedAt.UTC()
 		tombstones = append(tombstones, t)
 	}
 	err = rows.Err()

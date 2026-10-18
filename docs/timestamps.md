@@ -17,6 +17,7 @@ removing that deployment-dependent representation.
 | Log catalog reads | `registeredAt` is normalized before leaving the store; the exact persisted instant and unchanged database snapshot are checked |
 | Queue diagnostics | Both job inspection and direct history use one decoder that normalizes `observedAt`; the test exercises PostgreSQL JSON under a non-UTC connection timezone and preserves stored rows |
 | Dataset removal | `removedAt` and non-null `deletedAt` use UTC; pending and completed cleanup replay check persisted instants, unchanged metadata and stable responses while preserving null before cleanup |
+| Artifact retention | `expiresAt` and `createdAt` use UTC; ten success/failure rollback and recovery cases compare exact persisted instants with an explicit non-UTC decoder, including on UTC hosts |
 
 These conversions do not change retry delays, lease/phase comparisons, capacity,
 outcomes or stored timestamp instants. Already accepted manifest/event JSON is not
@@ -52,6 +53,12 @@ Only disposable fixture grace time is accelerated. Evidence:
 `.local/verification/r06-dataset-removal-utc-{red,green,repository}.log`.
 
 ## Scope limits
+
+Artifact retention initially returned local-offset clocks. Its correction passes
+the ten-case rollback/recovery gate under `TZ=UTC`; an overlay omitting conversion
+fails on the returned response clock. The fault function serializes its complete
+snapshot in UTC independently of the non-UTC operation connection. Evidence:
+`.local/verification/r06-artifact-retention-{rollback-utc-green,utc-control,regressions,repository}.log`.
 
 The existing UTC conversions on job/list/sweep/attempt/worker/event envelopes and
 signed-link expiry have also been inspected. This slice does not claim a deployed
