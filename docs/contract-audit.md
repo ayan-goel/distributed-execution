@@ -40,7 +40,7 @@ linked verification record rather than rerun for this audit.
 | §4.2 logs/follow and accepted output downloads | [Log CLI](log-cli.md), [artifact downloads](artifact-downloads.md); native CLI/client tests plus recorded exact-version real-worker download evidence |
 | §4.2 wait exit codes 0/1/2; timeout preserves job unless explicit cancellation | [Wait](wait.md), `TestWaitReturnsTerminalExitCodesAndOneFinalOutput`, timeout/interrupt tests in [wait_test.go](../internal/cli/wait_test.go) |
 | §4.2 authorized fleet listing and operator drain | [Worker listing](worker-listing.md), [administration](worker-administration.md), client/CLI and recorded scoped HTTP integration tests |
-| §5 local template resolution, deterministic expansion, 1000-child cap and bounded atomic creation | [Sweep schemas](contracts.md#published-sweep-schemas), [sweeps](sweeps.md), native parser tests and current `TestHTTPSweepSubmissionIsAtomicScopedAndReplayable`; full write-boundary injection for original sweep submission remains open below |
+| §5 local template resolution, deterministic expansion, 1000-child cap and bounded atomic creation | [Sweep schemas](contracts.md#published-sweep-schemas), [sweeps](sweeps.md), native parser tests and current `TestHTTPSweepSubmissionIsAtomicScopedAndReplayable`; [original sweep write/commit injection](transaction-rollback.md) now covers all 11 boundaries in its two-child/two-input fixture |
 | §5 maxConcurrent, fail-fast and failed/cancelled-only fresh retry lineage | [Sweeps](sweeps.md), [retry store tests](../internal/store/sweep_retry_integration_test.go), current scoped retry HTTP test; retry write-stage rollback is already tested separately from original sweep creation |
 | §5/14.4 finite source-bound metrics, CSV/JSON comparison | [Completion](completion.md), [export CLI tests](../internal/cli/sweep_export_test.go), recorded [27-job ML evaluation](practical-evaluation.md) with original artifacts and matching exported/downloaded metrics |
 
@@ -129,10 +129,10 @@ The following independently exercised paths extend that evidence:
 
 1. Complete §21.2's durable-write-boundary inventory. Existing tests inject event,
    response-history, manifest and lifecycle-counter failures, but those samples do
-   not prove failure at every earlier write. Original sweep creation currently
-   checks atomic validation rejection and concurrent replay, without the per-write
-   injection used by sweep retry. Log catalog insertion/commit rollback also needs
-   explicit coverage before this audit can close that requirement.
+   not prove failure at every earlier write. [Original sweep admission](transaction-rollback.md)
+   now passes all 11 write/deferred-commit cases, full-row rollback and same-key
+   recovery/replay. Log catalog insertion/commit rollback still needs explicit
+   coverage before this audit can close that requirement.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.

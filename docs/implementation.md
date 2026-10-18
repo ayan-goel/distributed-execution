@@ -6668,3 +6668,36 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   job-event write; its remaining fault gate must target insertion/commit boundaries.
   R06 still requires the durable-write inventory and final evidence reconciliation;
   the wider v0.1 goal remains active.
+
+### R06f — Original sweep admission write/commit rollback (2026-10-18)
+
+- Added a real PostgreSQL fault matrix for `SubmitSweepResolved`: AFTER insertion
+  of the request key, sweep, both children, each of their two input bindings and
+  each submitted event, plus a deferred constraint-trigger failure from Commit.
+  All 11 cases independently assert the pending row-count prefix in the injected
+  exception, so an earlier validation failure cannot stand in for the named fault.
+- Complete row snapshots discover every table in the isolated fixture schema and
+  read them at repeatable-read isolation. Failed admission preserves worker
+  permissions/credentials/history, scheduler state, unrelated queued work,
+  registered dataset metadata and all other stored rows. Fault installation
+  explicitly refuses schemas outside the pool's disposable `test_` search path.
+- Removing the fault must allow the exact same key/request to create the complete
+  sweep. Persisted specs/hash, nondefault CPU/memory/scratch/priority, enabled
+  fail-fast/cancel-running policies, concurrency, immediate queue eligibility,
+  binding positions/mounts and event sequences match the submitted fixture.
+  Exact replay preserves identity/time/ordered children and every stored row.
+- Review identified incomplete hard-coded snapshots, insufficient recovery-field
+  checks, missing queue-eligibility assertions and default-valued policy fixtures.
+  The final review also tightened the fixed admission time window and bound policy
+  expectations directly to the submitted fixture; these findings were addressed
+  before commit. Dataset verification is a fixed metadata
+  callback; this gate does not replace real storage-byte or worker execution tests.
+- The final 11-case race gate passed in 4.429 seconds. A test-only Go overlay with
+  the request-key fault disabled fails with the intended missing-boundary message;
+  tracked sources remain unchanged. Repository test/lint/smoke passed, with final
+  lint after strengthening the integration fixture. Evidence:
+  `.local/verification/r06-sweep-rollback-{initial,verified,final,control,repository,lint}.log`.
+- Added [transaction rollback scope/reproduction](transaction-rollback.md) and
+  updated the contract audit. Production admission and wire behavior did not
+  change. Log catalog insertion/commit coverage and the broader durable-write
+  inventory/evidence reconciliation keep R06 and the full v0.1 release active.
