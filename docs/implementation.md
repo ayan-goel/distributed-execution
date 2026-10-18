@@ -7644,3 +7644,26 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/r06-dataset-orphan-{rollback-initial,scope-control,fault-control,vet,lint}.log`.
   Cleanup seeding/pages/receipts, metadata expiry/compaction and final evidence
   reconciliation still keep R06 and the full release open.
+
+### R06ap — Orphan cleanup seed rollback (2026-10-18)
+
+- Added four scan/known-version/deferred-Commit faults through the public
+  reconciler. Real failed verification intents and a later verified protected
+  version establish known eligibility; an existing version receipt remains strict.
+  Complete independent pending schemas permit only the empty-marker/revision-zero
+  due scan and exact two known version rows with null deletion/attempt receipts.
+- Every injected error exposes no storage progress/callback and restores all rows.
+  Recovery validates committed rows inside listing before deliberately cancelling
+  that following stage. The public result reports one failed listing/cancellation;
+  seed data remains durable, no deletion occurs and reseeding changes no rows.
+  This proves transaction sequencing, not a transaction spanning storage I/O or
+  physical byte deletion. Only disposable completion-age fixture time is changed.
+- Initial four cases passed in 1.47 seconds; the strengthened pre-I/O visibility
+  gate passed in 1.74 seconds. A future-clock overlay fails exact request bounds;
+  suppressing the commit fault unexpectedly reaches listing and fails. Tagged
+  vet/lint pass; prior affected orphan race/functional and native R06ak evidence
+  is reused for this integration-test-only slice. Fresh-context review found no
+  substantive issues; cross-model review was skipped autonomously. Evidence:
+  `.local/verification/r06-orphan-seed-{rollback-initial,rollback-final,clock-control,fault-control,vet,lint}.log`.
+  Remaining cleanup seeding/pages/receipts, metadata expiry/compaction and final
+  evidence reconciliation still keep R06 and the full release open.

@@ -209,6 +209,9 @@ The following independently exercised paths extend that evidence:
    [Dataset-upload seals](transaction-rollback.md#dataset-orphan-upload-tombstones)
    pass three registered/unregistered INSERT/commit faults with exact exclusions,
    policy floor, separate grant grace, fresh/foreign preservation and UTC recovery.
+   [Orphan scan seeding](transaction-rollback.md#orphan-cleanup-scan-seeding) passes
+   all four scan/version/commit faults through the public reconciler, with full
+   schemas, protected/prior version preservation and committed pre-I/O recovery.
    Remaining cleanup/metadata coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
