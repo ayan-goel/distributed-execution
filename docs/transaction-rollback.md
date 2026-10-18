@@ -140,6 +140,34 @@ The final regression run also covers repeated cancellation, event failure and
 cancellation/completion contention. A test-only overlay with the intent fault
 disabled is rejected for the expected missing-boundary reason.
 
+## Phase reports
+
+`TestPhaseReportsRollBackEachWriteAndDeferredCommit` covers four forward paths:
+ASSIGNED to STARTING, STARTING to RUNNING, RUNNING to FINALIZING, and fast exit
+from STARTING to FINALIZING. Each faults the request claim, attempt update, job
+sequence update, event insertion and deferred commit. Fresh same-phase reports
+in STARTING, RUNNING and FINALIZING fault their claim and commit, for 26 cases.
+
+Each exception must show the expected pending claim/state/sequence/event prefix,
+unchanged lease, and correct deadline. Execution and finalization budgets come
+from the submitted spec and are bounded by fixed database request timestamps;
+startup acknowledgements and same-phase reports must preserve the original
+deadline. Every application row in the fixture schema must survive failure.
+
+Removing the fault permits the same event to record exact phase/runtime evidence,
+claim and forward event. Only the asserted target fields and new history rows may
+change. An unrelated active attempt and prior claim/event history remain intact.
+Exact replay changes no rows; changed phase, exit status or container evidence
+with the same event conflicts without mutation. A fresh-context review prompted
+the separate same-phase container-conflict probe and found no remaining issues.
+
+Evidence: `.local/verification/r06-phase-rollback-{initial,final,control,repository}.log`.
+The final race run includes phase lifecycle/deadline, fast-exit/conflict,
+cross-attempt event contention, event-failure and cancellation rollback regressions.
+A test-only overlay disabling the claim fault fails for the expected missing-
+boundary reason. Fault installation requires the isolated schema. These are
+database metadata checks; physical worker execution has separate runtime gates.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -151,7 +179,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Log registration | catalog insert, commit | Both explicitly faulted with prior range, same-request recovery and continued sequence |
 | Single-job admission | key, job, each input, event, commit | All six write/commit occurrences in a two-input fixture explicitly faulted; full-row rollback, same-key recovery, exact replay and conflicting replay checked |
 | Cancellation | job intent/state, event, audit, commit | All four boundaries explicitly faulted in QUEUED/RETRY_WAIT/ACTIVE (12 cases); full-row rollback, stable history/capacity, timestamp-bounded recovery and repeat intent checked |
-| Phase reports | request claim, attempt state/deadline, job sequence, event, commit | `TestPhaseEventFailureRollsBackTransition` covers the final event; earlier boundaries/commit still need reconciliation |
+| Phase reports | request claim, attempt state/deadline, job sequence, event, commit | All five boundaries explicitly faulted on four forward paths; claim/commit on three same-phase paths (26 cases), full-row rollback and evidence-bound recovery/replay checked |
 
 Other core operations have named event/history/manifest rollback tests in the
 [contract audit](contract-audit.md), but their exact write inventories also require

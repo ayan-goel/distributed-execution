@@ -111,7 +111,7 @@ func cancellationRowsOutsideIntent(t *testing.T, snapshot, jobID string) map[str
 	return tables
 }
 
-func assertCancellationHistoryAppend(t *testing.T, before, after, table string) {
+func assertHistoryRowAppended(t *testing.T, before, after, table string) {
 	t.Helper()
 	var oldTables, newTables map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(before), &oldTables); err != nil {
@@ -242,8 +242,8 @@ func TestCancellationRollsBackEachWriteAndDeferredCommit(t *testing.T) {
 				if !reflect.DeepEqual(cancellationRowsOutsideIntent(t, before, job.ID), cancellationRowsOutsideIntent(t, accepted, job.ID)) {
 					t.Fatal("cancellation mutated immutable jobs, attempts, reservations or unrelated rows")
 				}
-				assertCancellationHistoryAppend(t, before, accepted, "job_events")
-				assertCancellationHistoryAppend(t, before, accepted, "audit_events")
+				assertHistoryRowAppended(t, before, accepted, "job_events")
+				assertHistoryRowAppended(t, before, accepted, "audit_events")
 				var replayStarted, replayFinished time.Time
 				if err := pool.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&replayStarted); err != nil {
 					t.Fatal(err)

@@ -6778,3 +6778,27 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   no natural expiry or physical worker-stop proof is claimed. Updated rollback
   scope/inventory and the contract audit. Phase reports and the remaining core
   write inventories/evidence reconciliation keep R06 and the full release active.
+
+### R06j — Phase-report write/commit rollback and evidence recovery (2026-10-18)
+
+- Added 26 PostgreSQL cases: claim/attempt/job-sequence/event/deferred-commit
+  faults on four forward paths, plus claim/commit faults on three fresh same-phase
+  paths. Exceptions expose the exact pending mutation prefix and unchanged lease.
+  Execution/finalization deadlines use submitted timeout budgets within fixed DB
+  request windows; startup/same-phase acknowledgements preserve the old deadline.
+- Complete fixture-schema rows survive each failure. Same-event recovery checks
+  exact phase/container/exit evidence, claim/event identity, append-only history,
+  timestamps and unchanged ownership/capacity/spec/unrelated rows. Another active
+  attempt seeds preservation checks. Exact replay is inert; changed valid evidence
+  conflicts. Review caught the missing container-only conflict probe; that probe
+  was added and the reconciled review found no remaining substantive issues.
+- The 26 cases plus existing phase lifecycle/deadline, fast-exit/conflict,
+  cross-attempt contention, event-failure and cancellation rollback regressions
+  passed with the race detector in 15.615 seconds. The initial phase-only run
+  passed in 11.124 seconds. A test-only overlay disabling the claim fault fails
+  for the intended missing-boundary reason. Standard test/lint/smoke passed.
+  Evidence: `.local/verification/r06-phase-rollback-{initial,final,control,repository}.log`.
+- Renamed the shared test-only history append assertion to describe its use by
+  both cancellation and phases. Production behavior did not change. Updated the
+  rollback inventory and contract audit. These metadata gates do not prove physical
+  execution or close the remaining core-operation inventories and R06 reconciliation.
