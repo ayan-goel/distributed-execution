@@ -6033,3 +6033,19 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   and diff checks passed. This changes only test evidence validation; existing VM
   execution behavior and production code are unchanged. Logs:
   `.local/verification/linux-vm-full-disk-evidence{,-vet}.log`.
+
+### R05j.5 — Bounded noisy producer on the strict VM (2026-10-18)
+
+- Added a finite 4 MiB stdout workload that writes valid output before waiting
+  for its ready marker's actual storage registration. Only the enrolled container
+  receives a fixed release signal; no arbitrary Docker command or host signal is
+  exposed. Completion is briefly held to read private spool usage before cleanup.
+- The actual race gate passed in 6.55 seconds: 4,197,178 registered log bytes,
+  complete logs, exit zero, exact CLI-downloaded output and removed quota workspace
+  and container. Spool usage at completion was 1,024 bytes within the strict
+  64 MiB scratch quota; this snapshot is not a peak-memory measurement.
+- Tagged server vet, shell syntax, formatting and diff checks passed. Review
+  covered finite production, enrolled-container checks, unchanged real publication,
+  bounded observation and physical cleanup. No production code changed. Logs:
+  `.local/verification/linux-vm-noisy-baseline{,-vet}.log`. Actual ENOSPC during
+  the same producer remains the next gate.

@@ -51,17 +51,30 @@ case "$action" in
             fi
         fi
         ;;
-    inspect|failure-info)
+    inspect|failure-info|release-logs)
         id=$3
         case "$id" in ''|*[!a-f0-9]*) exit 1 ;; esac
         test "$(docker inspect --format '{{index .Config.Labels "dev.dispatch.worker"}}' "$id")" = "$(cat "$root/worker-id")"
-        if test "$action" = failure-info; then
+        if test "$action" = release-logs; then
+            # Release the bounded producer only in this enrolled container.
+            # A fixed signal cannot become arbitrary workload or host execution.
+            docker kill --signal=USR1 "$id" >/dev/null
+        elif test "$action" = failure-info; then
             # Read only kernel exit evidence and enforced limits. Container
             # configuration can contain secrets and must not enter fixture logs.
             docker inspect --format '{"State":{"Running":{{.State.Running}},"OOMKilled":{{.State.OOMKilled}},"ExitCode":{{.State.ExitCode}}},"HostConfig":{"Memory":{{.HostConfig.Memory}},"MemorySwap":{{.HostConfig.MemorySwap}}}}' "$id"
         else
             docker inspect --format '{{.State.Running}}' "$id"
         fi
+        ;;
+    log-usage)
+        attempt=$3
+        case "$attempt" in ''|*[!a-f0-9-]*) exit 1 ;; esac
+        # Measure private spool blocks before completion permits cleanup. Logs
+        # are outside all workload bind mounts and this read never follows links.
+        directory="$root/fs/work/$attempt/logs"
+        test -d "$directory" && test ! -L "$directory"
+        du -s -B1 -- "$directory"
         ;;
     cleanup-status)
         attempt=$3
