@@ -727,6 +727,43 @@ prior native evidence is reused because only integration tests changed. Evidence
 `.local/verification/r06-sweep-failure-rollback-{initial,final,fault-control,vet,lint}.log`
 and `r06-sweep-failure-scope-control.log` in the same directory.
 
+## Dataset declaration, registration and removal
+
+`TestDatasetDeclarationAndRegistrationRollBackWriteAndDeferredCommit` faults
+INSERT/Commit for declarations and verified registration (four cases).
+`TestDatasetRemovalRollsBackEachWriteAndDeferredCommit` faults the tombstone,
+paired operator audit and Commit (three cases). The baseline retains an existing
+same-project dataset referenced by a queued job, its frozen input binding, operator
+authorization/history and another project's registered exact version.
+
+Every exact injected error exposes an empty DTO, the complete expected pending
+schema and an unchanged rolled-back snapshot. Declaration expectations independently
+encode the immutable name/size/hash claim and server-UUID/project storage path.
+Registration checks the verifier's exact immutable object, persisted version and
+all manifest file fields. The expected manifest has independent slice storage
+before production receives its request. Failed registration verifies once, recovery
+twice in total, while accepted/conflicting replay skips verification and changes
+no rows. These callbacks model sequencing, not actual storage-byte validation.
+
+Removal appends only the target tombstone and scoped audit. Its UTC removed time
+is DB-window bounded; deleted time remains nil. Audit IDs must be fresh, allowing
+nontransactional sequence gaps after rollback. Recovery returns exact identity,
+name and clock; repeated intent is inert. Removed resolution returns no bindings,
+and declaration/registration replays expose no usable identity or data and skip
+verification. Existing referenced/foreign data, bindings and history remain exact.
+Physical deletion receipts are a separate cleanup transaction and inventory.
+
+All seven cases and related declaration/registration/resolution/removal race
+regressions pass. Review found and corrected an ignored resolver error payload and
+an aliased expected manifest. Reconciled fresh-context review found no remaining
+substantive issues; cross-model review was skipped in this autonomous run. Overlays
+are rejected for disabled deferred registration fault, a stored version differing
+from the verified version, mutation of the caller's manifest slice, and bindings
+returned alongside a removal error. Tagged vet/lint pass; prior native evidence is
+reused because only integration tests changed. Evidence:
+`.local/verification/r06-dataset-rollback-{initial,green,final,reviewed,fault-control,vet-final,lint-final}.log`
+and `r06-dataset-{version,manifest-alias,resolver-payload}-control.log` in that directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -755,6 +792,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Successful result completion | completion/each artifact-reference INSERT, outcome counter, attempt, reservation, job, completion event, commit | All eleven occurrences explicitly faulted with two outputs/two log references; full pending/rollback rows, independently checked manifest/digest, preserved prior canonical history, exact recovery and immutable/reordered/conflicting replay checked |
 | Failed/cancelled standalone completion | completion/each reference INSERT, finish/retry counters, attempt, reservation, job/event, commit | All 68 occurrences in six outcome profiles explicitly faulted; complete pending/rollback rows, independent diagnostic manifest/digest, release/quarantine/retry/terminal recovery, empty canonical results and immutable/reordered/conflicting replay checked |
 | Conditional sweep fail-fast | each selected sibling job state/sequence/intent/terminal clock and fail-fast event, enclosing commit | All 24 occurrences explicitly faulted through completion/reaper with cancel-running off/on; complete source/sibling pending prefixes, full rollback, scoped recovery, retained active capacity and inert replay checked. Other caller/policy functional evidence remains separate |
+| Dataset declaration/registration/removal | declaration INSERT/commit; verified registration INSERT/commit; tombstone/audit/commit | All seven boundaries explicitly faulted; independent claim/path/version/manifest, complete pending/rollback rows, exact UTC recovery, retained input bindings/foreign data, inert replay and empty conflicts/removed payloads checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
@@ -764,7 +802,6 @@ all writes and commit, rather than inferred from a final audit/event failure:
 | Failed/cancelled-only sweep retry | `sweep_retry.go`: key, sweep, each selected child/input/event and commit. Existing four table-stage faults use counts; exact occurrences, key and deferred commit require reconciliation |
 | Project tokens | `auth.go`: issue token/audit/commit; revoke row/audit/commit. Audit rejection exists; earlier writes and commit require explicit coverage |
 | Worker administration | `workers.go`, `worker_drain.go`: provisioning host/authorization/credential/each project binding/audit/commit, credential revoke/audit/commit and drain flag/two audits/commit. Final-audit failure evidence is not the full inventory |
-| Dataset lifecycle | `datasets.go`, `dataset_registration.go`, `dataset_removal.go`: declaration/commit, verified registration/commit and removal tombstone/audit/commit. Functional/race/storage gates remain separate |
 | Retention and cleanup | Retention policy, artifact/upload/version/multipart/dataset tombstones; cleanup page/progress/deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list

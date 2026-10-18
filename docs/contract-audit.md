@@ -63,11 +63,11 @@ lookups are project scoped; signed transfer links are short-lived capabilities.
 | `POST /v1/sweeps` | submit role, embedded template only, project-scoped separate key namespace; current atomic/scoped/replay test |
 | `GET /v1/sweeps/{id}` | whole-sweep snapshot counts and bounded ordered children; current `TestHTTPSweepInspectionScopesProgressAndCursors` |
 | `POST /v1/sweeps/{id}/retry` | submit role, empty body, terminal source, immutable failed/cancelled parent links; current `TestHTTPSweepRetryIsScopedAtomicAndReplayable` |
-| `POST /v1/datasets/uploads` | scoped allocated key and replay; [dataset upload integration](../internal/api/dataset_uploads_integration_test.go) |
-| `POST /v1/datasets/uploads/{id}/complete` | exact-version content/manifest verification before registration; [dataset completion integration](../internal/api/dataset_completion_integration_test.go) |
+| `POST /v1/datasets/uploads` | scoped allocated key and replay; [dataset upload integration](../internal/api/dataset_uploads_integration_test.go) and [declaration INSERT/commit faults](transaction-rollback.md#dataset-declaration-registration-and-removal) |
+| `POST /v1/datasets/uploads/{id}/complete` | exact-version content/manifest verification before registration; [dataset completion integration](../internal/api/dataset_completion_integration_test.go) and [registration INSERT/commit faults](transaction-rollback.md#dataset-declaration-registration-and-removal) |
 | `GET /v1/workers` | project-authorized hosts, bounded cursor and charged capacity; [worker listing integration](../internal/api/worker_listing_integration_test.go) |
 | `POST /v1/workers/{id}/drain` | operator role, authorized host, replay and audit; [drain integration](../internal/api/worker_drain_integration_test.go) |
-| `DELETE /v1/datasets/{id}` | operator role, same-project registration, retained-reference protection and replay; [removal integration](../internal/api/dataset_removal_integration_test.go) |
+| `DELETE /v1/datasets/{id}` | operator role, same-project registration, retained-reference protection and replay; [removal integration](../internal/api/dataset_removal_integration_test.go) and [tombstone/audit/commit faults](transaction-rollback.md#dataset-declaration-registration-and-removal) |
 
 Current `TestHTTPBoundariesAndSanitizedErrors` checks bounded bodies and sanitized
 retryable dependency errors. Native [limit tests](../internal/api/limits_test.go)
@@ -175,8 +175,11 @@ The following independently exercised paths extend that evidence:
    and inert repeated reaping/late completion. [Conditional sweep fail-fast](transaction-rollback.md#conditional-sweep-fail-fast)
    passes 24 cases through completion/reaper with cancel-running off/on, every
    selected sibling job/event and enclosing commit, scoped full-row recovery,
-   retained active capacity and inert replay. Remaining core-operation inventories
-   and final evidence reconciliation remain open. The fencing
+   retained active capacity and inert replay. [Dataset declaration/registration/removal](transaction-rollback.md#dataset-declaration-registration-and-removal)
+   passes all seven write/commit boundaries with complete pending/rollback rows,
+   independent claim/path/version/manifest, exact recovery and preserved bindings/
+   foreign data. Sweep retry, token/worker administration, retention/cleanup and
+   final evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest
    attempts, lease history, log metadata, both queue-history reads and nullable

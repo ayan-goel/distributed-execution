@@ -7305,3 +7305,36 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   sweep retry, project tokens, worker administration, dataset lifecycle and retention/
   cleanup. Those plus final evidence reconciliation keep R06 and the full release
   active; this metadata gate claims no physical cleanup or storage-byte proof.
+
+### R06ac — Dataset declaration/registration/removal rollback (2026-10-18)
+
+- Added four declaration/verified-registration INSERT/Commit faults, then three
+  removal tombstone/audit/Commit faults after verifying the first four. Complete
+  pending/rollback schemas preserve prior same-project registered data bound to
+  a retained job, its frozen input binding, operator authorization/history and
+  another project's registered version. Errors expose empty DTOs. Independent
+  expectations bind claim hash, server UUID/project path, exact verified version,
+  full manifest and DB-bounded UTC response times.
+- Registration verification runs once before failure and again on recovery, never
+  on accepted/conflicting replay. Removal records only tombstone/audit, keeps
+  deleted time nil, and returns exact recovery/replay identity and clock. Audit IDs
+  are fresh without assuming contiguous sequences. Removed resolution/declaration/
+  registration expose no usable payload and cannot mutate state or verify again.
+  Callbacks establish metadata sequencing; actual byte verification/deletion has
+  separate storage evidence and cleanup transactions.
+- First four cases passed in 2.708 seconds; all seven in 3.615 seconds; related
+  dataset race regressions in 6.178 seconds. Review identified two test gaps:
+  ignored resolver bindings alongside an error and a manifest oracle sharing
+  mutable request slice storage. Both were fixed; the affected regression gate
+  passed in 5.995 seconds. Reconciled fresh-context review found no remaining
+  substantive issues; cross-model review was skipped in this autonomous run.
+- A disabled deferred-registration fault fails for the intended missed boundary.
+  Overlays storing an unverified version, mutating caller manifest fields, or
+  returning removed bindings with an error fail on their specific assertions.
+  Final tagged vet/lint pass; prior native evidence is reused because only
+  integration tests changed. Evidence:
+  `.local/verification/r06-dataset-rollback-{initial,green,final,reviewed,fault-control,vet-final,lint-final}.log`
+  and `r06-dataset-{version,manifest-alias,resolver-payload}-control.log`.
+- Updated rollback/contract inventory. Sweep retry, token/worker administration,
+  retention/cleanup and final evidence reconciliation keep R06 and the full v0.1
+  release active. Production behavior is unchanged.
