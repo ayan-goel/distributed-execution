@@ -57,7 +57,10 @@ the exact fault is not yet established by the consolidated release audit.
 | Worker disk fills | Open: real dedicated-VM pressure, acquisition stops, bounded logs, explicit transfer failure and status |
 | Server restarts | Open: restart actual server with queued and unexpired active work; preserve history and resume reaping |
 
-The §21.3 dedicated-VM runtime gate also needs OOM, noisy logs, startup failure,
+The §21.3 dedicated-VM runtime gate now verifies actual OOM versus application
+exit 137, strict capabilities and physical container/workspace cleanup in
+[the Linux failure gate](runtime-failures.md#dedicated-strict-linux-oom-gate).
+It still needs noisy logs, startup failure,
 execution timeout, cancellation, unsafe/missing outputs, agent restart, and
 control-only partition. Existing tests on one Docker Desktop daemon can be reused
 as fixtures, but cannot close that deployment-specific gate.

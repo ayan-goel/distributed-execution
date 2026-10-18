@@ -141,6 +141,7 @@ func (f *sweepDaemonFixture) submit(t *testing.T, sweep spec.Sweep) store.SweepR
 
 type sweepTestDaemon struct {
 	workerID string
+	vmRoot   string
 	stop     func()
 	endpoint string
 	tls      *tls.Config

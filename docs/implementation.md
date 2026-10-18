@@ -5717,3 +5717,23 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   R07 is complete; R05/R06/R08/R09/R10 and the full release remain open.
   Logs: `.local/verification/cpu-ml-sweep-artifacts{,-green}.log` and
   `.local/verification/cpu-ml-sweep-final-vet.log`.
+
+### R05a — Dedicated Linux OOM classification and cleanup (2026-10-17)
+
+- Added CLI-submitted dedicated strict Linux memory-failure cases. A finite AWK
+  allocation exceeds the actual 128 MiB cgroup limit; a separate shell exits 137.
+  Before normal production completion acceptance, a read-only fixture probe
+  observes Docker exit/OOM flags and memory/swap limits. Real OOM reports `OOM`;
+  explicit exit 137 reports `APPLICATION_EXIT`. Both remain one permanent failure
+  despite enabled infrastructure retries and publish no accepted canonical result.
+- Both cases verify strict quota capability, released reservation, empty owned
+  container inventory and removed attempt quota workspace. The script adds only
+  scoped read-only inspection operations; existing running-state inspection and
+  native worker behavior remain unchanged. A closed startup channel safely
+  publishes the owned fixture path even when a tiny workload exits immediately.
+- Actual race tests passed in 3.47 seconds (2.05/1.41 seconds per case). Tagged vet,
+  formatting, shell syntax and diff checks passed. Review covered independent
+  kernel evidence, exit-code counterexample, retry policy, bounded allocation,
+  secret-free inspection, authority-scoped inventory and cleanup ordering.
+  Logs: `.local/verification/linux-vm-oom-{classification,vet}.log`. R05's other
+  runtime/dependency/restart/enforcement-loss gates remain open.

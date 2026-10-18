@@ -51,11 +51,25 @@ case "$action" in
             fi
         fi
         ;;
-    inspect)
+    inspect|failure-info)
         id=$3
         case "$id" in ''|*[!a-f0-9]*) exit 1 ;; esac
         test "$(docker inspect --format '{{index .Config.Labels "dev.dispatch.worker"}}' "$id")" = "$(cat "$root/worker-id")"
-        docker inspect --format '{{.State.Running}}' "$id"
+        if test "$action" = failure-info; then
+            # Read only kernel exit evidence and enforced limits. Container
+            # configuration can contain secrets and must not enter fixture logs.
+            docker inspect --format '{"State":{"Running":{{.State.Running}},"OOMKilled":{{.State.OOMKilled}},"ExitCode":{{.State.ExitCode}}},"HostConfig":{"Memory":{{.HostConfig.Memory}},"MemorySwap":{{.HostConfig.MemorySwap}}}}' "$id"
+        else
+            docker inspect --format '{{.State.Running}}' "$id"
+        fi
+        ;;
+    cleanup-status)
+        attempt=$3
+        case "$attempt" in ''|*[!a-f0-9-]*) exit 1 ;; esac
+        # A released reservation alone does not prove physical cleanup. Check
+        # only this enrolled worker and this attempt's quota workspace as well.
+        ids=$(docker ps -aq --filter "label=dev.dispatch.worker=$(cat "$root/worker-id")")
+        test -z "$ids" && test ! -e "$root/fs/work/$attempt"
         ;;
     cleanup)
         # Failed inventory or removal retains the mount and allocator evidence.

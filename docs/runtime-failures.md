@@ -71,3 +71,25 @@ dedicated Linux-VM runtime matrix, strict scratch quotas, or host-wide exhaustio
 See [phase-timeouts.md](phase-timeouts.md) and
 [worker-leases.md](worker-leases.md#control-channel-partition-gate) for the verified
 deadline and control-disconnection cases.
+
+## Dedicated strict Linux OOM gate
+
+`TestIndependentLinuxWorkerDistinguishesOOMFromExit137` repeats both memory cases
+on the dedicated ARM64 Linux VM with enforced ext4 scratch quotas. It submits
+through the real CLI, inspects Docker exit/OOM flags and actual memory/swap limits
+before accepting completion, and verifies permanent classification despite enabled
+infrastructure retries. Neither failure publishes a canonical result. Reservation
+release, empty enrolled-worker container inventory and removed attempt quota
+workspace are all checked before success.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerDistinguishesOOMFromExit137$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The race-enabled gate passed on 2026-10-17 in 3.47 seconds: actual OOM had Docker's
+OOM flag, explicit exit 137 did not, and both enforced 128 MiB memory with no extra
+swap. Evidence: `.local/verification/linux-vm-oom-classification.log`. The fixture
+prints only exit evidence and memory limits, excluding secret-bearing container
+configuration. This closes the dedicated OOM/classification case, not host-wide
+exhaustion or the other runtime/fault cases in the release checklist.

@@ -164,7 +164,7 @@ func (vm sweepVM) start(t *testing.T, f *sweepDaemonFixture, worker store.Worker
 			t.Log("VM worker:", log.String())
 		}
 	})
-	return sweepTestDaemon{workerID: worker.WorkerID, stop: stop, endpoint: endpoint,
+	return sweepTestDaemon{workerID: worker.WorkerID, vmRoot: root, stop: stop, endpoint: endpoint,
 		tls: &tls.Config{RootCAs: pki.roots, Certificates: []tls.Certificate{pki.client}, MinVersion: tls.VersionTLS13},
 		inspect: func(container string) string {
 			if !regexp.MustCompile(`^[a-f0-9]+$`).MatchString(container) {
