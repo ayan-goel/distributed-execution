@@ -6519,3 +6519,29 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   abandoned-upload cleanup. README, multipart guide and release checklist are
   reconciled. Broader contracts/model/schema, measurements, Linux-controller
   deployment and tutorial remain R06/R08/R09/R10; v0.1 remains active.
+
+### R06a — Published Job JSON Schema with offline contract checks (2026-10-18)
+
+- Added self-contained `schema/job.schema.json` using draft 2020-12, covering exact
+  closed fields, required values, ranges, bounded arrays/maps, retry enums and
+  reserved environment names. It preserves existing optional/default behavior,
+  including omitted placement/grace and omitted/empty networking. The example's
+  editor association is a comment, avoiding an unsupported `$schema` job field.
+- Tests first failed on the missing published artifact, then passed standards
+  compilation and positive/negative fixtures paired with the actual parser.
+  Recursive typed-field parity detects future fields omitted from the schema.
+  Semantic cases explicitly retain parser-only byte limits, combined argv count,
+  path cleanup/overlap, duplicate output names and ordered backoff. Runtime parsing,
+  authorization, dependency resolution and resource admission are unchanged.
+- Added pinned Apache-2.0 `jsonschema/v6` 6.0.2 for tests; its compiler accepts only
+  registered local resources and cannot fetch mutable remote schemas or arbitrary
+  files. Production dependency listings confirm neither validator nor its upstream
+  regexp example-test module enters either binary. `go mod tidy -diff` is clean;
+  only the validator requirement and its/upstream-test checksums were added.
+- Full spec race tests, repository `make test lint smoke`, formatting/diff and
+  module checks passed. Evidence:
+  `.local/verification/job-json-schema-{red,green,final,repository,tidy,production-deps}.log`.
+  Review covered supported draft keywords, required-versus-default fields, local
+  references, byte/code-point semantics, exact field parity and dependency scope.
+  README/contracts/release checklist are aligned. Sweep/local-template schemas and
+  the wider R06 API/invariant/interleaving audit remain open.

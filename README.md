@@ -15,6 +15,8 @@ place to submit work and collect results.
 The planned v0.1 workflow:
 
 1. **Submit a job** with a container image, command, inputs, and resource requirements.
+   The [Job schema](schema/job.schema.json) supplies editor validation; `dispatch validate`
+   checks the full local contract before submission.
 2. **Run it on an available machine.** Dispatch queues the work and assigns it to a
    worker with enough CPU, memory, and scratch space.
 3. **Track progress and collect results.** Inspect logs and attempt history, retry

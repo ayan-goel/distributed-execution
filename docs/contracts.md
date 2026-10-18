@@ -4,7 +4,41 @@
 
 `internal/spec` accepts one JSON or YAML document of at most 1 MiB. The example
 in `schema/examples/job.yaml` matches spec §4; its registry and dataset are placeholders.
-The same typed representation is used by future HTTP admission and the CLI.
+The same typed representation is used by HTTP admission and the CLI.
+
+### Published job schema
+
+[`schema/job.schema.json`](../schema/job.schema.json) publishes the Job authoring
+structure in JSON Schema draft 2020-12. The example carries a YAML language-server
+association comment. Editors can also associate the schema file directly; do not
+add a `$schema` field inside a submitted job, since unknown job fields are rejected.
+All definitions are local to the file, so using it needs no hosted Dispatch schema
+service. Sweep/local-template authoring schemas remain a separate R06 slice.
+
+The schema covers exact field names, closed objects, required fields, scalar types,
+platform ranges, bounded arrays/maps, retry enums and reserved environment names.
+Optional fields retain their current parser defaults, including omitted placement,
+zero termination grace, and omitted/empty networking normalized to `disabled`.
+JSON Schema [`default`](https://json-schema.org/draft/2020-12/json-schema-validation#section-9.2)
+is an annotation; the Dispatch parser performs normalization.
+
+Schema success is structural guidance, not admission or a sandbox guarantee.
+Standard [`maxLength`](https://json-schema.org/draft/2020-12/json-schema-validation#section-6.3.1)
+counts Unicode code points; Dispatch additionally limits UTF-8 bytes. Run
+`dispatch validate FILE` for byte/document/depth limits, clean and nonoverlapping
+paths, unique output names, the combined command/argument limit and ordered retry
+backoff. The server still resolves images/datasets and checks authorization, quotas
+and deployment policy. None of those runtime checks is replaced by the schema.
+
+`make test` includes standards-based schema compilation, valid/invalid structural
+fixtures checked against the real decoder, explicit semantic-boundary cases,
+defaults/null/type/capitalization checks, and recursive field-parity checks against
+the Go contract. Compilation denies every reference outside the checked-in resource
+set. The pinned Apache-2.0
+[`jsonschema/v6` validator](https://pkg.go.dev/github.com/santhosh-tekuri/jsonschema/v6@v6.0.2)
+is imported only by tests, with no change to either production binary's dependency
+graph or submission behavior. Its upstream regexp example-test dependency is present
+only in `go.sum` so `go mod tidy` is reproducible.
 
 Unknown fields (including wrong capitalization), duplicate keys, nulls, YAML aliases,
 non-string environment values, multiple documents, and nesting over 32 levels are
