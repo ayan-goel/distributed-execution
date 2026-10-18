@@ -109,3 +109,35 @@ The four race-enabled cases passed in 5.86 seconds on 2026-10-18; both OOM/exit-
 regressions passed in the same run. Evidence:
 `.local/verification/linux-vm-output-failures.log`. These prove the named unsafe
 output cases, not every concurrent filesystem-mutation interleaving.
+
+## Full disk during registered-input transfer
+
+`TestIndependentLinuxWorkerReportsDiskFullInputTransferFailure` exhausts the strict
+VM's private 256 MiB scratch filesystem after its real version-pinned dataset GET
+begins. A streaming front forwards the actual storage response unchanged; the
+fault is a real local write/fsync failure, not a fake transport error or object.
+The bounded fill records kernel ENOSPC and zero available blocks. Independent
+heartbeats report disk pressure/QUARANTINED while that GET is held, and another
+submitted job remains queued.
+
+Delivering the real archive into the full filesystem produces one explicit
+TRANSFER_FAILED acknowledgement without a container ID, exit code, output or
+complete-log claim. Space stays exhausted until the worker seals that failure.
+Only then does the fixture remove its owned fill file. Public job/history APIs
+retain one FAILED/TRANSFER_FAILED attempt and no accepted canonical result.
+
+The queued job subsequently stages the same registered data, runs on the same
+strict worker and yields exact verified source bytes. The gate checks reservation
+release, removed failed workspace, empty owned container inventory, and absence of
+partial `.download-*`/`.archive-*` cache files. Verified cache trees are preserved.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerReportsDiskFullInputTransferFailure$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The final race-enabled case passed on 2026-10-18 in 12.09 seconds; the healthy
+real-storage-front baseline also passed in 1.45 seconds. Evidence:
+`.local/verification/linux-vm-disk-input-transfer-final.log`. This proves input
+transfer failure and recovery under real ENOSPC; bounded noisy logs/spooling and
+storage-service outages remain separate open gates.

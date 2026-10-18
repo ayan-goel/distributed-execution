@@ -71,6 +71,14 @@ case "$action" in
         ids=$(docker ps -aq --filter "label=dev.dispatch.worker=$(cat "$root/worker-id")")
         test -z "$ids" && test ! -e "$root/fs/work/$attempt"
         ;;
+    staging-status)
+        # Failed downloads must not leave reusable-looking partial archives.
+        # Inspect only this worker's private cache; keep verified trees intact.
+        cache="$root/fs/work/.dataset-cache"
+        test -d "$cache" && test ! -L "$cache"
+        pending=$(find "$cache" -mindepth 1 -maxdepth 1 \( -name '.download-*' -o -name '.archive-*' \) -print)
+        test -z "$pending"
+        ;;
     pressure-fill|pressure-full|pressure-release)
         # Fault injection is confined to this disposable loop filesystem. A
         # bounded allocation must never fill the VM root or Docker storage.

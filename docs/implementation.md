@@ -5998,3 +5998,27 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   or public API changed. Logs:
   `.local/verification/linux-vm-storage-proxy-{baseline,vet}.log`. This qualifies
   the injection fixture; actual full-disk transfer failure remains the next gate.
+
+### R05j.3 — Actual ENOSPC during registered input transfer (2026-10-18)
+
+- Injected real exhaustion of the owned 256 MiB loop filesystem only after the
+  worker opens its temporary archive and starts the registered version's actual
+  HTTP GET. The storage front holds that response while independent heartbeats
+  report disk pressure/QUARANTINED; another CLI-submitted job remains unassigned.
+  The front then delivers unchanged real object bytes into the full filesystem.
+- The worker seals one unlaunched TRANSFER_FAILED acknowledgement with no exit
+  code/output/complete-log claim. The fill file is removed only after that sealed
+  failure arrives, preventing premature recovery from turning the fault into a
+  successful download. Normal production completion records one FAILED attempt,
+  one acknowledgement, released capacity and no canonical result/output upload.
+- The queued job then stages the same immutable dataset on the same strict worker
+  and produces exact verified output bytes. Explicit VM checks prove failed
+  workspace removal, empty owned-container inventory and no partial archive or
+  download files in the private cache. Verified cache trees remain intact.
+- Final actual race cases passed: ENOSPC transfer 12.09 seconds, healthy proxy
+  baseline 1.45 seconds. Tagged vet, formatting, shell syntax and diff checks
+  passed. Review covered causal injection timing, bounded real writes, preserved
+  SigV4/object bytes, synchronized fixture publication, public failure semantics,
+  partial cleanup and recovery. No production code/protocol changed. Evidence:
+  `.local/verification/linux-vm-disk-input-transfer-final{,-vet}.log`. R05 still
+  requires bounded noisy logs/spooling and the other named dependency/server faults.

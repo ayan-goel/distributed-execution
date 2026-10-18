@@ -226,7 +226,8 @@ DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerDiskPressureStopsAdmissionAndRe
 The race-enabled case passed on 2026-10-18 in 11.33 seconds. Evidence:
 `.local/verification/linux-vm-disk-pressure-green.log`. This proves low-space
 admission/recovery, not ENOSPC during active log spooling or artifact transfers;
-those remain open in R05.
+the [registered-input ENOSPC gate](runtime-failures.md#full-disk-during-registered-input-transfer)
+now covers actual data staging failure/recovery. Active log spooling remains open.
 
 `TestIndependentLinuxWorkerFullDiskStopsAdmissionAndRecovers` repeats that proof
 with actual ENOSPC. The injection writes at most 256 MiB on the same verified loop
@@ -237,6 +238,8 @@ same-session execution. The race case passed in 11.40 seconds on 2026-10-18,
 alongside the low-space regression. Evidence:
 `.local/verification/linux-vm-full-disk-green.log`. This establishes full-disk
 idle admission/recovery; active log/transfer failure handling remains open.
+The [registered-input transfer gate](runtime-failures.md#full-disk-during-registered-input-transfer)
+separately verifies a clear failure during actual data staging and clean recovery.
 
 ## Live enforcement loss while idle
 
