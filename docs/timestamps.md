@@ -16,6 +16,7 @@ removing that deployment-dependent representation.
 | Lease grants/history | Fresh and replay grants normalize all three times after authority decisions; independent DB-clock request bounds, exact lease duration, persisted bounds and immutable replay history are checked |
 | Log catalog reads | `registeredAt` is normalized before leaving the store; the exact persisted instant and unchanged database snapshot are checked |
 | Queue diagnostics | Both job inspection and direct history use one decoder that normalizes `observedAt`; the test exercises PostgreSQL JSON under a non-UTC connection timezone and preserves stored rows |
+| Dataset removal | `removedAt` and non-null `deletedAt` use UTC; pending and completed cleanup replay check persisted instants, unchanged metadata and stable responses while preserving null before cleanup |
 
 These conversions do not change retry delays, lease/phase comparisons, capacity,
 outcomes or stored timestamp instants. Already accepted manifest/event JSON is not
@@ -32,7 +33,7 @@ or original fixture connections. Thus the regression works on UTC hosts too.
 
 ```sh
 TZ=UTC sh scripts/test-store.sh .tools/go/bin/go test -race -tags integration \
-  -run '^(TestPhaseEventJSONUsesUTC|TestCompletionJSONUsesUTCWithHistoricalAttempts|TestLeaseHistoryJSONUsesUTC|TestLogCatalogJSONUsesUTC|TestQueueHistoryJSONUsesUTC|TestReaperEmitsUTCRetryEligibility)$' \
+  -run '^(TestPhaseEventJSONUsesUTC|TestCompletionJSONUsesUTCWithHistoricalAttempts|TestLeaseHistoryJSONUsesUTC|TestLogCatalogJSONUsesUTC|TestQueueHistoryJSONUsesUTC|TestReaperEmitsUTCRetryEligibility|TestDatasetRemovalJSONUsesUTCBeforeAndAfterCleanup)$' \
   -count=1 -v -timeout 3m ./internal/store
 ```
 
@@ -43,10 +44,16 @@ independent request-clock bounds for lease ServerTime; the strengthened gate and
 reconciled review passed. Cross-model review was skipped in this autonomous run.
 Local evidence: `.local/verification/r06-utc-serialization-{red,green,regressions,reviewed,repository}.log`.
 
-## Remaining audit
+The dataset-removal regression separately failed on the post-cleanup local-offset
+response before its fix, then passed alongside the existing removal/cleanup race
+tests and other UTC regressions. Its deletion callback asserts exact object
+identity and confirms metadata sequencing; it does not delete storage bytes.
+Only disposable fixture grace time is accelerated. Evidence:
+`.local/verification/r06-dataset-removal-utc-{red,green,repository}.log`.
 
-The nullable dataset-removal `deletedAt` response still needs a non-UTC regression
-and normalization audit. The existing UTC conversions on job/list/sweep/attempt/
-worker/event envelopes and signed-link expiry have been inspected, but this slice
-does not claim a deployed HTTP/mTLS run for every timestamp field. Wider contract
+## Scope limits
+
+The existing UTC conversions on job/list/sweep/attempt/worker/event envelopes and
+signed-link expiry have also been inspected. This slice does not claim a deployed
+HTTP/mTLS run for every timestamp field or rewrite historical JSON. Wider contract
 and write-boundary reconciliation still keep R06 open.

@@ -82,6 +82,10 @@ func RequestDatasetRemoval(ctx context.Context, pool *pgxpool.Pool, p Principal,
 		return DatasetRemoval{}, err
 	}
 	result.RemovedAt = result.RemovedAt.UTC()
+	if result.DeletedAt != nil {
+		utc := result.DeletedAt.UTC()
+		result.DeletedAt = &utc
+	}
 	return result, nil
 }
 

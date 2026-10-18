@@ -7052,3 +7052,18 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   saved manifests/events are not migrated. Nullable dataset-deletion response time
   still needs its regression; remaining transaction/evidence work keeps R06 and
   the full release active.
+
+### R06t — Nullable dataset cleanup response time (2026-10-18)
+
+- Reproduced a local-offset `deletedAt` on operator replay after dataset cleanup
+  under the deterministic non-UTC fixture. Normalized only the non-null response
+  pointer, matching the existing removed/attempt timestamp pattern. Pending cleanup
+  still returns null; persisted instants, rows and repeated response remain stable.
+- The test invokes real removal/cleanup metadata operations with an exact-version
+  deletion callback and accelerates only isolated fixture grace time. It claims
+  no storage-byte deletion. The regression first failed twice on completed replay,
+  then removal/cleanup races and all seven UTC regressions passed in 5.718 seconds.
+  Repository test/lint/smoke passed. Evidence:
+  `.local/verification/r06-dataset-removal-utc-{red,green,repository}.log`.
+- Updated timestamp/contract scope. Existing immutable JSON is not migrated.
+  Remaining transaction/evidence inventories keep R06 and the full release active.

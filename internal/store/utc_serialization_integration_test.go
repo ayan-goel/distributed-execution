@@ -284,3 +284,59 @@ func TestQueueHistoryJSONUsesUTC(t *testing.T) {
 	assertUTCInstant(t, "history.observedAt", history[0].ObservedAt, observed)
 	assertUTCInstant(t, "job.observedAt", record.QueueDiagnostics.Observations[0].ObservedAt, observed)
 }
+
+func TestDatasetRemovalJSONUsesUTCBeforeAndAfterCleanup(t *testing.T) {
+	pool, principal, dataset, _, _ := datasetRemovalFixture(t)
+	local := nonUTCFixturePool(t, pool)
+	ctx := context.Background()
+	pending, err := RequestDatasetRemoval(ctx, local, principal, dataset.ID)
+	if err != nil || pending.Replayed || pending.DeletedAt != nil {
+		t.Fatal(pending, err)
+	}
+	var removed time.Time
+	if err := pool.QueryRow(ctx, "SELECT removed_at FROM dataset_tombstones WHERE dataset_id=$1", dataset.ID).Scan(&removed); err != nil {
+		t.Fatal(err)
+	}
+	assertUTCInstant(t, "pending.removedAt", pending.RemovedAt, removed)
+	before := rollbackRows(t, pool)
+	replay, err := RequestDatasetRemoval(ctx, local, principal, dataset.ID)
+	if err != nil || !replay.Replayed || replay.DeletedAt != nil || rollbackRows(t, pool) != before {
+		t.Fatal("pending replay changed metadata", replay, err)
+	}
+	assertUTCInstant(t, "pending.replay.removedAt", replay.RemovedAt, removed)
+	ageDatasetRemovalFixture(t, pool)
+	calls := 0
+	// The callback proves exact-version metadata sequencing, not storage-byte deletion.
+	deleted, err := DeleteRemovedDatasets(ctx, local, deletionFunc(func(_ context.Context, key, version string) error {
+		calls++
+		if key != dataset.Object.Key || version != dataset.Object.Version {
+			t.Fatal("cleanup changed immutable object identity", key, version)
+		}
+		return nil
+	}), "", 1)
+	if err != nil || deleted.Deleted != 1 || calls != 1 {
+		t.Fatal(deleted, calls, err)
+	}
+	var finished time.Time
+	if err := pool.QueryRow(ctx, "SELECT removed_at,deleted_at FROM dataset_tombstones WHERE dataset_id=$1", dataset.ID).Scan(&removed, &finished); err != nil {
+		t.Fatal(err)
+	}
+	before = rollbackRows(t, pool)
+	var previous []byte
+	for range 2 {
+		replay, err := RequestDatasetRemoval(ctx, local, principal, dataset.ID)
+		if err != nil || !replay.Replayed || replay.DeletedAt == nil || rollbackRows(t, pool) != before {
+			t.Fatal("deleted replay changed metadata", replay, err)
+		}
+		assertUTCInstant(t, "deleted.replay.removedAt", replay.RemovedAt, removed)
+		assertUTCInstant(t, "deleted.replay.deletedAt", *replay.DeletedAt, finished)
+		body, err := json.Marshal(replay)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if previous != nil && string(previous) != string(body) {
+			t.Fatal("deleted replay changed response")
+		}
+		previous = body
+	}
+}

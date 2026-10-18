@@ -159,8 +159,9 @@ The following independently exercised paths extend that evidence:
    remaining core-operation inventories still require reconciliation. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest
-   attempts, lease history, log metadata and both queue-history reads. Nullable
-   dataset-deletion response time and wider evidence reconciliation remain open.
+   attempts, lease history, log metadata, both queue-history reads and nullable
+   dataset-deletion responses before/after cleanup. Wider transaction/evidence
+   reconciliation remains open.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.
