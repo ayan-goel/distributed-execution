@@ -5673,3 +5673,22 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Actual strict Linux race test passed in 6.98 seconds after extraction; formatting
   and diff checks passed. Evidence: `.local/verification/cpu-ml-shared-fixture.log`.
   This is a preparatory refactor; the 27-child ML sweep remains unrun.
+
+### R07c.1 — Full Linux ML sweep and exports (2026-10-17)
+
+- Submitted the 3 × 3 × 3 CPU ML matrix through the CLI with concurrency two.
+  Normal admission pinned the real image; 27 children shared one registered
+  dataset. Both independent strict Linux VMs executed work, exactly 27 attempts
+  succeeded, observed peak active attempts was two, and all reservations released.
+  Same-key replay preserved all child IDs.
+- CLI JSON/CSV exports agree on every child/index, accepted attempt, matrix
+  parameter and all ten numeric metrics. The wrapper saves only public exports
+  to a new private local evidence directory, using exclusive writes. No core API
+  or production code changed. Tagged vet, formatting, shell syntax and diff checks
+  passed; review covered matrix ordering, immutable membership, numeric fidelity,
+  independent worker identity, bounded execution and credential exclusion.
+- Actual race tests passed: full matrix 87.04 seconds (82.200 seconds from worker
+  startup to observed completion), single-job regression 5.04 seconds. Log:
+  `.local/verification/cpu-ml-sweep-exports.log`; vet: `cpu-ml-sweep-vet.log`.
+  Remaining R07 evidence is per-child complete logs, verified output downloads,
+  metric/artifact agreement and prediction checks. This run is not an R08 benchmark.

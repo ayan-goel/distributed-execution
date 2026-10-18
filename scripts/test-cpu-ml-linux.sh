@@ -33,5 +33,9 @@ until curl --fail --silent --output /dev/null --noproxy '*' --connect-timeout 1 
     sleep 0.25
 done
 export DISPATCH_TEST_CPU_ML_REGISTRY="$registry"
-export DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerRunsCPUMLEvaluation$'
+mkdir -p "$repo/.local/verification"
+DISPATCH_TEST_CPU_ML_EVIDENCE_DIR=$(mktemp -d "$repo/.local/verification/cpu-ml-evidence.XXXXXX")
+export DISPATCH_TEST_CPU_ML_EVIDENCE_DIR
+echo "Public ML evidence: $DISPATCH_TEST_CPU_ML_EVIDENCE_DIR"
+export DISPATCH_TEST_VM_RUN="${DISPATCH_TEST_VM_RUN:-^TestIndependentLinuxWorkers?Run(sCPUMLEvaluation|CPUMLSweep)$}"
 sh scripts/test-independent-workers.sh "$1"

@@ -1,7 +1,8 @@
 # CPU ML evaluation plan
 
 Status: local image/data/model fixture and one actual strict Linux Dispatch job
-verified; the full sweep remains pending. This is R07 in the [release checklist](release-checklist.md),
+verified; the 27-child sweep and JSON/CSV exports also pass. Per-child artifact
+checks remain pending. This is R07 in the [release checklist](release-checklist.md),
 following the user's choice of a small CPU machine-learning sweep. Container
 checks below are separate from end-to-end workload/deployment evidence.
 
@@ -107,9 +108,22 @@ creates new job/object identities. Its complete log is retained locally at
 `.local/verification/cpu-ml-linux-job-final.log`. Timing is one observation,
 not a performance target measurement.
 
-Remaining: submit the 27-child matrix. Export accepted metrics as JSON and CSV;
-verify membership, parameter values and correspondence with accepted artifacts.
-Download predictions through the CLI and check their recorded length/hash.
+### Full matrix and export gate
+
+The same wrapper now runs the single job and all 27 configurations on both
+independent Linux VMs. The first full run completed 27 jobs in 82.200 seconds
+from worker startup (87.04-second fixture), reached two active attempts, used
+exactly one attempt per child and one registered dataset across both workers,
+and released all 27 reservations. Same-key submission replay preserved membership.
+JSON and CSV exports agreed on every child ID, accepted attempt, matrix parameter
+and all ten numeric metrics. Sweep ID: `62530830-5588-44da-951f-ece5e647cc75`.
+The single-job regression also passed. Evidence is retained locally in
+`.local/verification/cpu-ml-sweep-exports.log` and the wrapper's newly created
+private evidence directory printed in that log. Only public experiment exports
+are persisted; credentials and signed URLs are excluded.
+
+Remaining: verify complete logs and both downloaded artifacts for every sweep
+child, compare accepted/exported/downloaded metrics, and validate predictions.
 
 Each job will emit bounded `metrics.json` scalars for classification quality,
 training/prediction time, row counts, and model parameters, plus a predictions

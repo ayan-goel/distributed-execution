@@ -116,8 +116,8 @@ supported operator actions.
 Remaining deployment and release gates are tracked in the
 [release checklist](docs/release-checklist.md).
 The [CPU ML evaluation](docs/practical-evaluation.md) has a verified strict Linux
-job with registered data, training logs and checked output downloads; the full
-27-job sweep remains in progress.
+job with registered data, training logs and checked output downloads. Its 27-job
+sweep and JSON/CSV exports pass; checks of every child's outputs are in progress.
 
 ## Development
 
