@@ -74,7 +74,7 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 	f.vms = f.vms[:1]
 	var pauseDatabase, resumeDatabase func()
 	if databaseOutage {
-		pauseDatabase, resumeDatabase = newVMDatabasePause(t)
+		pauseDatabase, resumeDatabase = newVMDependencyPause(t, "postgres")
 	}
 	var control *controlPartitionProxy
 	if partition {

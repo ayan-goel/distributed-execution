@@ -6138,3 +6138,19 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/linux-vm-database-admission{,-vet}.log`. Combined with the
   active execution gate, the named PostgreSQL fault row is now verified. Other
   R05 storage/server/runtime faults and broader release audits remain open.
+
+### R05l.1 — Scoped actual object-store availability fault (2026-10-18)
+
+- The disposable storage wrapper now labels and exposes its full container ID.
+  Shared pause controls allow only the two explicit database/storage kinds and
+  require each wrapper's exact ID, matching label/name and pinned image. Unknown
+  kinds and unrelated resources cannot authorize availability mutations.
+- The actual S3 pause prevents authenticated bucket-versioning checks; unpause
+  restores the same versioned bucket through the existing client. Race gates
+  passed: storage fixture 1.09 seconds, database fixture 1.08 seconds and database
+  admission/recovery 4.61 seconds. Tagged vet, shell syntax and diff checks passed.
+  Review covered unchanged DB ownership guards, exact storage identity, bounded
+  probes, no credential inspection and scoped restoration. Production code and
+  protocols are unchanged. Evidence:
+  `.local/verification/linux-vm-storage-pause-fixture{,-vet}.log`. This qualifies
+  S3 outage injection; running-worker storage-failure behavior remains open.

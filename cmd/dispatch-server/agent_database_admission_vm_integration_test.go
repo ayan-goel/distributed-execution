@@ -22,7 +22,7 @@ func TestIndependentLinuxWorkerDatabaseOutageRefusesAdmissionAndRecovers(t *test
 	f := newIndependentSweepDaemonFixture(t)
 	f.vms = f.vms[:1]
 	f.job.Spec.Command, f.job.Spec.Args, f.job.Spec.Inputs, f.job.Spec.Outputs = []string{"true"}, nil, nil, nil
-	pause, resume := newVMDatabasePause(t)
+	pause, resume := newVMDependencyPause(t, "postgres")
 	var control *controlPartitionProxy
 	var direct string
 	f.vmControlEndpoint = func(endpoint string) string {
