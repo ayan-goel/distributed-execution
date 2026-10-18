@@ -408,8 +408,7 @@ after expiry. No lease or phase timestamp is rewritten to accelerate the test.
 A new incarnation reuses the old journal and quota filesystem. Physical container
 and workspace absence must precede reconciliation-complete readiness, released
 capacity and a fenced predecessor. The exhausted one-attempt job has no completion
-or accepted output. This proves active shutdown, renewal denial and cleanup;
-idle acquisition during a database outage remains a separate release check.
+or accepted output. This proves active shutdown, renewal denial and cleanup.
 
 ```sh
 DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerDatabaseOutageStopsBeforeLeaseExpiry$' \
@@ -426,3 +425,30 @@ Evidence: `.local/verification/linux-vm-database-outage{,-green}.log` and
 The final gate, including the race-safe process-exit diagnostic, also passed in
 37.85 seconds with 4.821 seconds of lease remaining; tagged vet passed. Evidence:
 `.local/verification/linux-vm-database-outage-final{,-vet}.log`.
+
+### Idle admission and database recovery
+
+`TestIndependentLinuxWorkerDatabaseOutageRefusesAdmissionAndRecovers` first proves
+that a healthy strict worker's direct mTLS probe reaches the scheduler and sees
+QUEUE_EMPTY. It cuts only the idle agent's control path before submitting a job,
+preventing its normal poller from consuming that job ahead of the database fault.
+The independent probe connects directly to the real server, bypassing that cut.
+
+With the actual disposable PostgreSQL container paused, two probes replay the same
+fresh acquisition identity. Both receive a bounded availability/deadline error,
+never a grant or fabricated no-work decision. After database restoration and
+before restoring the agent's path, the job remains queued with zero attempts,
+reservations and durable records for that acquisition identity. Restoring control
+then runs the preserved job on the same worker/session with exactly one attempt,
+one accepted completion, released capacity and removed container/quota workspace.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerDatabaseOutageRefusesAdmissionAndRecovers$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The actual race gate passed on 2026-10-18 in 4.65 seconds; tagged server vet and
+format/diff checks passed. Evidence:
+`.local/verification/linux-vm-database-admission{,-vet}.log`. Together with the
+active-outage gate above, this closes the named PostgreSQL fault row. It does not
+prove every database failover or transactional-interruption interleaving.

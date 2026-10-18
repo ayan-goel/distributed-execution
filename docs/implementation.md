@@ -6118,3 +6118,23 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Final current-source DB outage gate passed in 37.85 seconds with 4.821 seconds
   left at physical stop; tagged vet, formatting and diff checks passed. Evidence:
   `.local/verification/linux-vm-database-outage-final{,-vet}.log`.
+
+### R05k.3 — Actual DB outage refuses idle acquisition (2026-10-18)
+
+- Qualified a direct authenticated scheduling probe against a healthy strict
+  worker with an empty queue. Cut only the idle agent's control transport before
+  CLI submission to prevent its ordinary poller from taking the job early. The
+  independent probe bypasses that cut and reaches the actual control server.
+- Paused the owned PostgreSQL container and replayed one fresh acquisition ID
+  twice. Both bounded RPCs return availability/deadline errors without assignment
+  or a fabricated no-work decision. Before reopening agent control, restored SQL
+  proves zero job attempts/reservations and no durable record for that request ID.
+- Restored agent transport and verified same-worker/session execution, exactly
+  one attempt and accepted completion, released capacity and physical container/
+  workspace removal. The real race gate passed in 4.65 seconds; tagged server vet,
+  formatting and diff checks passed. Review covered the probe's independent TLS
+  path, causal outage scope, uncommitted identity, preserved queue and recovery.
+  No production code or protocol changed. Evidence:
+  `.local/verification/linux-vm-database-admission{,-vet}.log`. Combined with the
+  active execution gate, the named PostgreSQL fault row is now verified. Other
+  R05 storage/server/runtime faults and broader release audits remain open.
