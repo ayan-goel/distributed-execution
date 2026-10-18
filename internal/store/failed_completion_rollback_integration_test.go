@@ -39,7 +39,7 @@ func failedCompletionSteps(outcome failedCompletionOutcome) []string {
 	return append(names, "attempt", "reservation", "job", "event", "commit")
 }
 
-func assertFailedCompletionPrefix(t *testing.T, before string, actual fencingRollbackRows, r CompletionRequest, refs []string, outcome failedCompletionOutcome, step int, started, finished time.Time) {
+func assertFailedCompletionPrefix(t *testing.T, before string, actual fencingRollbackRows, r CompletionRequest, refs []string, outcome failedCompletionOutcome, step int, started, finished time.Time, extend ...func(fencingRollbackRows)) {
 	t.Helper()
 	expected := decodeFencingRows(t, []byte(before))
 	completion := fencingIDRow(t, actual, "attempt_completions", "attempt_id", r.Authority.AttemptID)
@@ -107,6 +107,9 @@ func assertFailedCompletionPrefix(t *testing.T, before string, actual fencingRol
 			next = payload["nextEligibleAt"]
 		}
 		expected["job_events"] = append(expected["job_events"], map[string]any{"job_id": r.Authority.JobID, "sequence": job["event_sequence"], "attempt_id": r.Authority.AttemptID, "type": "ATTEMPT_COMPLETED", "payload": map[string]any{"completionId": r.CompletionID, "state": outcome.state, "nextState": outcome.job, "reason": outcome.reason, "cleanupPending": !outcome.stopped, "nextEligibleAt": next}, "created_at": event["created_at"]})
+	}
+	for _, apply := range extend {
+		apply(expected)
 	}
 	assertUploadRowsEqual(t, expected, actual)
 }

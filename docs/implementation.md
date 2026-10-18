@@ -7271,3 +7271,37 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   physical execution/cleanup or byte proof is claimed. Conditional sweep fail-fast
   and final core-operation inventory/evidence reconciliation keep R06 and the
   complete v0.1 release active.
+
+### R06ab — Conditional sweep fail-fast rollback (2026-10-18)
+
+- Added 24 public-call fault cases across permanent completion and finalization-
+  timeout reaping with cancel-running disabled/enabled. Every selected sibling
+  job UPDATE, fail-fast event INSERT and enclosing deferred Commit is faulted.
+  The four-child fixture reaches source failure, prior failed/retry-wait work,
+  an active sibling and queued sibling through real acquisition/phase/completion
+  APIs; prior canonical success and unrelated standalone/sweep work remain strict.
+- Complete pending-schema expectations combine the source outcome with only exact
+  eligible sibling state/intent/sequence/terminal-clock/event changes. CTE AFTER
+  faults observe the complete sibling statement. Reaper worker ineligibility appears
+  only after the CTE, including at deferred Commit. Failures return empty results/
+  zero processed count and restore every original row. Recovery commits scoped
+  sibling intent with source failure; running sibling capacity/authority remain
+  held. Repeated calls change no metadata. Existing prefix helpers gained optional
+  expected-row extensions; their standalone callers retain all assertions.
+- All 24 cases passed in 12.297 seconds. Broader sweep/completion/reaper/takeover/
+  deadline/lifecycle race regressions, including all standalone helper cases,
+  passed in 82.861 seconds. An earlier run was interrupted before completion;
+  after confirming its process was gone, only its abandoned disposable PostgreSQL
+  fixture was removed and the unfinished gate rerun. No interrupted run is counted
+  as passing evidence. A disabled active-event fault fails for the missed boundary;
+  an overlay removing sweep scope is rejected on unrelated pending jobs/events.
+  Tagged vet/lint pass; prior native evidence is reused because only integration
+  tests changed. Evidence:
+  `.local/verification/r06-sweep-failure-rollback-{initial,final,fault-control,vet,lint}.log`
+  and `r06-sweep-failure-scope-control.log`.
+- Fresh-context review found no substantive issues; cross-model review was skipped
+  in this autonomous run. Existing functional policy/retry/takeover gates remain
+  separate from this write inventory. Documented the next exact inventory groups:
+  sweep retry, project tokens, worker administration, dataset lifecycle and retention/
+  cleanup. Those plus final evidence reconciliation keep R06 and the full release
+  active; this metadata gate claims no physical cleanup or storage-byte proof.

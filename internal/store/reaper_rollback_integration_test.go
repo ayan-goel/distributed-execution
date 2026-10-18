@@ -104,7 +104,7 @@ func reaperRollbackFixture(t *testing.T, outcome reaperRollbackOutcome) (*pgxpoo
 	return pool, id, work
 }
 
-func assertReaperRollbackPrefix(t *testing.T, before string, actual fencingRollbackRows, work *WorkAssignment, outcome reaperRollbackOutcome, step int, started, finished time.Time) time.Duration {
+func assertReaperRollbackPrefix(t *testing.T, before string, actual fencingRollbackRows, work *WorkAssignment, outcome reaperRollbackOutcome, step int, started, finished time.Time, extend ...func(fencingRollbackRows)) time.Duration {
 	t.Helper()
 	expected := decodeFencingRows(t, []byte(before))
 	a := work.Authority
@@ -161,6 +161,9 @@ func assertReaperRollbackPrefix(t *testing.T, before string, actual fencingRollb
 	}
 	if step >= attemptStep+4 {
 		setFencingFields(fencingIDRow(t, expected, "workers", "id", a.WorkerID), map[string]any{"state": "REGISTERING", "reconciliation_complete": false})
+	}
+	for _, apply := range extend {
+		apply(expected)
 	}
 	assertUploadRowsEqual(t, expected, actual)
 	return delay

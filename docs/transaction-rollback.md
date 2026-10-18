@@ -632,7 +632,7 @@ replay changes no rows; a changed completion UUID conflicts with an empty result
 
 These are database metadata checks, not physical cleanup or storage-byte evidence.
 They cover the standalone FINALIZING paths above; unlaunched timeout classification
-has separate existing tests, and conditional sweep fail-fast writes remain open.
+has separate existing tests; conditional sweep fail-fast is covered below.
 The shared manifest/digest helpers retain the eleven successful publication cases.
 
 All 68 cases pass, along with the broader completion/cancellation/retry/expiry/
@@ -686,6 +686,47 @@ vet/lint pass; the prior native gate is reused because only integration tests ch
 Evidence: `.local/verification/r06-reaper-rollback-{initial,final,fault-control,vet,lint}.log`
 and `r06-reaper-readiness-control.log` in the same directory.
 
+## Conditional sweep fail-fast
+
+`TestSweepFailFastRollsBackEachSiblingWriteAndDeferredCommit` adds 24 public-call
+cases: permanent `CompleteAttempt` failure or finalization-timeout reaping, each
+with cancel-running disabled/enabled. A four-child fixture reaches source failure,
+a retry-wait sibling with real prior failure history, an active sibling and a
+queued sibling. It also retains a prior canonical success, an unrelated standalone
+job and another sweep. Acquisition, phases and retry setup use the real APIs;
+only the reaped source's finalization deadline is moved into the past.
+
+Every eligible sibling job UPDATE and fail-fast event INSERT is deliberately
+faulted, as is deferred Commit. These sibling writes share one data-modifying CTE;
+AFTER faults see the complete statement. The full-schema prefix oracle combines
+the independently checked source transition with only the exact allowed sibling
+state/intent/sequence/terminal-clock/event changes. Reaping's later worker update
+must be absent at an immediate sibling fault and present at deferred Commit.
+
+Errors expose no completion result or processed count and restore every original
+row. Recovery commits source failure and sibling intent together. Queued/retry-wait
+siblings become CANCELLED with bounded terminal clocks. An active sibling becomes
+CANCELLING only under the enabled policy; its attempt, reservation and current
+pointer remain unchanged. The source's stopped completion releases its reservation;
+uncertain timeout quarantines capacity and makes the worker ineligible. No canonical
+result is published. Repeated calls preserve all history, counters and capacity.
+
+The two standalone prefix helpers accept a narrowly scoped expected-row extension
+for these explicit sibling effects; their existing standalone cases run unchanged.
+Existing functional tests retain fail-fast-disabled, retry-preserves-siblings,
+lease-loss and session-takeover coverage. This gate inventories the shared CTE in
+completion and reaper transactions; it does not claim exhaustive caller/policy
+permutations or physical cleanup evidence.
+
+All 24 cases and the broader sweep/completion/reaper/takeover/deadline/lifecycle
+race regressions pass, including all existing standalone cases for the extended
+helpers. Disabling a live-sibling event fault is rejected for the missed boundary. A production overlay removing the sweep scope is rejected on unexpected
+pending jobs/events for unrelated work. Fresh-context review found no substantive
+issues; cross-model review was skipped in this autonomous run. Tagged vet/lint pass;
+prior native evidence is reused because only integration tests changed. Evidence:
+`.local/verification/r06-sweep-failure-rollback-{initial,final,fault-control,vet,lint}.log`
+and `r06-sweep-failure-scope-control.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -713,9 +754,19 @@ at every write. The next bounded gaps are visible in the current source:
 | Artifact verification | finalization intent INSERT/commit; verified artifact INSERT, job sequence/event, commit; verified alias INSERT/commit | All eight boundaries explicitly faulted; complete pending/rollback rows, retained intent, exact finalization/artifact/version/event recovery, unchanged authority/history and callback-free alias/replay/conflicts checked |
 | Successful result completion | completion/each artifact-reference INSERT, outcome counter, attempt, reservation, job, completion event, commit | All eleven occurrences explicitly faulted with two outputs/two log references; full pending/rollback rows, independently checked manifest/digest, preserved prior canonical history, exact recovery and immutable/reordered/conflicting replay checked |
 | Failed/cancelled standalone completion | completion/each reference INSERT, finish/retry counters, attempt, reservation, job/event, commit | All 68 occurrences in six outcome profiles explicitly faulted; complete pending/rollback rows, independent diagnostic manifest/digest, release/quarantine/retry/terminal recovery, empty canonical results and immutable/reordered/conflicting replay checked |
-| Conditional sweep fail-fast | sibling job state/sequence and fail-fast events inside completion/loss transactions | Functional ordering/policy tests exist; explicit write/commit fault inventory remains open |
+| Conditional sweep fail-fast | each selected sibling job state/sequence/intent/terminal clock and fail-fast event, enclosing commit | All 24 occurrences explicitly faulted through completion/reaper with cancel-running off/on; complete source/sibling pending prefixes, full rollback, scoped recovery, retained active capacity and inert replay checked. Other caller/policy functional evidence remains separate |
 
-Other core operations have named event/history/manifest rollback tests in the
-[contract audit](contract-audit.md), but their exact write inventories also require
-reconciliation. These completed gates do not close the entire §21.2 or R06
-requirement. Runtime/storage evidence remains separate.
+Other durable operations still need their existing assertions reconciled against
+all writes and commit, rather than inferred from a final audit/event failure:
+
+| Operation group | Source and remaining inventory |
+| --- | --- |
+| Failed/cancelled-only sweep retry | `sweep_retry.go`: key, sweep, each selected child/input/event and commit. Existing four table-stage faults use counts; exact occurrences, key and deferred commit require reconciliation |
+| Project tokens | `auth.go`: issue token/audit/commit; revoke row/audit/commit. Audit rejection exists; earlier writes and commit require explicit coverage |
+| Worker administration | `workers.go`, `worker_drain.go`: provisioning host/authorization/credential/each project binding/audit/commit, credential revoke/audit/commit and drain flag/two audits/commit. Final-audit failure evidence is not the full inventory |
+| Dataset lifecycle | `datasets.go`, `dataset_registration.go`, `dataset_removal.go`: declaration/commit, verified registration/commit and removal tombstone/audit/commit. Functional/race/storage gates remain separate |
+| Retention and cleanup | Retention policy, artifact/upload/version/multipart/dataset tombstones; cleanup page/progress/deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+
+These completed gates do not close the entire §21.2 or R06 requirement. The list
+above makes the next reconciliation work concrete; runtime/storage evidence remains
+separate, and no storage side effect can be rolled back by a PostgreSQL transaction.
