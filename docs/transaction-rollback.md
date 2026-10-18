@@ -858,6 +858,39 @@ integration tests changed. Evidence:
 `.local/verification/r06-worker-drain-rollback-{initial,final,fault-control,vet,lint}.log`
 and `r06-worker-drain-health-control.log` in the same directory.
 
+## Failed/cancelled-only sweep retry
+
+`TestSweepRetryRollsBackEachOccurrenceAndDeferredCommit` faults all eleven
+occurrences: key claim, retry sweep, both fresh jobs, all four input bindings,
+both submitted events and deferred Commit. Its original four-child matrix has
+success/failed/cancelled/success outcomes, verified canonical metrics/results,
+two resolved mounts per child and nondefault resources/priority. Unrelated live
+and queued work remains in the full-schema baseline.
+
+Exact errors return no sweep/child DTO, expose the expected complete pending
+schema and restore every original row. Jobs, input bindings and events each use
+one batch statement; AFTER row faults see the whole batch. Expected declaration/
+hash bind frozen source JSON and the explicit ordered nonrectangular selection
+without calling the production retry serializer. New children copy immutable
+spec/hash/resources/priority and both exact dataset bindings, with fresh identities,
+parent links, contiguous subset indices, zero attempts, QUEUED state, no accepted
+result/current attempt/cancellation/terminal clock, and one lineage-bound event.
+
+Recovery of the same key returns exact sweep/child identity, declaration hash,
+policy, ordered lineage and DB-window UTC creation time. Replay changes only the
+response's replay marker; all persisted rows and clocks remain unchanged, including
+successful originals and their large numeric metrics. The generalized source
+fixture now resolves real ordered input bindings and preserves its default callers.
+This is metadata evidence; dataset callbacks do not validate actual object bytes.
+
+All eleven cases and the full existing retry regression gate pass, including
+concurrency/scoping/policy/lineage and the 1,000-child boundary. An overlay dropping
+the second mount fails on exact pending input rows. Disabling the cancelled-child
+event fault is rejected for exposing accepted identities. Fresh-context review
+found no substantive issues; cross-model review was skipped in this autonomous
+run. Tagged vet/lint pass; prior native evidence is reused because only integration
+tests changed. Evidence: `.local/verification/r06-sweep-retry-{fixture-regression,fixture-green,rollback-initial,rollback-final,rollback-fault-control,rollback-vet,rollback-lint,input-control}.log`.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -890,13 +923,13 @@ at every write. The next bounded gaps are visible in the current source:
 | Project token creation/revocation | token INSERT or revoke UPDATE, linked audit INSERT, commit | All six boundaries explicitly faulted; exact complete pending/rollback rows, empty failure credentials, durable secret-to-digest/scope recovery, preserved prior/foreign authorization and inert revocation replay checked |
 | Worker provisioning/revocation | host, authorization, credential, each project binding, worker audit, commit; credential revoke/audit/commit | All ten boundaries explicitly faulted; complete pending/rollback rows, exact independent configuration/fingerprint, empty failed/conflicting identities, scoped certificate lookup/revoke recovery and preserved unrelated host/execution authority checked |
 | Worker drain | target flag/state, worker audit, operator audit, commit | All eight boundaries from READY/QUARANTINED explicitly faulted; complete pending/rollback schemas, exact health-preserving drain/audit recovery, prior/unrelated authority preservation and inert replay checked |
+| Failed/cancelled-only sweep retry | claim, retry sweep, each child/input/event, commit | All eleven occurrences explicitly faulted in a two-child/two-mount subset; complete pending/rollback rows, exact frozen declaration/hash/lineage/bindings, fresh lifecycle state and inert same-key replay checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Failed/cancelled-only sweep retry | `sweep_retry.go`: key, sweep, each selected child/input/event and commit. Existing four table-stage faults use counts; exact occurrences, key and deferred commit require reconciliation |
 | Retention and cleanup | Retention policy, artifact/upload/version/multipart/dataset tombstones; cleanup page/progress/deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list

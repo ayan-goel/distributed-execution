@@ -7439,3 +7439,31 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Fresh-context review found no substantive issues; cross-model review was skipped
   in this autonomous run. Updated rollback/contract inventory. Sweep retry,
   retention/cleanup and final evidence reconciliation keep R06 and v0.1 open.
+
+### R06ag — Exact failed/cancelled sweep retry rollback (2026-10-18)
+
+- Extended the existing source fixture with optional job configuration and real
+  ordered dataset resolution. Removed a now-unused fixture variable after its
+  initial compile error; existing retry cases passed in 8.820 seconds before new
+  cases were added. Two mounts per child and nondefault priority/resources make
+  frozen copy errors observable without changing existing default callers.
+- Added eleven public retry faults: key, sweep, both selected jobs, all four input
+  bindings, both lineage events and deferred Commit. Complete expected pending/
+  rollback schemas preserve original success/failed/cancelled/success outcomes,
+  canonical results and large numeric metrics plus unrelated live/queued authority.
+  Batch AFTER faults see the complete statement. Exact errors expose no identities.
+- Independent expectations bind frozen source JSON and ordered selection/hash,
+  copied immutable specs/resources/priority/bindings and fresh queued lifecycle
+  state. Same-key recovery returns exact declaration/policy/lineage/children and
+  UTC creation time; replay changes no stored rows or clocks. This metadata gate
+  claims no storage-byte verification.
+- All eleven cases passed in 7.023 seconds; the complete retry regression gate,
+  including the 1,000-child/concurrent/limits/lineage/policy cases, passed in
+  14.822 seconds. An overlay omitting second mounts fails on pending input rows;
+  a disabled cancelled-child event fault fails for exposing accepted identities.
+  Tagged vet/lint pass; prior native evidence is reused because only integration
+  tests changed. Evidence:
+  `.local/verification/r06-sweep-retry-{fixture-regression,fixture-green,rollback-initial,rollback-final,rollback-fault-control,rollback-vet,rollback-lint,input-control}.log`.
+- Fresh-context review found no substantive issues; cross-model review was skipped
+  in this autonomous run. Updated rollback/contract inventory. Retention/cleanup
+  transaction coverage and final evidence reconciliation keep R06 and v0.1 open.

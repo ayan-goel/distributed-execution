@@ -62,7 +62,7 @@ lookups are project scoped; signed transfer links are short-lived capabilities.
 | `GET /v1/jobs/{id}/artifacts` | accepted outputs only, exact versions and ownership; [download integration](../internal/workerapi/download_integration_test.go) |
 | `POST /v1/sweeps` | submit role, embedded template only, project-scoped separate key namespace; current atomic/scoped/replay test |
 | `GET /v1/sweeps/{id}` | whole-sweep snapshot counts and bounded ordered children; current `TestHTTPSweepInspectionScopesProgressAndCursors` |
-| `POST /v1/sweeps/{id}/retry` | submit role, empty body, terminal source, immutable failed/cancelled parent links; current `TestHTTPSweepRetryIsScopedAtomicAndReplayable` |
+| `POST /v1/sweeps/{id}/retry` | submit role, empty body, terminal source, immutable failed/cancelled parent links; current `TestHTTPSweepRetryIsScopedAtomicAndReplayable` and [eleven write/commit faults](transaction-rollback.md#failedcancelled-only-sweep-retry) |
 | `POST /v1/datasets/uploads` | scoped allocated key and replay; [dataset upload integration](../internal/api/dataset_uploads_integration_test.go) and [declaration INSERT/commit faults](transaction-rollback.md#dataset-declaration-registration-and-removal) |
 | `POST /v1/datasets/uploads/{id}/complete` | exact-version content/manifest verification before registration; [dataset completion integration](../internal/api/dataset_completion_integration_test.go) and [registration INSERT/commit faults](transaction-rollback.md#dataset-declaration-registration-and-removal) |
 | `GET /v1/workers` | project-authorized hosts, bounded cursor and charged capacity; [worker listing integration](../internal/api/worker_listing_integration_test.go) |
@@ -186,8 +186,10 @@ The following independently exercised paths extend that evidence:
    fingerprint, inert conflict/revoke recovery and unrelated host/work preservation.
    [Worker drain](transaction-rollback.md#worker-drain-intent) passes eight boundaries
    from READY/QUARANTINED with exact health/authority preservation and paired-audit
-   recovery/replay. Sweep retry, retention/cleanup and final evidence reconciliation
-   remain open. The fencing
+   recovery/replay. [Failed/cancelled-only retry](transaction-rollback.md#failedcancelled-only-sweep-retry)
+   passes eleven occurrences with complete pending/rollback schemas, exact frozen
+   selection/declaration/hash/lineage/bindings and fresh lifecycle/replay identity.
+   Retention/cleanup and final evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest
    attempts, lease history, log metadata, both queue-history reads and nullable

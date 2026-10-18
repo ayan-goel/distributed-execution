@@ -19,7 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func failedSweepFixture(t *testing.T) (*pgxpool.Pool, WorkerIdentity, Registration, SweepRecord) {
+func failedSweepFixture(t *testing.T, configure ...func(*spec.Job)) (*pgxpool.Pool, WorkerIdentity, Registration, SweepRecord) {
 	t.Helper()
 	pool, worker, session := readyAcquisitionWorker(t)
 	ctx := context.Background()
@@ -31,7 +31,7 @@ func failedSweepFixture(t *testing.T) (*pgxpool.Pool, WorkerIdentity, Registrati
 	if err != nil {
 		t.Fatal(err)
 	}
-	dataset, err := RegisterDataset(ctx, pool, DatasetRegistrationRequest{ProjectID: project, UploadID: upload.ID, Version: "frozen-version", Manifest: DatasetManifest{Format: "tar.v1", Files: []DatasetFile{{Path: "input.txt", SizeBytes: 3, SHA256: strings.Repeat("b", 64)}}}}, func(context.Context, objectstore.Object) error { return nil })
+	_, err = RegisterDataset(ctx, pool, DatasetRegistrationRequest{ProjectID: project, UploadID: upload.ID, Version: "frozen-version", Manifest: DatasetManifest{Format: "tar.v1", Files: []DatasetFile{{Path: "input.txt", SizeBytes: 3, SHA256: strings.Repeat("b", 64)}}}}, func(context.Context, objectstore.Object) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,10 +40,21 @@ func failedSweepFixture(t *testing.T) (*pgxpool.Pool, WorkerIdentity, Registrati
 	job.Spec.Inputs = []spec.Input{{Dataset: "retry-input", MountPath: "/inputs/data"}}
 	job.Spec.Outputs = []spec.Output{{Name: "metrics", Path: "/outputs/metrics.json", Required: true, MaxBytes: MaxCompletionMetricsBytes}}
 	job.Spec.Retry.MaxAttempts = 1
+	for _, change := range configure {
+		change(&job)
+	}
 	sweep := spec.Sweep{APIVersion: spec.APIVersion, Kind: "Sweep", Metadata: job.Metadata, Spec: spec.SweepSpec{
 		JobTemplate: job, Matrix: map[string][]string{"METHOD": {"a", "b"}, "SEED": {"1", "2"}}, MaxConcurrent: 2,
 	}}
-	created, err := SubmitSweepResolved(ctx, pool, uuid.NewString(), strings.Repeat("f", 64), sweep, []DatasetBinding{{ID: dataset.ID, Name: dataset.Name}})
+	names := make([]string, 0, len(job.Spec.Inputs))
+	for _, input := range job.Spec.Inputs {
+		names = append(names, input.Dataset)
+	}
+	bindings, err := ResolveDatasetNames(ctx, pool, project, names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := SubmitSweepResolved(ctx, pool, uuid.NewString(), strings.Repeat("f", 64), sweep, bindings)
 	if err != nil {
 		t.Fatal(err)
 	}
