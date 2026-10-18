@@ -21,10 +21,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func successRollbackDigest(t *testing.T, r CompletionRequest) string {
+func completionRollbackDigest(t *testing.T, r CompletionRequest) string {
 	t.Helper()
-	if r.Reason != "" || !r.Stopped || !r.LogsComplete || len(r.Gaps) != 0 || len(r.MetricsJSON) != 0 {
-		t.Fatal("success digest fixture received a different outcome")
+	if !r.LogsComplete || len(r.Gaps) != 0 || len(r.MetricsJSON) != 0 {
+		t.Fatal("completion digest fixture requires complete logs and no metrics/gaps")
 	}
 	// Explicit independent encoding detects changes to nested replay identity;
 	// clone/sort the set-like outputs without borrowing production normalization.
@@ -48,14 +48,14 @@ func successRollbackDigest(t *testing.T, r CompletionRequest) string {
 		Gaps      []struct{}             `json:"gaps"`
 		Metrics   map[string]json.Number `json:"metrics"`
 		Source    string                 `json:"metricsSourceSha256"`
-	}{rollbackAuthorityJSON{a.JobID, a.AttemptID, a.Generation, a.WorkerID, a.SessionID}, r.ExitCode, "", true, outputs, true, []struct{}{}, map[string]json.Number{}, ""})
+	}{rollbackAuthorityJSON{a.JobID, a.AttemptID, a.Generation, a.WorkerID, a.SessionID}, r.ExitCode, r.Reason, r.Stopped, outputs, r.LogsComplete, []struct{}{}, map[string]json.Number{}, ""})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(append([]byte("dispatch.worker.v1.CompleteAttempt\n"), body...)))
 }
 
-func completionRollbackFixture(t *testing.T) (*pgxpool.Pool, WorkerIdentity, CompletionRequest, []string) {
+func completionRollbackFixture(t *testing.T, configure ...func(*spec.Job)) (*pgxpool.Pool, WorkerIdentity, CompletionRequest, []string) {
 	t.Helper()
 	pool, id, registration := readyAcquisitionWorker(t)
 	ctx := context.Background()
@@ -70,6 +70,9 @@ func completionRollbackFixture(t *testing.T) (*pgxpool.Pool, WorkerIdentity, Com
 	}
 	job := queueAcquisitionJob(t, pool, func(job *spec.Job) {
 		job.Spec.Outputs = []spec.Output{{Name: "alpha", Path: "/outputs/alpha", MaxBytes: 32, Required: true}, {Name: "omega", Path: "/outputs/omega", MaxBytes: 32, Required: true}}
+		for _, change := range configure {
+			change(job)
+		}
 	})
 	work := acquireSchedulerJob(t, pool, id, registration.SessionID, job.ID)
 	finalizeUploadFixture(t, pool, id, work.Authority)
@@ -91,7 +94,7 @@ func completionRollbackFixture(t *testing.T) (*pgxpool.Pool, WorkerIdentity, Com
 	}
 	request.Outputs = []CompletionOutput{{Name: "omega", ArtifactID: refs[1]}, {Name: "alpha", ArtifactID: refs[0]}}
 	signCompletion(t, &request)
-	if request.Outputs[0].Name != "omega" || request.PayloadSHA256 != successRollbackDigest(t, request) {
+	if request.Outputs[0].Name != "omega" || request.PayloadSHA256 != completionRollbackDigest(t, request) {
 		t.Fatal("completion digest or caller output order changed")
 	}
 	active := queueAcquisitionJob(t, pool, nil)
@@ -116,7 +119,7 @@ func completionRollbackBytes(t *testing.T, row map[string]any) []byte {
 	return body
 }
 
-func completionRollbackManifest(t *testing.T, before fencingRollbackRows, r CompletionRequest, refs []string, body []byte, started, finished time.Time) (map[string]any, time.Time) {
+func completionRollbackManifest(t *testing.T, before fencingRollbackRows, r CompletionRequest, refs []string, state string, body []byte, started, finished time.Time) (map[string]any, time.Time) {
 	t.Helper()
 	var actual map[string]any
 	decoder := json.NewDecoder(bytes.NewReader(body))
@@ -143,7 +146,7 @@ func completionRollbackManifest(t *testing.T, before fencingRollbackRows, r Comp
 		}
 	}
 	a := r.Authority
-	expected := map[string]any{"version": json.Number("1"), "authority": map[string]any{"jobId": a.JobID, "attemptId": a.AttemptID, "generation": json.Number(fmt.Sprint(a.Generation)), "workerId": a.WorkerID, "sessionId": a.SessionID}, "projectId": job["project_id"], "spec": job["spec"], "specSha256": job["spec_hash"], "state": "SUCCEEDED", "exitCode": json.Number("0"), "reason": "", "completedAt": completed.UTC().Format(time.RFC3339Nano), "cleanupPending": false, "outputs": outputs, "logArtifacts": logs, "logsComplete": true, "gaps": []any{}, "metrics": map[string]any{}, "metricsArtifactId": "", "attempts": []any{map[string]any{"attemptId": a.AttemptID, "number": attempt["attempt_number"], "state": "SUCCEEDED", "reason": "", "exitCode": json.Number("0"), "createdAt": created.UTC().Format(time.RFC3339Nano), "finishedAt": completed.UTC().Format(time.RFC3339Nano)}}}
+	expected := map[string]any{"version": json.Number("1"), "authority": map[string]any{"jobId": a.JobID, "attemptId": a.AttemptID, "generation": json.Number(fmt.Sprint(a.Generation)), "workerId": a.WorkerID, "sessionId": a.SessionID}, "projectId": job["project_id"], "spec": job["spec"], "specSha256": job["spec_hash"], "state": state, "exitCode": json.Number("0"), "reason": r.Reason, "completedAt": completed.UTC().Format(time.RFC3339Nano), "cleanupPending": !r.Stopped, "outputs": outputs, "logArtifacts": logs, "logsComplete": true, "gaps": []any{}, "metrics": map[string]any{}, "metricsArtifactId": "", "attempts": []any{map[string]any{"attemptId": a.AttemptID, "number": attempt["attempt_number"], "state": state, "reason": r.Reason, "exitCode": json.Number("0"), "createdAt": created.UTC().Format(time.RFC3339Nano), "finishedAt": completed.UTC().Format(time.RFC3339Nano)}}}
 	assertUploadRowsEqual(t, fencingRollbackRows{"manifest": {expected}}, fencingRollbackRows{"manifest": {actual}})
 	return expected, completed
 }
@@ -153,9 +156,9 @@ func assertSuccessCompletionPrefix(t *testing.T, before string, actual fencingRo
 	expected := decodeFencingRows(t, []byte(before))
 	completion := fencingIDRow(t, actual, "attempt_completions", "attempt_id", r.Authority.AttemptID)
 	body := completionRollbackBytes(t, completion)
-	manifest, completed := completionRollbackManifest(t, expected, r, refs, body, started, finished)
+	manifest, completed := completionRollbackManifest(t, expected, r, refs, "SUCCEEDED", body, started, finished)
 	fencingTime(t, completion["created_at"], started, finished)
-	expected["attempt_completions"] = append(expected["attempt_completions"], map[string]any{"attempt_id": r.Authority.AttemptID, "job_id": r.Authority.JobID, "worker_id": r.Authority.WorkerID, "session_id": r.Authority.SessionID, "generation": json.Number(fmt.Sprint(r.Authority.Generation)), "completion_id": r.CompletionID, "payload_digest": successRollbackDigest(t, r), "state": "SUCCEEDED", "manifest_json": completion["manifest_json"], "created_at": completion["created_at"]})
+	expected["attempt_completions"] = append(expected["attempt_completions"], map[string]any{"attempt_id": r.Authority.AttemptID, "job_id": r.Authority.JobID, "worker_id": r.Authority.WorkerID, "session_id": r.Authority.SessionID, "generation": json.Number(fmt.Sprint(r.Authority.Generation)), "completion_id": r.CompletionID, "payload_digest": completionRollbackDigest(t, r), "state": "SUCCEEDED", "manifest_json": completion["manifest_json"], "created_at": completion["created_at"]})
 	for _, id := range refs[:min(step, len(refs))] {
 		artifact := fencingIDRow(t, expected, "artifacts", "id", id)
 		upload := fencingIDRow(t, expected, "artifact_uploads", "upload_id", artifact["upload_id"].(string))
@@ -172,7 +175,7 @@ func assertSuccessCompletionPrefix(t *testing.T, before string, actual fencingRo
 		if !finishedAt.Equal(completed.Truncate(time.Microsecond)) {
 			t.Fatal("attempt finish disagrees with manifest", finishedAt, completed)
 		}
-		setFencingFields(attempt, map[string]any{"state": "SUCCEEDED", "exit_code": json.Number("0"), "reason": nil, "completion_id": r.CompletionID, "completion_digest": successRollbackDigest(t, r), "cleanup_pending": false, "finished_at": changed["finished_at"]})
+		setFencingFields(attempt, map[string]any{"state": "SUCCEEDED", "exit_code": json.Number("0"), "reason": nil, "completion_id": r.CompletionID, "completion_digest": completionRollbackDigest(t, r), "cleanup_pending": false, "finished_at": changed["finished_at"]})
 	}
 	if step >= 7 {
 		fencingIDRow(t, expected, "reservations", "attempt_id", r.Authority.AttemptID)["state"] = "released"

@@ -95,7 +95,7 @@ provisioned verified certificate on each call, including live revocation.
 | `GrantUploadPart` | immutable part size/hash binding, scoped multipart grant and replay; [checksum INSERT/commit rollback](transaction-rollback.md#multipart-part-grants), recorded [multipart gates](multipart-uploads.md) |
 | `FinalizeUpload` | exact immutable verified version, authority rechecked after storage I/O; [six multipart-completion](transaction-rollback.md#multipart-completion) and [eight verification/alias](transaction-rollback.md#artifact-verification-and-aliases) write/commit faults, recorded [verification gates](verified-artifacts.md) |
 | `RegisterLogSegment` | verified LOG owner/stream/range identity and contiguous sequence metadata; [catalog tests](../internal/store/log_segments_integration_test.go), [real RPC gate](../internal/workerapi/log_segments_integration_test.go) |
-| `CompleteAttempt` | atomic result/reservation/state acceptance, immutable digest replay and cancellation ordering; [eleven successful publication write/commit faults](transaction-rollback.md#successful-result-publication), current ordering/replay tests and recorded [lost-reply server crash](server-process-recovery.md#crash-after-completion-commit-before-receipt); other completion branches remain open |
+| `CompleteAttempt` | atomic result/reservation/state acceptance, immutable digest replay and cancellation ordering; [eleven successful publication](transaction-rollback.md#successful-result-publication) and [68 failed/cancelled standalone write/commit faults](transaction-rollback.md#failed-and-cancelled-result-completion), current ordering/replay tests and recorded [lost-reply server crash](server-process-recovery.md#crash-after-completion-commit-before-receipt); conditional sweep fail-fast inventory remains open |
 
 Native tests reject missing/spoofed authority. The exact-name mTLS identity test
 also exercises an oversized message against the actual 4-MiB server limit.
@@ -166,9 +166,11 @@ The following independently exercised paths extend that evidence:
    and callback-free alias/replay/conflict handling. [Successful result publication](transaction-rollback.md#successful-result-publication)
    passes eleven occurrences with complete pending/rollback rows, independently
    checked canonical manifest/digest, exact four-reference recovery and immutable
-   reordered replay. Reaper/conditional loss outcomes, sweep fail-fast,
-   failed/cancelled completion and the
-   remaining core-operation inventories still require reconciliation. The fencing
+   reordered replay. [Failed/cancelled standalone completion](transaction-rollback.md#failed-and-cancelled-result-completion)
+   passes 68 occurrences across six profiles with full pending/rollback snapshots,
+   diagnostic manifest/digest, release/quarantine/retry/terminal recovery, empty
+   canonical results and inert/conflicting replay. Reaper/conditional loss outcomes,
+   sweep fail-fast and remaining core-operation inventories still require reconciliation. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest
    attempts, lease history, log metadata, both queue-history reads and nullable

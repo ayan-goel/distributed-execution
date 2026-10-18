@@ -7210,3 +7210,33 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   standalone success with four references and a preexisting outcome counter.
   Failed/retry/cancel/quarantine, loss/fail-fast write paths and final evidence
   reconciliation keep R06 and the full v0.1 release active.
+
+### R06z — Failed and cancelled result acceptance rollback (2026-10-18)
+
+- Added 68 public completion fault cases across retryable/permanent failure with
+  confirmed or uncertain stop, cancellation acknowledgement and exhausted retries.
+  Every reached completion/reference/counter/attempt/reservation/job/event/commit
+  boundary compares the complete pending schema; errors return no result and restore
+  every original row. The cancellation fixture uses real cancellation intent, while
+  admitted retry policies distinguish retryable and exhausted outcomes.
+- Generalized independent manifest/digest helpers for explicit reason/state/stop
+  outcomes; all eleven success cases passed first in 7.222 seconds. The new 68 cases
+  passed in 36.312 seconds; broader completion/cancellation/retry/expiry/lifecycle/
+  retained-replay race regressions passed in 62.465 seconds. Recovery checks exact
+  diagnostic references, released versus quarantined capacity, empty canonical
+  results and correct retry/terminal outcomes. Retry clocks use the DB request
+  window after possible counter waits, not the earlier manifest sample. Reordered
+  replay is inert; conflicting UUIDs return empty conflicts without stored mutation.
+- Disabling a retry-counter fault fails for the intended missed-boundary reason.
+  A production overlay incorrectly releasing uncertain-stop capacity is rejected
+  specifically on the pending reservation row. Fresh-context review found no
+  substantive issues; cross-model review was skipped in this autonomous run.
+  Tagged vet/lint pass. Prior native repository evidence is reused because only
+  integration tests changed; production behavior is unchanged. Evidence:
+  `.local/verification/r06-failed-completion-{rollback-initial,rollback-final,fault-control,vet,lint}.log`,
+  `r06-completion-quarantine-control.log` and `r06-completion-outcomes-success-regression.log`.
+- Updated rollback/contract scope for standalone FINALIZING outcomes with verified
+  diagnostic references, complete logs and observed exit code zero. This metadata
+  gate does not prove physical cleanup or storage bytes. Reaper/conditional loss,
+  sweep fail-fast and final inventory/evidence reconciliation keep R06 and the
+  complete v0.1 release active.

@@ -601,6 +601,50 @@ is reused because only integration tests changed. This gate covers a stopped,
 successful standalone attempt with four references and an existing outcome counter.
 Failed/retry/cancel/quarantine and sweep fail-fast write paths remain separate.
 
+## Failed and cancelled result completion
+
+`TestFailedAndCancelledCompletionRollsBackEachWriteAndDeferredCommit` adds 68
+cases across retryable and permanent failure with confirmed or uncertain physical
+stop, cancellation acknowledgement, and exhausted retries. Each standalone fixture
+faults the completion, two OUTPUT/two LOG references, each enabled finish/retry
+counter, attempt, reservation, job, completion event and deferred Commit. Cancellation
+uses the real cancellation operation before the snapshot; exhaustion uses an admitted
+one-attempt policy. The target starts FINALIZING with verified diagnostic references,
+complete logs and observed exit code zero.
+
+An independent full-schema prefix model checks the diagnostic manifest/digest,
+exact verified versions, reached reference inserts, outcome classification and all
+other rows. Counter rows share one SQL statement, so an AFTER counter fault observes
+both enabled rows. Every exact injected error returns an empty result and restores
+the original snapshot, including cancellation intent/history, an earlier canonical
+success, unrelated active/queued work and counters.
+
+Recovery accepts only the diagnostic outcome: failed/cancelled attempts leave the
+job's canonical result empty and return no manifest. Confirmed stop releases capacity;
+uncertain stop quarantines it with cleanup pending. Retryable first attempts become
+RETRY_WAIT; permanent or exhausted failures become FAILED; acknowledged cancellation
+becomes CANCELLED. The nondefault retry policy uses 7-second initial and 19-second
+maximum backoff. Because the final authority clock follows possible counter waits,
+jitter is bounded against the DB request window (start + 3.5 seconds through end +
+7 seconds), independently of the earlier manifest/finished-at sample. The event and
+persisted eligibility must agree at PostgreSQL microsecond precision. Output-order
+replay changes no rows; a changed completion UUID conflicts with an empty result.
+
+These are database metadata checks, not physical cleanup or storage-byte evidence.
+They cover the standalone FINALIZING paths above; unlaunched timeout classification
+has separate existing tests, and conditional sweep fail-fast writes remain open.
+The shared manifest/digest helpers retain the eleven successful publication cases.
+
+All 68 cases pass, along with the broader completion/cancellation/retry/expiry/
+lifecycle/retained-replay race suite. A disabled retry-counter fault fails for the
+missed-boundary reason. A production overlay releasing an uncertain-stop reservation
+is rejected on that exact pending row. Fresh-context review found no substantive
+issues within this contract; cross-model review was skipped in this autonomous run.
+Tagged vet/lint pass; the prior native gate is reused because only integration tests
+changed. Evidence: `.local/verification/r06-failed-completion-{rollback-initial,rollback-final,fault-control,vet,lint}.log`
+and `r06-completion-quarantine-control.log` in the same directory. Shared success
+helper regression evidence: `r06-completion-outcomes-success-regression.log`.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -627,7 +671,8 @@ at every write. The next bounded gaps are visible in the current source:
 | Multipart completion | prepared completion INSERT/commit; exact-version UPDATE, job sequence, stored event, commit | All six boundaries explicitly faulted through the public two-transaction operation; exact pending prefixes, retained prepared intent, complete rollback/recovery, immutable history/authority and callback-free accepted/conflicting replay checked |
 | Artifact verification | finalization intent INSERT/commit; verified artifact INSERT, job sequence/event, commit; verified alias INSERT/commit | All eight boundaries explicitly faulted; complete pending/rollback rows, retained intent, exact finalization/artifact/version/event recovery, unchanged authority/history and callback-free alias/replay/conflicts checked |
 | Successful result completion | completion/each artifact-reference INSERT, outcome counter, attempt, reservation, job, completion event, commit | All eleven occurrences explicitly faulted with two outputs/two log references; full pending/rollback rows, independently checked manifest/digest, preserved prior canonical history, exact recovery and immutable/reordered/conflicting replay checked |
-| Failed/cancelled result completion | completion/reference INSERTs, finish/retry counters, attempt, reservation, job/event, conditional fail-fast writes, commit | Existing failure/quarantine/cancellation/order/replay/counter tests; full write/commit inventory for these branches remains open |
+| Failed/cancelled standalone completion | completion/each reference INSERT, finish/retry counters, attempt, reservation, job/event, commit | All 68 occurrences in six outcome profiles explicitly faulted; complete pending/rollback rows, independent diagnostic manifest/digest, release/quarantine/retry/terminal recovery, empty canonical results and immutable/reordered/conflicting replay checked |
+| Conditional sweep fail-fast | sibling job state/sequence and fail-fast events inside completion/loss transactions | Functional ordering/policy tests exist; explicit write/commit fault inventory remains open |
 
 Other core operations have named event/history/manifest rollback tests in the
 [contract audit](contract-audit.md), but their exact write inventories also require
