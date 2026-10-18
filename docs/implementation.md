@@ -6073,3 +6073,16 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   No production code/protocol changed. Evidence:
   `.local/verification/linux-vm-noisy-full-disk{,-vet}.log`. R05 startup/dependency/
   server faults and the broader release audits remain open.
+
+### R05k.1 — Scoped real PostgreSQL outage fixture (2026-10-18)
+
+- The disposable database wrapper now labels and exposes its full container ID.
+  The availability helper refuses anything without that exact identity, fixture
+  label, expected generated name and pinned PostgreSQL image. It reads neither
+  environment secrets nor unrelated containers and restores availability on cleanup.
+- Actual pause prevents SQL through the existing pool; unpause restores that pool
+  without data/schema reset. The race-enabled fixture gate passed in 1.23 seconds;
+  tagged vet, shell syntax and diff checks passed. Review covered explicit fault
+  authority, exact resource identity, bounded SQL probes and scoped restoration.
+  This qualifies injection only; running-worker deadline behavior remains open.
+  Evidence: `.local/verification/linux-vm-database-pause-fixture{,-vet}.log`.
