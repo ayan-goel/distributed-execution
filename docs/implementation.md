@@ -6211,3 +6211,25 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/linux-vm-prestart-crash{,-vet}.log`. The named prestart-crash
   row is verified; Docker-create/start ambiguity, server-process crashes/restarts
   and the broader release audits remain separate open work.
+
+### R05n.1 — Qualified private Unix proxy to the real VM Docker daemon (2026-10-18)
+
+- Added an internal standard-library-only Linux helper, cross-built by the VM
+  wrapper and staged over existing strict SSH identities. It binds only a new
+  mode-0600 Unix socket inside a canonical root-owned mode-0700 fixture root;
+  upstream dialing is fixed to the VM's Unix Docker socket. No TCP Docker access,
+  replacement of existing sockets, or raw error/body/configuration logging.
+- Opt-in fixture configuration starts the helper before the real worker. Default
+  workers keep their direct socket. Cleanup checks the helper PID, executable and
+  exact root before stopping it; the worker's separate journal/quota mount and
+  mTLS/storage paths retain their existing ownership boundaries.
+- Actual red baseline failed with the missing-proxy transport error. The green
+  strict-VM race gate passed in 4.99 seconds: real execution, upgraded Docker attach
+  with complete stdout/stderr, exact CLI output download and physical cleanup.
+  Tagged vet, formatting, shell syntax, diff checks and `make test lint smoke`
+  passed. Review covered root/socket permissions, fixed Unix-only origin, streaming
+  attachment, error redaction, startup exclusivity and scoped process cleanup.
+- Evidence: `.local/verification/linux-vm-runtime-proxy-{red,green,vet,repository}.log`.
+  This qualifies the real-daemon injection fixture, not the still-open lost-create
+  or rejected-start deployment faults. No production execution/protocol behavior
+  changed; the helper lives under internal test tooling.

@@ -42,6 +42,7 @@ type sweepDaemonFixture struct {
 	vms               []sweepVM
 	forwards          []string
 	vmControlEndpoint func(string) string
+	vmRuntimeProxy    bool
 }
 
 func newSweepDaemonFixture(t *testing.T, vms ...sweepVM) *sweepDaemonFixture {

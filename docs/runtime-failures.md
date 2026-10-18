@@ -184,3 +184,32 @@ before its local supervisor could stop the container.
 The [actual S3-outage gate](worker-finalization.md#actual-s3-outage-on-the-strict-linux-worker)
 separately verifies finite retries/spooling, explicit transfer failure and clean
 opt-in retry after storage restoration.
+
+## Private real-Docker fault fixture
+
+`TestIndependentLinuxWorkerExecutesThroughRuntimeProxy` qualifies the private
+runtime proxy before Docker-response faults are injected. The actual strict VM
+worker uses its owned `runtime.sock`; the helper forwards to that VM's real Unix
+Docker socket. The helper accepts only a canonical root-owned mode-0700 fixture
+directory, binds a mode-0600 Unix socket without replacing existing paths, and
+never offers Docker on a TCP listener. Errors omit URLs, container configuration
+and workload bodies. Helper cleanup checks both its PID and exact owned-root
+command line before stopping it.
+
+The wrapper cross-builds this standard-library-only Linux ARM64 helper from the
+current checkout and stages it with verified SSH identities. Only an opted-in
+fixture starts it; normal workers continue using their direct Docker socket.
+The baseline must preserve Docker's upgraded attach stream, complete stdout and
+stderr delivery, exact CLI-downloaded output and physical cleanup.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerExecutesThroughRuntimeProxy$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The initial actual run failed with a missing-proxy transport error. After wiring
+the helper, the race-enabled baseline passed on 2026-10-18 in 4.99 seconds. Tagged
+vet, shell syntax, formatting, diff checks and `make test lint smoke` passed.
+Evidence: `.local/verification/linux-vm-runtime-proxy-{red,green,vet,repository}.log`.
+This qualifies transparent real-Docker forwarding only; lost create replies and
+rejected starts on this strict VM remain separate open gates.
