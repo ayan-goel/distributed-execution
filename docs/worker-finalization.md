@@ -20,8 +20,10 @@ workspace and journal, and independently running lease renewal.
    reply. A lost reply retries the same completion; it does not collect or upload
    again. The server alone accepts the result and releases its reservation.
 
-The coordinator currently sets `logs_complete=false` and supplies no metrics.
-Segmented log delivery and verified metrics-file extraction are still required.
+Before output preparation, the coordinator publishes captured log segments and
+freezes their completeness/gaps. Metrics parsed from a validated `metrics` output
+become canonical only after that source artifact is acknowledged. Log capture or
+delivery failure remains explicit without replacing valid output with job failure.
 An existing durable completion is replayed unchanged until the server responds.
 Only a durable `STOP_REQUESTED` rejection permits replacing it with stopped
 `USER_CANCELLED` evidence; the journal keeps the rejected request and reply.
@@ -73,9 +75,9 @@ The production agent acknowledges finalization cancellation after observed
 container exit. It handles stop intent during upload and after a sealed normal
 completion loses the server transaction race, removes the stopped container,
 delivers cancellation, and deletes the workspace before new admission. A normal
-completion accepted first retains its terminal result. Phase-expiry recovery,
-metrics/log publication and broader local
-reconciliation remain separate work.
+completion accepted first retains its terminal result. See
+[phase deadlines](phase-timeouts.md), [lease recovery](worker-leases.md), and
+[log summaries](log-summary.md) for their separate verification evidence.
 
 ## Verified scope
 
@@ -100,5 +102,48 @@ Multipart collection/publication now permits 8 GiB. A submitted strict Linux dae
 job produces 65 MiB plus its attempt ID in nine parts, recovers lost initialization,
 part-capability, finalization, and completion replies, and returns the exact bytes
 through CLI download. It verifies one backend version and skips the acknowledged
-first part on retry. Interrupted daemon execution, other deployment faults, and
-abandoned-upload cleanup remain separate release gates.
+first part on retry. Interrupted multipart daemon execution and other deployment
+faults remain tracked in the [release checklist](release-checklist.md);
+[retention cleanup](retention.md) covers abandoned uploads separately.
+
+## Actual S3 outage on the strict Linux worker
+
+`TestIndependentLinuxWorkerStorageOutageBoundsSpoolAndRecovers` pauses the real
+disposable versioned-storage service after a running job's ready segment is
+registered. An authenticated S3 probe must fail. PostgreSQL, mTLS control and the
+VM's Docker runtime stay available, so healthy renewal continues while storage
+delivery fails. The producer then emits at most 32 MiB and exits zero with valid
+output; its strict scratch quota is 64 MiB and finalization budget is 60 seconds.
+
+The outage remains in place until completion is sealed. Real failed S3 versioning
+checks prevent issuing upload grants, rather than fabricating object bytes or
+HTTP responses. The first attempt exhausts bounded delivery rounds and seals
+`TRANSFER_FAILED`, exit zero, stopped execution, no acknowledged output and
+incomplete logs. The test counts actual grant calls: at most five LOG calls
+(initial publication, live failure and final retries) and exactly three OUTPUT
+calls. It observes retained private spool blocks within the strict scratch quota;
+this is a completion snapshot, not a measured memory or disk peak.
+
+After storage restoration, the job's explicit transfer-failure retry runs as
+generation 2 on the same worker/session. The CLI must download that generation's
+exact bytes/version. History retains the first failure, both reservations are
+released, and both physical workspaces/container inventory are removed. The
+failed attempt's public log catalog preserves its ready segment and incomplete
+status; the accepted replacement's log status is complete. No first-attempt
+output artifact becomes canonical.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerStorageOutageBoundsSpoolAndRecovers$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The initial actual race gate passed on 2026-10-18 in 47.31 seconds: failure sealed
+after 39.41 seconds, observed spool 33,592,320 bytes and LOG/OUTPUT calls 5/3.
+Evidence: `.local/verification/linux-vm-storage-outage.log`. This establishes the
+named full-service outage and finite retry/spool behavior, not every mid-PUT,
+multipart interruption or process-restart interleaving.
+The final gate, including public failed-log history, complete replacement logs,
+both reservation releases and strict capability checks, passed in 46.96 seconds.
+Healthy noisy-log and actual ENOSPC regressions passed in 6.54 and 7.07 seconds;
+tagged vet, formatting and diff checks passed. Evidence:
+`.local/verification/linux-vm-storage-outage-final{,-vet}.log`.

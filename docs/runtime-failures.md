@@ -181,3 +181,6 @@ For a real PostgreSQL availability fault during active execution, see the
 [strict worker database-outage gate](worker-leases.md#actual-postgresql-outage-during-execution).
 It also guards the RPC-timeout cancellation path that previously exited the agent
 before its local supervisor could stop the container.
+The [actual S3-outage gate](worker-finalization.md#actual-s3-outage-on-the-strict-linux-worker)
+separately verifies finite retries/spooling, explicit transfer failure and clean
+opt-in retry after storage restoration.

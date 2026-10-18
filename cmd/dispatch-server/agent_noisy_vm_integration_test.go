@@ -22,10 +22,21 @@ import (
 
 type noisyVMGate struct {
 	pb.WorkerServiceServer
-	firstLog          chan string
-	completion        chan *pb.CompleteAttemptRequest
-	resume            chan struct{}
-	logged, completed atomic.Bool
+	firstLog                  chan string
+	completion                chan *pb.CompleteAttemptRequest
+	resume                    chan struct{}
+	logged, completed         atomic.Bool
+	logCreates, outputCreates atomic.Int32
+}
+
+func (s *noisyVMGate) CreateUpload(ctx context.Context, request *pb.CreateUploadRequest) (*pb.CreateUploadResponse, error) {
+	if request.Kind == pb.ArtifactKind_LOG {
+		s.logCreates.Add(1)
+	}
+	if request.Kind == pb.ArtifactKind_OUTPUT {
+		s.outputCreates.Add(1)
+	}
+	return s.WorkerServiceServer.CreateUpload(ctx, request)
 }
 
 func (s *noisyVMGate) RegisterLogSegment(ctx context.Context, request *pb.RegisterLogSegmentRequest) (*pb.MutationResponse, error) {

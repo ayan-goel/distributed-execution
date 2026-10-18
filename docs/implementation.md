@@ -6154,3 +6154,35 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   protocols are unchanged. Evidence:
   `.local/verification/linux-vm-storage-pause-fixture{,-vet}.log`. This qualifies
   S3 outage injection; running-worker storage-failure behavior remains open.
+
+### R05l.2 — Actual S3 outage with bounded spool/retry and recovery (2026-10-18)
+
+- Paused the real owned S3 service only after a strict VM's live ready segment
+  was registered. Authenticated storage checks fail while real control/DB/runtime
+  remain available. A finite 32 MiB producer fills a real private spool within
+  its 64 MiB scratch quota; it exits zero with a valid output file.
+- Kept the outage through sealed completion. Real failed versioning checks block
+  capability issuance: actual observed LOG/OUTPUT grant calls are 5/3. The first
+  attempt seals TRANSFER_FAILED with stopped/exit-zero evidence, incomplete logs
+  and no acknowledged output. The initial race gate passed in 47.31 seconds;
+  failure sealed after 39.41 seconds and retained spool snapshot was 33,592,320
+  bytes. This is a snapshot and finite-producer check, not a sampled memory peak.
+- After scoped restoration, the configured transfer retry executes generation 2
+  on the same worker/session. CLI retrieval verifies its exact bytes and accepted
+  immutable version. First failure remains in public history; acknowledgements
+  are not duplicated and failed output never becomes canonical. Physical cleanup
+  is checked for both attempts. No production code or protocol changed.
+- The fixture's atomic grant counters observe normal production calls without
+  fabricating storage replies. Review covers actual outage causality, immutable
+  failure before recovery, finite retry counts, retained quota-bounded bytes,
+  preserved generation identity, physical cleanup and public log status. Updated
+  finalization docs remove obsolete claims that logs/metrics were unimplemented.
+  Initial evidence: `.local/verification/linux-vm-storage-outage{,-vet}.log`.
+- Final race gate passed in 46.96 seconds, with failure sealed after 39.40 seconds,
+  the same 33,592,320-byte spool snapshot and 5/3 grant counts. It additionally
+  verifies incomplete failed-attempt logs through the public catalog, complete
+  accepted replacement logs, both reservation releases and strict capabilities.
+  Shared healthy/no-space log regressions passed in 6.54/7.07 seconds. Tagged vet,
+  formatting and diff checks passed. Final evidence:
+  `.local/verification/linux-vm-storage-outage-final{,-vet}.log`. This closes the
+  named S3 outage row; other R05 process/runtime faults and release audits remain.
