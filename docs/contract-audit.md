@@ -189,7 +189,10 @@ The following independently exercised paths extend that evidence:
    recovery/replay. [Failed/cancelled-only retry](transaction-rollback.md#failedcancelled-only-sweep-retry)
    passes eleven occurrences with complete pending/rollback schemas, exact frozen
    selection/declaration/hash/lineage/bindings and fresh lifecycle/replay identity.
-   Retention/cleanup and final evidence reconciliation remain open. The fencing
+   [Retention policy update](transaction-rollback.md#retention-policy-update) passes
+   policy/audit/commit faults with exact scoped recovery, frozen expiry preservation
+   and inert reads. Tombstone/cleanup/metadata transaction coverage and final
+   evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest
    attempts, lease history, log metadata, both queue-history reads and nullable

@@ -891,6 +891,31 @@ found no substantive issues; cross-model review was skipped in this autonomous
 run. Tagged vet/lint pass; prior native evidence is reused because only integration
 tests changed. Evidence: `.local/verification/r06-sweep-retry-{fixture-regression,fixture-green,rollback-initial,rollback-final,rollback-fault-control,rollback-vet,rollback-lint,input-control}.log`.
 
+## Retention policy update
+
+`TestRetentionPolicyRollsBackEachWriteAndDeferredCommit` faults the project policy
+UPDATE, trusted audit INSERT and deferred Commit (three cases). Its baseline has
+an existing canonical success and already-sealed artifact expiry, another project,
+active/queued work and operator/worker history. The aged completed-at fixture is
+set before sealing; this is metadata evidence, not elapsed-time or object deletion.
+
+Every exact injected error exposes the complete independent pending prefix and
+restores every original row. Recovery changes only the requested project's four
+retention fields and one correctly scoped nil-token audit with a fresh identity
+and UTC DB-window timestamp. Existing tombstone expiry/retention/deletion fields,
+results, authority, credentials, quotas and other project policy remain strict.
+Exact policy reads are inert. The setter has no stable request-ID contract;
+repeating the setter may legitimately append another policy-update audit.
+
+All three cases and related policy/eligibility/concurrency/frozen-expiry/dataset/
+active-work race regressions pass. An overlay updating every project's policy is
+rejected on the unrelated pending project row; disabling the audit fault fails
+for the missed boundary. Fresh-context review found no substantive issues;
+cross-model review was skipped in this autonomous run. Tagged vet/lint pass; prior
+native evidence is reused because only integration tests changed. Evidence:
+`.local/verification/r06-retention-policy-rollback-{initial,final,fault-control,vet,lint}.log`
+and `r06-retention-policy-scope-control.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -924,13 +949,14 @@ at every write. The next bounded gaps are visible in the current source:
 | Worker provisioning/revocation | host, authorization, credential, each project binding, worker audit, commit; credential revoke/audit/commit | All ten boundaries explicitly faulted; complete pending/rollback rows, exact independent configuration/fingerprint, empty failed/conflicting identities, scoped certificate lookup/revoke recovery and preserved unrelated host/execution authority checked |
 | Worker drain | target flag/state, worker audit, operator audit, commit | All eight boundaries from READY/QUARANTINED explicitly faulted; complete pending/rollback schemas, exact health-preserving drain/audit recovery, prior/unrelated authority preservation and inert replay checked |
 | Failed/cancelled-only sweep retry | claim, retry sweep, each child/input/event, commit | All eleven occurrences explicitly faulted in a two-child/two-mount subset; complete pending/rollback rows, exact frozen declaration/hash/lineage/bindings, fresh lifecycle state and inert same-key replay checked |
+| Retention policy | project policy UPDATE, trusted audit, commit | All three boundaries explicitly faulted; complete pending/rollback rows, exact scoped policy/audit recovery, unchanged frozen expiry and unrelated project/work state, inert reads checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Retention policy, artifact/upload/version/multipart/dataset tombstones; cleanup page/progress/deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Artifact/upload/version/multipart/dataset tombstones; cleanup page/progress/deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains

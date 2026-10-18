@@ -7467,3 +7467,24 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Fresh-context review found no substantive issues; cross-model review was skipped
   in this autonomous run. Updated rollback/contract inventory. Retention/cleanup
   transaction coverage and final evidence reconciliation keep R06 and v0.1 open.
+
+### R06ah — Retention policy rollback (2026-10-18)
+
+- Added three public policy UPDATE/audit/deferred-Commit faults. Complete independent
+  pending/rollback schemas preserve prior canonical success, already-sealed artifact
+  expiry, another project's policy, active/queued work/authority and operator history.
+  Recovery changes only the four requested retention fields and a correctly scoped
+  nil-token audit with fresh identity and UTC DB-window timestamp. Reads are inert;
+  setter replay is not claimed to be idempotent without a request identity contract.
+- Initial cases passed in 2.578 seconds; related policy/eligibility/concurrency/
+  frozen-expiry/dataset/active-work race regressions passed in 5.376 seconds. An
+  overlay changing every project fails on exact unrelated pending rows. A disabled
+  audit fault fails for the expected missed-boundary reason. Tagged vet/lint pass;
+  prior native evidence is reused because only integration tests changed. Evidence:
+  `.local/verification/r06-retention-policy-rollback-{initial,final,fault-control,vet,lint}.log`
+  and `r06-retention-policy-scope-control.log`.
+- Fresh-context review found no substantive issues; cross-model review was skipped
+  in this autonomous run. Fixture age is set before sealing and does not establish
+  elapsed wall time or physical byte cleanup. Updated rollback/contract inventory;
+  remaining tombstone, cleanup progress/deletion, metadata expiry/compaction and
+  final evidence reconciliation keep R06 and the full v0.1 release open.
