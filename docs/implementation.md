@@ -6411,3 +6411,24 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   replacement and the absence of lease/state rewrites. The named §17 assignment
   crash row is closed for the documented host-controller/strict-Linux topology;
   remaining completion-response, contract, benchmark and deployment gates stay open.
+
+### R05o.5 — Actual server crash after accepted completion, before receipt (2026-10-18)
+
+- Withheld every real completion response at the qualified mTLS bridge. SQL proves
+  accepted original success and exact sealed ID/hash/manifest before SIGKILL; a
+  CLI download already returns the accepted immutable version and source bytes.
+- Replaced the owned executable on its original endpoints after confirmed exit,
+  discarding held replies. The strict Rust worker replays its complete sealed
+  request and receives the identical acknowledgement from the replacement before
+  physical container/quota-workspace cleanup completes.
+- The job, attempt, completion, reservation, all events and accepted artifact
+  bindings remain byte-identical as a canonical JSON snapshot. A second download
+  keeps the same attempt/artifact/version/hash/length and exact registered bytes.
+  No duplicate attempt/completion/output or extra lifecycle event appears.
+- Actual race gate passed in 9.74 seconds, including executable build. Tagged vet,
+  format/diff checks and `make test lint smoke` passed. Evidence:
+  `.local/verification/server-completion-crash{,-vet,-repository}.log`.
+  Review covered post-commit positioning, withholding concurrent retries, exact
+  payload/acknowledgement replay, immutable canonical state and observed physical
+  cleanup. No production behavior/protocol changed. The named §17 completion-
+  response fault is closed on the documented host-controller/strict-Linux topology.

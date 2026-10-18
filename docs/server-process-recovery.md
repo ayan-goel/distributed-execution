@@ -139,3 +139,30 @@ The actual race gate passed on 2026-10-18 in 12.06 seconds, including instrument
 server build. Observed remaining lease: 30,000 to 28,788 ms. Tagged vet passed.
 Repository `make test lint smoke` also passed. Evidence:
 `.local/verification/server-assignment-crash-{final,vet,repository}.log`.
+
+## Crash after completion commit, before receipt
+
+`TestIndependentLinuxServerCrashAfterCompletionCommit` holds every completion
+response at the same bridge after the actual executable commits it. Independent
+SQL must show SUCCEEDED, one original attempt/completion/output, the exact sealed
+completion ID/hash/manifest, strict worker identity and released reservation.
+A CLI download through that process already returns the accepted source bytes.
+
+The fixture snapshots the job, attempt, completion, reservation, event history
+and accepted artifact version bindings. It SIGKILLs/replaces the actual server,
+then discards the held replies with a transport error. The Rust worker must replay
+its entire original sealed request, not just its nonce, and receive the identical
+accepted decision/state/manifest from the replacement. Physical container and
+quota-workspace cleanup must follow acknowledgement. A second CLI download retains
+the same attempt/artifact/version/hash/length and exact bytes; the entire committed
+snapshot must remain unchanged. Public success does not depend on acknowledgement
+delivery, and acknowledgement loss creates no replacement attempt or event.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxServerCrashAfterCompletionCommit$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The actual race gate passed on 2026-10-18 in 9.74 seconds, including instrumented
+server build. Tagged vet, format/diff checks and `make test lint smoke` passed.
+Evidence: `.local/verification/server-completion-crash{,-vet,-repository}.log`.
