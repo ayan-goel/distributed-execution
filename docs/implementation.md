@@ -7514,3 +7514,25 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   volumes and builder cache; the eight retained images occupy about 3.1 GB.
   Remaining retention/cleanup/metadata boundaries and final evidence reconciliation
   keep R06 and the complete release open.
+
+### R06aj — Exact-version artifact cleanup receipts (2026-10-18)
+
+- Added eight receipt UPDATE/implicit-deferred-Commit faults through public
+  cleanup of four sealed artifact versions. Complete independent pending schemas
+  allow only request-clock-bounded receipts. Failure rolls back only the current
+  receipt and preserves all earlier per-object commits, exact partial counters/
+  cursor, canonical history and unrelated project/work authority.
+- Callbacks validate ordered frozen key/version and null receipt before modeling
+  confirmed absence. Recovery repeats the failed identity and remaining targets,
+  preserves earlier receipts and makes completed replay inert. External absence
+  callbacks prove metadata sequencing, not actual byte deletion; no transaction
+  across storage I/O or rollback of external side effects is claimed.
+- All eight cases passed in 4.66 seconds. A one-day-ahead receipt overlay fails
+  the exact DB request-clock bound; suppressing the deferred fault fails partial
+  progress. Tagged vet/lint pass. Existing affected cleanup/retention regressions
+  and `make test lint smoke` from R06ai are reused for this integration-test-only
+  slice. Evidence: `.local/verification/r06-artifact-cleanup-{rollback-initial,clock-control,fault-control,vet,lint}.log`
+  and `r06-artifact-retention-{regressions,repository}.log`.
+- Fresh-context review found no substantive issues; cross-model review was skipped
+  in this autonomous run. Remaining orphan/multipart/dataset cleanup, metadata
+  expiry/compaction and final reconciliation keep R06 and the full release open.

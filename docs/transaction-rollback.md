@@ -944,6 +944,34 @@ identified the fixture issue and found no further substantive issues after its
 correction; cross-model review was skipped in this autonomous run. Evidence:
 `.local/verification/r06-artifact-retention-{rollback-initial,rollback-utc-red,rollback-utc-green,utc-control,fault-control,regressions,vet,repository}.log`.
 
+## Artifact deletion acknowledgements
+
+`TestArtifactCleanupRollsBackEachReceiptAndImplicitCommit` faults each of four
+`deleted_at` receipt UPDATEs and their implicit deferred commits (eight cases).
+All four exact-version targets are sealed through the public retention operation;
+only the disposable fixture grace clock is accelerated. Another eligible project,
+accepted manifests, log metadata and unrelated execution authority remain strict.
+
+The callback checks each frozen key/version in order and requires a null receipt
+before confirming absence. The full pending schema contains exactly the receipts
+through the faulted row, with independently bounded DB clocks. After failure,
+resetting only that receipt to null must match the entire durable schema: earlier
+per-object receipts stay committed. Counters/cursor report only accepted receipts.
+Recovery replays the failed identity and later pending targets, preserves every
+earlier receipt and leaves repeated completed cleanup inert.
+
+Callbacks model confirmed storage absence; PostgreSQL cannot undo an external
+deletion. These checks prove receipt sequencing and replay metadata, not physical
+byte deletion or a database transaction spanning storage I/O. Existing real-storage
+evidence remains separate. All eight cases pass in 4.66 seconds. A future-clock
+overlay fails the request-clock bound; disabling the deferred fault fails the
+partial-progress assertion. Tagged vet/lint pass. Related cleanup/retention and
+full native evidence from the immediately preceding production slice are reused
+because this slice changes only integration tests. Fresh-context review found no
+substantive issues; cross-model review was skipped in this autonomous run.
+Evidence: `.local/verification/r06-artifact-cleanup-{rollback-initial,clock-control,fault-control,vet,lint}.log`
+and `r06-artifact-retention-{regressions,repository}.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -979,13 +1007,14 @@ at every write. The next bounded gaps are visible in the current source:
 | Failed/cancelled-only sweep retry | claim, retry sweep, each child/input/event, commit | All eleven occurrences explicitly faulted in a two-child/two-mount subset; complete pending/rollback rows, exact frozen declaration/hash/lineage/bindings, fresh lifecycle state and inert same-key replay checked |
 | Retention policy | project policy UPDATE, trusted audit, commit | All three boundaries explicitly faulted; complete pending/rollback rows, exact scoped policy/audit recovery, unchanged frozen expiry and unrelated project/work state, inert reads checked |
 | Artifact retention | each expired artifact INSERT, commit | All ten occurrences across success/failure explicitly faulted; complete pending/rollback rows, frozen outcome policy/expiry, exact UTC immutable targets, unrelated eligible project preservation, recovery and inert repeat sealing checked |
+| Artifact deletion acknowledgements | each confirmed exact-version receipt UPDATE, implicit commit | All eight occurrences explicitly faulted; complete pending schemas, rollback of only the current receipt, preservation of earlier commits, exact partial progress and metadata callback replay/recovery checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Upload/version/multipart/dataset tombstones; cleanup page/progress/deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Upload/version/multipart/dataset tombstones; cleanup page/progress and non-artifact deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains

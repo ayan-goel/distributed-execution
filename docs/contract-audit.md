@@ -193,7 +193,10 @@ The following independently exercised paths extend that evidence:
    policy/audit/commit faults with exact scoped recovery, frozen expiry preservation
    and inert reads. [Artifact retention](transaction-rollback.md#artifact-retention-tombstones)
    passes ten success/failure INSERT/commit occurrences with exact frozen policy,
-   complete schemas, UTC target recovery and inert repeat sealing. Remaining
+   complete schemas, UTC target recovery and inert repeat sealing.
+   [Artifact deletion receipts](transaction-rollback.md#artifact-deletion-acknowledgements)
+   pass eight UPDATE/implicit-commit faults with exact partial progress, retained
+   earlier commits and pending-version callback recovery. Remaining
    upload/version/multipart/dataset tombstone, cleanup/metadata coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
