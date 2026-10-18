@@ -564,6 +564,43 @@ only integration tests changed. Evidence:
 `.local/verification/r06-artifact-verification-rollback-{initial,final,reviewed,control,vet-final,lint-final}.log`
 and `r06-artifact-conflict-result-control.log` in the same directory.
 
+## Successful result publication
+
+`TestSuccessfulCompletionRollsBackEachWriteAndDeferredCommit` exercises eleven
+occurrences: completion INSERT, two OUTPUT references, two LOG references, outcome
+counter UPSERT, attempt, reservation, job, completion event and deferred Commit.
+The fixture has a prior canonical success/counter, another live assignment, queued
+work and an unrelated retry counter. Every exact injected error must expose no
+result and restore all fixture-schema rows, including old canonical manifests.
+
+Each exception captures the complete pending schema. An independent prefix model
+checks the entire completion manifest and digest, exact verified object versions,
+authority, spec/hash, ordered output/log identities, attempt history, empty metrics
+contract and DB-bounded clocks. It then permits only the reached reference/counter/
+attempt/reservation/job/event writes. Immutable resource/authority fields and all
+unrelated rows remain strict. The accepted job manifest must equal the independently
+checked completion manifest; its attempt pointer, terminal clock and released
+reservation appear only at their expected boundaries.
+
+Same-request recovery commits one exact canonical result, all four references and
+one counter increment. Returned manifest bytes must equal stored completion bytes.
+Replay with reversed output order returns those same bytes without another release,
+counter increment or any stored mutation. A changed completion UUID conflicts with
+an empty result and leaves every row unchanged. This is a database metadata gate;
+actual verified storage bytes and physical cleanup have separate runtime evidence.
+
+Evidence: `.local/verification/r06-success-completion-rollback-{initial,green,final,control,vet,lint}.log`.
+The broader completion/cancellation/retry/expiry/lifecycle/retained-replay race
+suite passes. Disabling the second-output reference fault with a test-only overlay
+is rejected for the missed boundary. A production overlay substituting incorrect
+output versions is rejected specifically by the independent manifest comparison
+(`r06-completion-version-identity-control.log` in the same directory). Fresh-context
+review found no substantive issues within this scope; cross-model review was
+skipped in this autonomous run. Tagged vet/lint pass; prior native evidence
+is reused because only integration tests changed. This gate covers a stopped,
+successful standalone attempt with four references and an existing outcome counter.
+Failed/retry/cancel/quarantine and sweep fail-fast write paths remain separate.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -589,7 +626,8 @@ at every write. The next bounded gaps are visible in the current source:
 | Multipart part grant | immutable checksum INSERT, commit | Both explicitly faulted with complete pending/rollback rows, preserved prior same/other-upload parts, exact recovery and inert/conflicting replay |
 | Multipart completion | prepared completion INSERT/commit; exact-version UPDATE, job sequence, stored event, commit | All six boundaries explicitly faulted through the public two-transaction operation; exact pending prefixes, retained prepared intent, complete rollback/recovery, immutable history/authority and callback-free accepted/conflicting replay checked |
 | Artifact verification | finalization intent INSERT/commit; verified artifact INSERT, job sequence/event, commit; verified alias INSERT/commit | All eight boundaries explicitly faulted; complete pending/rollback rows, retained intent, exact finalization/artifact/version/event recovery, unchanged authority/history and callback-free alias/replay/conflicts checked |
-| Result completion | completion/each artifact-reference INSERT, counters, attempt, reservation, job, completion event, conditional fail-fast writes, commit | Existing event/manifest/counter failure and ordering/replay/race tests; full write/commit inventory still requires reconciliation |
+| Successful result completion | completion/each artifact-reference INSERT, outcome counter, attempt, reservation, job, completion event, commit | All eleven occurrences explicitly faulted with two outputs/two log references; full pending/rollback rows, independently checked manifest/digest, preserved prior canonical history, exact recovery and immutable/reordered/conflicting replay checked |
+| Failed/cancelled result completion | completion/reference INSERTs, finish/retry counters, attempt, reservation, job/event, conditional fail-fast writes, commit | Existing failure/quarantine/cancellation/order/replay/counter tests; full write/commit inventory for these branches remains open |
 
 Other core operations have named event/history/manifest rollback tests in the
 [contract audit](contract-audit.md), but their exact write inventories also require

@@ -7178,3 +7178,35 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   and `.local/verification/r06-artifact-conflict-result-control.log`.
 - Updated rollback/contract scope. Result completion, conditional loss/fail-fast
   and final evidence reconciliation keep R06 and the full release active.
+
+### R06y — Successful result acceptance rollback (2026-10-18)
+
+- Added eleven public `CompleteAttempt` fault cases: completion, two output/two
+  log references, outcome-counter UPSERT, attempt, reservation, job, completion
+  event and deferred Commit. Exceptions expose exact complete pending prefixes;
+  errors return no result and restore every row. Prior canonical success/history,
+  unrelated live/queued work and a separate retry counter remain strict.
+- Digest and full manifest expectations are independent of production request/
+  manifest tags and normalization. They bind exact authority/spec/hash/versions,
+  output/log identity, current attempt metadata and DB-bounded clocks. Only reached
+  publication fields can change. Recovery releases target capacity once, increments
+  its outcome counter once and commits the exact canonical manifest/four references.
+  Output-order replay preserves saved bytes and all rows; conflicting completion
+  UUIDs return empty conflicts without stored mutation.
+- The first oracle omitted the manifest's required empty `metricsArtifactId` field;
+  correcting that expectation left production unchanged. All eleven cases then
+  passed in 6.947 seconds. Broader completion/cancellation/retry/expiry/lifecycle/
+  retained-replay race regressions passed in 21.412 seconds. Disabling a reference
+  fault fails for the expected missed-boundary reason. Tagged vet/lint pass;
+  native repository evidence is reused because only integration tests changed.
+  Evidence: `.local/verification/r06-success-completion-rollback-{initial,green,final,control,vet,lint}.log`.
+- A production overlay substituting wrong output versions is rejected specifically
+  on the two manifest output-version fields, demonstrating that the oracle checks
+  frozen verified identity independently of pending completion JSON. Evidence:
+  `.local/verification/r06-completion-version-identity-control.log`. Fresh-context
+  review found no substantive issues within the stated successful publication
+  contract; cross-model review was skipped in this autonomous run.
+- Updated rollback/contract scope. This database metadata gate covers stopped
+  standalone success with four references and a preexisting outcome counter.
+  Failed/retry/cancel/quarantine, loss/fail-fast write paths and final evidence
+  reconciliation keep R06 and the full v0.1 release active.
