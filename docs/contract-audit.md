@@ -212,6 +212,9 @@ The following independently exercised paths extend that evidence:
    [Orphan scan seeding](transaction-rollback.md#orphan-cleanup-scan-seeding) passes
    all four scan/version/commit faults through the public reconciler, with full
    schemas, protected/prior version preservation and committed pre-I/O recovery.
+   [Orphan inventory pages](transaction-rollback.md#orphan-cleanup-inventory-pages)
+   pass eight cursor/version/commit faults across continuing/finished pages, exact
+   pre-I/O committed recovery and stale-replay preservation.
    Remaining cleanup/metadata coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)

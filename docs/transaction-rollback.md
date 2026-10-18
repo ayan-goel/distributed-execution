@@ -1108,6 +1108,35 @@ proves sequencing, not actual bytes, deletion or elapsed fixture age. Evidence:
 `.local/verification/r06-orphan-seed-{rollback-initial,rollback-final,clock-control,fault-control,vet,lint}.log`
 and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
 
+## Orphan cleanup inventory pages
+
+`TestOrphanCleanupPageRollsBackEachWriteAndDeferredCommit` reaches cursor UPDATE,
+both discovered-version INSERTs and deferred Commit through the public reconciler
+for continuation and finished pages (eight cases). The baseline already contains
+known versions, a retained receipt, protected verified data and an opaque prior
+cursor. Pages include new, existing and protected versions.
+
+Independent complete pending schemas bind exact cursor markers, revision advance,
+immediate continuation versus 60-second rescan clocks and only the two new version
+rows. Exact errors expose no committed scan/deletion progress and restore every
+original row. Recovery observes committed cursor/versions inside the next deletion
+callback, then deliberately cancels before a receipt can be stored. The result
+reports one scan and one cancelled deletion attempt; prior and new receipt fields
+remain unchanged. Stale revision-one replay with both existing and previously
+unseen versions is inert. This is page metadata
+sequencing, not a successful byte deletion or a transaction across storage I/O.
+
+Initial cases passed in 3.25 seconds; review identified that existing-version-only
+stale replay could be masked by conflict skips. The strengthened unseen-version
+gate passes all eight cases in 3.48 seconds. A one-day rescan corruption fails the exact
+request-clock window; disabling the commit fault unexpectedly reaches deletion
+and fails. Removing the stale-response early return fails on newly authorized
+stale rows. Fresh-context review found no remaining substantive issues after the
+correction; cross-model review was skipped autonomously. Tagged vet/lint pass; existing affected orphan race/functional and full
+native evidence is reused for this test-only slice. Evidence:
+`.local/verification/r06-orphan-page-{rollback-initial,rollback-reviewed,clock-control,fault-control,stale-control,vet-final,lint-final}.log`
+and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1149,13 +1178,14 @@ at every write. The next bounded gaps are visible in the current source:
 | Multipart cleanup retention | seal INSERT, commit with bound/unbound binding | All four occurrences explicitly faulted; full pending/rollback schemas, immutable prior seal/binding preservation, exact backend/initializer/key and UTC policy-clock recovery, inert repeat checked |
 | Dataset orphan upload retention | each registered/unregistered seal INSERT, commit | All three occurrences explicitly faulted; full pending/rollback schemas, exact protected/null exclusions, short-policy floor and post-seal grace, fresh/foreign preservation, exact UTC recovery and inert repeat checked |
 | Orphan cleanup scan seeding | scan INSERT, each known-version INSERT, commit | All four occurrences explicitly faulted through the public reconciler; full pending/rollback schemas, protected/prior version preservation, committed seed visible before following cancelled I/O, inert reseeding checked |
+| Orphan cleanup inventory page | cursor UPDATE, each discovered version INSERT, commit | All eight occurrences for continuing/finished pages explicitly faulted; complete pending/rollback schemas, exact opaque cursor/revision/rescan recovery visible before cancelled next I/O, prior/protected data and existing/unseen stale-version preservation checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Multipart/dataset cleanup scan seeding; cleanup page/progress and non-artifact deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Multipart/dataset cleanup scan seeding/pages; non-artifact deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains

@@ -7667,3 +7667,29 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/r06-orphan-seed-{rollback-initial,rollback-final,clock-control,fault-control,vet,lint}.log`.
   Remaining cleanup seeding/pages/receipts, metadata expiry/compaction and final
   evidence reconciliation still keep R06 and the full release open.
+
+### R06aq — Orphan inventory page rollback (2026-10-18)
+
+- Added eight cursor UPDATE/discovered-version/deferred-Commit faults through
+  public reconciliation for continuation and finished pages. Known/retained and
+  protected versions plus a prior opaque cursor stay strict. Complete independent
+  pending schemas permit the exact revision/marker advance, immediate/60-second
+  rescan clock and only two new discovered versions with null receipt fields.
+- Exact errors expose no committed scan/deletion progress and restore every row.
+  Recovery observes committed page metadata inside the deletion callback before
+  deliberately cancelling the following receipt stage. Expected partial counters
+  report one scan and one cancelled deletion attempt; no successful deletion is
+  claimed. Stale revision-one replay with existing and unseen versions changes no
+  rows. Stored metadata and callback
+  ordering do not establish byte deletion or a transaction across storage I/O.
+- Initial eight cases passed in 3.25 seconds. Review found existing-version-only
+  stale replay could be masked by conflict skips; adding an unseen stale version
+  made the strengthened gate pass in 3.48 seconds. Removing the stale early return
+  then fails on newly authorized stale rows. Fresh review found no remaining
+  substantive issues; cross-model review was skipped autonomously. A one-day rescan corruption fails the
+  exact DB request window; suppressing the commit fault unexpectedly reaches
+  deletion and fails. Tagged vet/lint pass; existing affected orphan race/functional
+  and full native R06ak evidence is reused for this test-only addition. Evidence:
+  `.local/verification/r06-orphan-page-{rollback-initial,rollback-reviewed,clock-control,fault-control,stale-control,vet-final,lint-final}.log`.
+  Remaining multipart/dataset cleanup seeds/pages, deletion receipts, metadata
+  expiry/compaction and final reconciliation still keep R06/release open.
