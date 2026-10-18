@@ -14,6 +14,7 @@ import (
 	pb "dispatch.local/dispatch/gen/dispatch/worker/v1"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 )
 
 func TestWorkerServerRejectsAmbiguousObservers(t *testing.T) {
@@ -100,16 +101,60 @@ func TestVerifiedConnectionCannotOutliveCertificate(t *testing.T) {
 func TestEveryWorkerRequestCarriesAuthenticatedHostIdentity(t *testing.T) {
 	s := &pb.WorkerSession{WorkerId: "host"}
 	a := &pb.AttemptAuthority{WorkerId: "host"}
-	for _, request := range []any{
-		&pb.RegisterWorkerRequest{WorkerId: "host"}, &pb.HeartbeatRequest{Session: s}, &pb.AcquireWorkRequest{Session: s}, &pb.ListAssignmentsRequest{Session: s}, &pb.ReportPhaseRequest{Authority: a}, &pb.RenewLeasesRequest{Session: s}, &pb.CreateUploadRequest{Authority: a}, &pb.FinalizeUploadRequest{Authority: a}, &pb.RegisterLogSegmentRequest{Authority: a}, &pb.CompleteAttemptRequest{Authority: a},
-	} {
-		if id := requestWorkerID(request); id != "host" {
-			t.Fatalf("request lacks transport binding: %T", request)
-		}
+	requests := map[string]proto.Message{
+		"RegisterWorker":     &pb.RegisterWorkerRequest{WorkerId: "host"},
+		"Heartbeat":          &pb.HeartbeatRequest{Session: s},
+		"AcquireWork":        &pb.AcquireWorkRequest{Session: s},
+		"ListAssignments":    &pb.ListAssignmentsRequest{Session: s},
+		"ReportPhase":        &pb.ReportPhaseRequest{Authority: a},
+		"RenewLeases":        &pb.RenewLeasesRequest{Session: s},
+		"CreateUpload":       &pb.CreateUploadRequest{Authority: a},
+		"GrantUploadPart":    &pb.GrantUploadPartRequest{Authority: a},
+		"FinalizeUpload":     &pb.FinalizeUploadRequest{Authority: a},
+		"RegisterLogSegment": &pb.RegisterLogSegmentRequest{Authority: a},
+		"CompleteAttempt":    &pb.CompleteAttemptRequest{Authority: a},
 	}
-	for _, request := range []any{nil, &pb.HeartbeatRequest{}, &pb.CompleteAttemptRequest{}} {
+	// Derive coverage from the shared service descriptor so a new RPC cannot
+	// silently bypass the host-binding test when its request shape is added.
+	methods := pb.File_dispatch_worker_v1_worker_proto.Services().ByName("WorkerService").Methods()
+	for i := 0; i < methods.Len(); i++ {
+		method := methods.Get(i)
+		request, ok := requests[string(method.Name())]
+		if !ok {
+			t.Errorf("missing host-binding fixture for RPC %s", method.Name())
+			continue
+		}
+		t.Run(string(method.Name()), func(t *testing.T) {
+			if request.ProtoReflect().Descriptor().FullName() != method.Input().FullName() {
+				t.Fatal("fixture uses the wrong RPC input type")
+			}
+			if requestWorkerID(request) != "host" {
+				t.Fatal("request lacks host identity")
+			}
+			if err := bindWorker(request, "host"); err != nil {
+				t.Fatal("matching authenticated host rejected", err)
+			}
+			if err := bindWorker(request, "other-host"); status.Code(err) != codes.PermissionDenied {
+				t.Fatal("host impersonation accepted", err)
+			}
+			empty := request.ProtoReflect().Type().New().Interface()
+			if requestWorkerID(empty) != "" {
+				t.Fatal("missing authority invented host identity")
+			}
+			if err := bindWorker(empty, "host"); status.Code(err) != codes.InvalidArgument {
+				t.Fatal("missing authority accepted", err)
+			}
+		})
+	}
+	if len(requests) != methods.Len() {
+		t.Errorf("host-binding fixture count=%d RPC count=%d", len(requests), methods.Len())
+	}
+	for _, request := range []any{nil, &pb.WorkerSession{WorkerId: "host"}} {
 		if requestWorkerID(request) != "" {
-			t.Fatal("missing authority accepted")
+			t.Fatal("unsupported request supplied host identity")
+		}
+		if err := bindWorker(request, "host"); status.Code(err) != codes.InvalidArgument {
+			t.Fatal("unsupported request accepted", err)
 		}
 	}
 }

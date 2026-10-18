@@ -6647,3 +6647,24 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   test (the existing hand-maintained table omits multipart part grants). The
   audit maps previously verified endpoints without claiming they all ran here.
   R08/R09/R10 and the whole v0.1 goal remain active.
+
+### R06e — Descriptor-complete worker host-binding test (2026-10-18)
+
+- Replaced the hand-maintained request list with fixtures keyed by every RPC in
+  the generated WorkerService descriptor. The test asserts each fixture's exact
+  input type, matching host acceptance, spoofed host rejection, missing identity
+  rejection and rejection of unsupported request types.
+- The strengthened test first failed because multipart `GrantUploadPart` had no
+  fixture (10 fixtures versus 11 RPCs). Adding that request closes the omission;
+  future RPC additions now fail until their host-binding case exists. Targeted
+  race tests pass all 11 methods and the existing nested inventory/renewal checks.
+- A fresh-context review found no substantive issues. This tests the shared
+  interceptor's host extraction/binding, not full authority/session validation or
+  a real TLS handshake; the independently executed R06d mTLS gate covers those
+  transport identities and live revocation. No production behavior changed.
+- Evidence: `.local/verification/r06-rpc-identity-{red,green,repository}.log`.
+  Updated the contract audit and release checklist. Source inspection also clarified
+  that log catalog registration performs one INSERT and commits, without a separate
+  job-event write; its remaining fault gate must target insertion/commit boundaries.
+  R06 still requires the durable-write inventory and final evidence reconciliation;
+  the wider v0.1 goal remains active.

@@ -101,9 +101,13 @@ Native tests reject missing/spoofed authority. The exact-name mTLS identity test
 also exercises an oversized message against the actual 4-MiB server limit.
 Go/Rust golden cases verify known 64-bit fields, input identity, multipart messages
 and completion-digest/rejection parity; the future-field fixture extends that gate.
-The hand-maintained authentication request table currently omits `GrantUploadPart`
-from its test cases, although production dispatch handles it. A descriptor-complete
-request/identity test remains an audit action.
+`TestEveryWorkerRequestCarriesAuthenticatedHostIdentity` now derives its required
+method inventory from the generated service descriptor. Every RPC, including
+`GrantUploadPart`, has an exact input-type fixture and matching/spoofed/missing-host
+checks. Unsupported request types are rejected. This verifies shared host binding;
+it does not replace tuple/session validation or the actual mTLS gate. The test
+first failed on the omitted part-grant method, then passed all 11 method cases.
+Evidence: `.local/verification/r06-rpc-identity-{red,green}.log`.
 
 ## Eight ownership invariants (§7.3)
 
@@ -127,11 +131,9 @@ The following independently exercised paths extend that evidence:
    response-history, manifest and lifecycle-counter failures, but those samples do
    not prove failure at every earlier write. Original sweep creation currently
    checks atomic validation rejection and concurrent replay, without the per-write
-   injection used by sweep retry. Log catalog insertion/event rollback also needs
+   injection used by sweep retry. Log catalog insertion/commit rollback also needs
    explicit coverage before this audit can close that requirement.
-2. Make the RPC identity test cover every method in the generated service
-   descriptor, including multipart part grants and missing-authority cases.
-3. Reconcile the remaining row-level assertions against their exact test bodies and
+2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.
 
