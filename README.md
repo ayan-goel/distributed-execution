@@ -121,6 +121,8 @@ lease-renewal, and per-attempt queue-wait histograms. An optional
 and actual Linux host CPU/memory usage separately from scheduler reservations.
 API request limits and transactional [audit records](docs/security.md) cover
 supported operator actions.
+[Generated lifecycle tests](docs/lifecycle-model.md) compare 32 reproducible command
+traces with real PostgreSQL state, including fencing, cancellation and replay.
 Remaining deployment and release gates are tracked in the
 [release checklist](docs/release-checklist.md).
 The [CPU ML evaluation](docs/practical-evaluation.md) completes a 27-job sweep on

@@ -6572,3 +6572,43 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   behavior changed and no further dependency was added. README, contracts, D02 and
   release checklist are aligned. R06 still requires generated invariant interleavings
   and consolidated CLI/HTTP/gRPC/database evidence; v0.1 remains active.
+
+### R06c — Generated PostgreSQL lifecycle interleavings (2026-10-18)
+
+- Added an independent one-attempt lifecycle oracle and a PostgreSQL adapter:
+  32 reproducible seeds, 24 commands each. Fixed prefixes guarantee cancellation
+  and expiry cuts between STARTING, RUNNING, FINALIZING, upload declaration and
+  verification; deterministic random tails broaden command ordering. Failures
+  print seed, trace, step, preceding state and expected decision.
+- After each command, compare exact target state/intent, current and accepted
+  ownership, attempt/declaration/artifact/completion counts, generation 1,
+  resource charges including quarantine, active ownership and capacity. The target
+  requests the whole worker and competing work must not acquire capacity while
+  that assignment is live. Spec/hash/resource expectations are captured before
+  admission, independently of the returned or persisted projection.
+- Fresh accepted renewals must advance persisted authority and return the same
+  bounds. Saved renewal replays cannot extend the DB lease or borrow a later
+  request's grant; initial rejections stay rejected. Non-renewing operations
+  preserve issued lease time, and unchanged phases preserve their deadline.
+- Success manifests are checked against submitted spec/hash, bound authority and
+  the fixture's exact output version/hash/size. Accepted completion request,
+  digest, response and durable evidence stay frozen. Cancellation responses carry
+  no canonical manifest; their stored history is checked separately. Seed 1 waits
+  for natural expiry of the original terminal lease and then replays the exact
+  accepted completion without rewriting frozen history.
+- Review identified preparation macro cuts, missing original replay bounds,
+  unreachable expired-terminal replay, self-referential manifest/resource checks
+  and incomplete quarantine assertions. These were addressed before commit.
+  The initial DB run also caught a test request exceeding the reaper's batch bound;
+  the stronger response check caught the cancellation-response assumption. No
+  production lifecycle, admission, API or protocol behavior changed.
+- The generated race gate and `make test lint smoke` pass. Evidence is under
+  `.local/verification/lifecycle-model-{oracle,db-red,db-green,db-final,db-verified,db-release,repository}.log`.
+  The final generated DB gate took 41.589 seconds, including the real terminal
+  lease wait. See [scope and reproduction](lifecycle-model.md).
+- This is bounded single-attempt sequential exploration. Accelerated live expiry,
+  a cancelled DB context and metadata-verification fixtures do not substitute for
+  natural live expiry, actual network/runtime loss or object-byte validation.
+  Existing race/rollback and real-worker gates remain necessary. The consolidated
+  CLI/HTTP/gRPC requirement coverage and wider invariant audit keep R06 open;
+  benchmarks, Linux deployment/packaging and the tutorial remain R08/R09/R10.
