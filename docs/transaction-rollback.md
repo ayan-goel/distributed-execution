@@ -58,12 +58,49 @@ A test-only Go overlay disabling the request-key fault is rejected by the harnes
 this negative control changes no tracked source. The production function already
 satisfies the checked transaction behavior; this slice adds release evidence.
 
+## Log catalog registration
+
+`TestLogCatalogRollsBackInsertAndDeferredCommit` exercises the real
+`RegisterLogSegment` transaction, which has one INSERT and no job-event write.
+An existing range 1–3 precedes the attempted range 4–6. AFTER INSERT and deferred
+commit faults each report two visible ranges with maximum sequence 6, proving
+that the new row was reached before the failure.
+
+The complete fixture-schema snapshot must remain unchanged after failure,
+including the prior range, verified artifacts, lease/phase time, reservation and
+job outcome. With the fault removed, the same request UUID and content must
+register the exact artifact/stream/range. Only catalog rows may change; the prior
+segment remains byte-identical. Exact replay changes no rows. A subsequent range
+7–9 must still register, establishing continued sequence advancement after recovery.
+
+The gate uses the same isolated-schema guard and metadata verification boundary
+as sweep admission. Run it with:
+
+```sh
+sh scripts/test-store.sh .tools/go/bin/go test -race -tags integration \
+  -run '^TestLogCatalogRollsBackInsertAndDeferredCommit$' \
+  -count=1 -v -timeout 1m ./internal/store
+```
+
+Evidence: `.local/verification/r06-log-rollback-{initial,final,control,lint}.log`.
+The final targeted run also includes the existing contiguous/idempotent and
+foreign-kind/cancellation catalog tests. A test-only overlay with the insertion
+fault disabled fails for the intended missing-boundary reason.
+
 ## Remaining inventory
 
-Original sweep admission is now explicit rather than inferred from validation
-rejection or retry-sweep tests. Log catalog registration still needs insert/commit
-fault coverage. It performs one INSERT followed by commit and has no separate
-job-event write. Other core operations already have named event/history/manifest
-rollback tests, but their earlier writes must still be reconciled against the
-specification before the full R06 requirement is closed. See the
-[contract audit](contract-audit.md) for the wider surface and existing race evidence.
+The inventory distinguishes a last-stage rollback test from deliberate failure
+at every write. The next bounded gaps are visible in the current source:
+
+| Operation | Durable writes and commit | Current coverage / remaining proof |
+| --- | --- | --- |
+| Original sweep admission | key, sweep, each child/input/event, commit | All 11 occurrences in the two-child/two-input fixture explicitly faulted; recovery/replay checked |
+| Log registration | catalog insert, commit | Both explicitly faulted with prior range, same-request recovery and continued sequence |
+| Single-job admission | key, job, each input, event, commit | `TestSubmissionRollbackAndAdmissionLimits` faults the event after key/job insertion; individual earlier writes, bound-input occurrences and deferred commit need reconciliation/coverage |
+| Cancellation | job intent/state, event, audit, commit | `TestCancellationEventFailureRollsBackIntent` covers event failure; later audit/commit and individual write-boundary evidence need reconciliation |
+| Phase reports | request claim, attempt state/deadline, job sequence, event, commit | `TestPhaseEventFailureRollsBackTransition` covers the final event; earlier boundaries/commit still need reconciliation |
+
+Other core operations have named event/history/manifest rollback tests in the
+[contract audit](contract-audit.md), but their exact write inventories also require
+reconciliation. These two completed gates do not close the entire §21.2 or R06
+requirement. Runtime/storage evidence remains separate.

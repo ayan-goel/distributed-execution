@@ -131,8 +131,10 @@ The following independently exercised paths extend that evidence:
    response-history, manifest and lifecycle-counter failures, but those samples do
    not prove failure at every earlier write. [Original sweep admission](transaction-rollback.md)
    now passes all 11 write/deferred-commit cases, full-row rollback and same-key
-   recovery/replay. Log catalog insertion/commit rollback still needs explicit
-   coverage before this audit can close that requirement.
+   recovery/replay. [Log catalog insertion/commit](transaction-rollback.md#log-catalog-registration)
+   also passes with a prior range, same-request recovery and continued sequencing.
+   The remaining inventory names single-job admission, cancellation and phase
+   write/commit boundaries, followed by the other core operations.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.

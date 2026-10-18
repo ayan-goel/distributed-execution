@@ -6701,3 +6701,29 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   updated the contract audit. Production admission and wire behavior did not
   change. Log catalog insertion/commit coverage and the broader durable-write
   inventory/evidence reconciliation keep R06 and the full v0.1 release active.
+
+### R06g — Log catalog insertion/commit rollback and sequence recovery (2026-10-18)
+
+- Added real `RegisterLogSegment` failures after its single INSERT and from
+  deferred Commit, with an existing range 1–3 before the attempted range 4–6.
+  Each injected exception must observe two pending ranges ending at sequence 6;
+  the operation must not return an accepted mutation alongside the error.
+- Both failures preserve complete rows from every fixture-schema application
+  table, including the earlier segment, verified object metadata, authority,
+  reservation and job state. Removing the fault permits the same request UUID
+  and content to register the exact range/artifact. Only catalog rows change,
+  the existing segment remains byte-identical, replay changes no rows, and the
+  next contiguous range 7–9 registers successfully.
+- Schema guards restrict intentional fault triggers to the disposable fixture.
+  A fresh-context review found no substantive issues. The verifier remains a
+  metadata fixture; no storage-byte, physical execution or network proof is claimed.
+- Both fault cases and existing idempotency/contiguity/foreign-kind/cancellation
+  regressions passed with the race detector (2.686 seconds). A test-only overlay
+  disabling the insert fault fails for the expected missing-boundary reason.
+  Final lint passed. The earlier repository test/lint/smoke gate in this turn
+  also passed; this second slice changes only integration tests/documentation.
+  Evidence: `.local/verification/r06-log-rollback-{initial,final,control,lint}.log`.
+- Updated [rollback scope and inventory](transaction-rollback.md) and the contract
+  audit. The inventory now names the remaining single-job admission, cancellation
+  and phase write/commit boundaries, then the other core operations. These two
+  completed rollback gates do not close all of R06 or the full v0.1 release.
