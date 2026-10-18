@@ -20,20 +20,29 @@ func (offlineSchemaLoader) Load(string) (any, error) {
 
 func publishedSchema(t *testing.T, name string) *jsonschema.Schema {
 	t.Helper()
-	body, err := os.ReadFile("../../schema/" + name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	document, err := jsonschema.UnmarshalJSON(bytes.NewReader(body))
-	if err != nil {
-		t.Fatal(err)
-	}
 	compiler := jsonschema.NewCompiler()
 	// Schema tests must be reproducible offline. Unknown references fail rather
 	// than reading arbitrary files or fetching a mutable remote document.
 	compiler.UseLoader(offlineSchemaLoader{})
-	if err := compiler.AddResource("https://dispatch.invalid/schema/"+name, document); err != nil {
-		t.Fatal(err)
+	names := []string{"job.schema.json"}
+	if name != "job.schema.json" {
+		names = append(names, "sweep.schema.json")
+	}
+	if name == "local-sweep.schema.json" {
+		names = append(names, name)
+	}
+	for _, resource := range names {
+		body, err := os.ReadFile("../../schema/" + resource)
+		if err != nil {
+			t.Fatal(err)
+		}
+		document, err := jsonschema.UnmarshalJSON(bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := compiler.AddResource("https://dispatch.invalid/schema/"+resource, document); err != nil {
+			t.Fatal(err)
+		}
 	}
 	compiled, err := compiler.Compile("https://dispatch.invalid/schema/" + name)
 	if err != nil {

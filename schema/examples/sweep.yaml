@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=../local-sweep.schema.json
 apiVersion: dispatch.dev/v1alpha1
 kind: Sweep
 metadata:

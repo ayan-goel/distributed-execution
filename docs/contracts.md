@@ -13,7 +13,7 @@ structure in JSON Schema draft 2020-12. The example carries a YAML language-serv
 association comment. Editors can also associate the schema file directly; do not
 add a `$schema` field inside a submitted job, since unknown job fields are rejected.
 All definitions are local to the file, so using it needs no hosted Dispatch schema
-service. Sweep/local-template authoring schemas remain a separate R06 slice.
+service. The server and CLI sweep schemas are described below.
 
 The schema covers exact field names, closed objects, required fields, scalar types,
 platform ranges, bounded arrays/maps, retry enums and reserved environment names.
@@ -151,7 +151,7 @@ The initial supported retry reasons are `WORKER_LOST`, `RUNTIME_UNAVAILABLE`, an
 ## Sweep expansion (D02b)
 
 The server contract embeds `spec.jobTemplate` as a complete Job, never a local path.
-The CLI will resolve the spec's `jobTemplateFile` form on the client before sending
+The CLI resolves the spec's `jobTemplateFile` form on the client before sending
 this request. Sweep/template projects must agree. Matrix keys override environment
 values; sorted parameter names and original value order determine child indices.
 Each child owns its maps and slices, so modifying one cannot change another.
@@ -161,6 +161,37 @@ canonical specifications, and a concurrency cap of 1–1000. Count multiplicatio
 checked before allocation. Empty dimensions and reserved environment names fail.
 Repeated values remain separate children. `cancelRunningOnFailure` requires
 `failFast`. This slice validates policy; execution-time enforcement belongs to D17.
+
+### Published sweep schemas
+
+[`schema/sweep.schema.json`](../schema/sweep.schema.json) describes server submissions
+with an embedded complete Job. [`schema/local-sweep.schema.json`](../schema/local-sweep.schema.json)
+describes CLI authoring with an embedded Job or a local `jobTemplateFile`. The CLI
+loads a relative filename beside the sweep file, validates the loaded Job and sends
+the embedded server form. The server schema and decoder both reject every
+`jobTemplateFile` field, including an empty one; a remotely submitted filename
+never authorizes a server filesystem read.
+
+The local schema preserves the current effective-source rule: an empty filename
+may accompany an embedded Job, but a nonempty filename and embedded Job conflict.
+An empty filename alone is invalid. Schema validation cannot prove that a local
+file exists, is readable or supplies a valid matching-project template.
+
+Both draft-2020-12 schemas reference the adjacent Job schema and share matrix and
+failure-policy definitions. They enforce 1–32 dimensions, 1–1000 values per dimension,
+string-only values and environment keys, concurrency 1–1000, exact closed fields,
+and `cancelRunningOnFailure` implying explicit `failFast: true`. Repeated matrix
+values remain valid distinct children; omitted failure flags remain false.
+Run `dispatch sweep validate FILE` to check matching projects, UTF-8 bytes, the
+cross-dimension product, merged child environments and the 16 MiB expanded limit.
+Submission still performs all authorization, quota and immutable-resolution checks.
+
+Keep all three schema files together for relative references. The local example
+has an editor association comment pointing to the CLI schema. Tests register the
+three checked-in resources explicitly and reject all other reference loading;
+there is no network fallback. Structural cases are paired with the actual decoders,
+and server fields are checked against the typed contract. Deliberate semantic-boundary
+cases ensure editor validation is never presented as complete runtime admission.
 
 ## Image resolution (D05c)
 

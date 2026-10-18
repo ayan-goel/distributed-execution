@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dispatch v1alpha1 CLI Sweep",
+  "description": "CLI authoring structure with an embedded Job or a local template filename. Never send jobTemplateFile to the server.",
+  "$comment": "The CLI checks local file byte/path limits, reads the template beside the sweep, then runs full sweep validation. Schema success cannot prove a file exists or that its project/parameters are valid.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "dispatch.dev/v1alpha1"
+    },
+    "kind": {
+      "const": "Sweep"
+    },
+    "metadata": {
+      "$ref": "job.schema.json#/$defs/metadata"
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "matrix",
+        "maxConcurrent"
+      ],
+      "properties": {
+        "jobTemplate": {
+          "$ref": "job.schema.json"
+        },
+        "jobTemplateFile": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^[^\u0000]*$",
+          "description": "CLI-only filename, resolved relative to the sweep file unless absolute. Empty is accepted only beside an embedded Job."
+        },
+        "matrix": {
+          "$ref": "sweep.schema.json#/$defs/matrix"
+        },
+        "maxConcurrent": {
+          "$ref": "sweep.schema.json#/$defs/maxConcurrent"
+        },
+        "failFast": {
+          "type": "boolean",
+          "default": false
+        },
+        "cancelRunningOnFailure": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "sweep.schema.json#/$defs/failurePolicy"
+        }
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "jobTemplate"
+          ],
+          "properties": {
+            "jobTemplateFile": {
+              "const": ""
+            }
+          }
+        },
+        {
+          "required": [
+            "jobTemplateFile"
+          ],
+          "properties": {
+            "jobTemplateFile": {
+              "minLength": 1
+            }
+          },
+          "not": {
+            "required": [
+              "jobTemplate"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Dispatch v1alpha1 server Sweep",
+  "description": "Server submission structure with an embedded Job. The CLI resolves local template filenames before sending this form.",
+  "$comment": "Runtime additionally checks matching projects, the matrix product <= 1000, merged child environments, UTF-8 byte limits and expanded canonical specifications <= 16 MiB. Relative references name checked-in schemas, not a hosted service.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "kind",
+    "metadata",
+    "spec"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": "dispatch.dev/v1alpha1"
+    },
+    "kind": {
+      "const": "Sweep"
+    },
+    "metadata": {
+      "$ref": "job.schema.json#/$defs/metadata"
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "jobTemplate",
+        "matrix",
+        "maxConcurrent"
+      ],
+      "properties": {
+        "jobTemplate": {
+          "$ref": "job.schema.json"
+        },
+        "matrix": {
+          "$ref": "#/$defs/matrix"
+        },
+        "maxConcurrent": {
+          "$ref": "#/$defs/maxConcurrent"
+        },
+        "failFast": {
+          "type": "boolean",
+          "default": false
+        },
+        "cancelRunningOnFailure": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/failurePolicy"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "matrix": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 32,
+      "propertyNames": {
+        "$ref": "job.schema.json#/$defs/environmentName"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 1000,
+        "items": {
+          "$ref": "job.schema.json#/$defs/text"
+        }
+      },
+      "description": "Values retain order and repetitions. Runtime checks the cross-dimension product before expanding up to 1000 children."
+    },
+    "maxConcurrent": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "failurePolicy": {
+      "if": {
+        "required": [
+          "cancelRunningOnFailure"
+        ],
+        "properties": {
+          "cancelRunningOnFailure": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "failFast"
+        ],
+        "properties": {
+          "failFast": {
+            "const": true
+          }
+        }
+      }
+    }
+  }
+}

@@ -38,7 +38,7 @@ expand existing tests only to resolve a named requirement or observed defect:
 | Task | Dependencies | Required acceptance evidence | Status |
 | --- | --- | --- | --- |
 | D01 build foundation | none | Pinned Go/Cargo builds, binary smoke checks, CI configuration | local gate passed; remote CI pending |
-| D02 job and sweep contracts | D01 | Strict schema, unsafe input rejection, stable canonical hash, deterministic expansion | parser/expansion gates passed; published schemas pending |
+| D02 job and sweep contracts | D01 | Strict schema, unsafe input rejection, stable canonical hash, deterministic expansion | parser/expansion gates and published Job/server Sweep/CLI-local JSON Schema compilation, decoder boundary and field checks pass; wider R06 invariant/API audit remains open |
 | D03 database invariants | D01 | Real PostgreSQL migrations up/down/upgrade; uniqueness, references, checks | core schema and migration runner gates passed; later feature tables pending |
 | D04 worker protocol | D01 | Generated Go/Rust gRPC bindings; cross-language golden round-trip, drift check | wire and implemented mTLS service boundary gates passed; remaining handlers/client integration pending |
 | D05 durable submission | D02,D03 | HTTP/CLI submission; 100 identical requests yield one job; changed payload conflicts | job admission, auth, image resolution, dataset bindings, filtered HTTP/CLI listing, wait exit codes, CLI attempt history, and paginated HTTP events gates passed |
@@ -6545,3 +6545,30 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   references, byte/code-point semantics, exact field parity and dependency scope.
   README/contracts/release checklist are aligned. Sweep/local-template schemas and
   the wider R06 API/invariant/interleaving audit remain open.
+
+### R06b — Published server and CLI-local Sweep schemas (2026-10-18)
+
+- Added adjacent draft-2020-12 schemas for server embedded-template submissions
+  and CLI local-template authoring. Shared Job/matrix/failure-policy references
+  preserve one set of field/range definitions. Server objects reject every local
+  filename field; only the CLI can resolve a file before producing the server form.
+- Kept existing effective-source compatibility: an empty filename can accompany
+  an embedded Job, while two effective sources or an empty filename alone fail.
+  Both schemas preserve optional false flags and repeated parameter values as
+  distinct children. Cancellation of running siblings requires explicit failFast.
+  Matrix dimensions/value counts, reserved environment keys, concurrency, embedded
+  Job bounds and exact closed server field sets have paired decoder/schema checks.
+- Tests first failed on missing published artifacts, then compiled both schemas
+  with an offline resource allowlist. Positive local/embedded examples and negative
+  policy cases pass. Semantic-boundary fixtures retain runtime matching-project,
+  cross-dimension product, expanded-byte and UTF-8 checks. Typed server field parity
+  catches drift; the CLI example points editors to the local schema via a comment.
+- Full spec race suite passed in 3.965 seconds; actual CLI validation reports 27
+  children. Repository `make test lint smoke`, formatting/diff checks also passed.
+  Evidence: `.local/verification/sweep-json-schema-{red,green,final,cli,repository}.log`.
+  Review covered relative reference resolution, no network fallback, local/server
+  trust boundaries, effective template sources, default-false conditional semantics
+  and preserving matrix order/repetition. No production parser/admission/protocol
+  behavior changed and no further dependency was added. README, contracts, D02 and
+  release checklist are aligned. R06 still requires generated invariant interleavings
+  and consolidated CLI/HTTP/gRPC/database evidence; v0.1 remains active.

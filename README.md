@@ -24,6 +24,8 @@ The planned v0.1 workflow:
 
 For example, a parameter sweep can turn 3 algorithms × 3 learning rates × 3 seeds
 into 27 jobs distributed across your machines.
+The [sweep schemas](docs/contracts.md#published-sweep-schemas) distinguish CLI template
+files from embedded server submissions; `dispatch sweep validate` checks local sweeps.
 
 ## Project status
 
