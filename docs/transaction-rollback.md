@@ -281,6 +281,34 @@ found no substantive issues; cross-model review was skipped in this autonomous
 run. Only fixture observations are aged to bypass the cooldown; no natural
 30-second wait, worker execution or storage-byte proof is claimed.
 
+## Session registration and aliases
+
+`TestRegistrationRollsBackEachWriteAndDeferredCommit` faults five first-session
+boundaries: session insertion, worker capacity/readiness update, registration
+alias insertion, audit insertion and deferred Commit. Existing sessions fault
+alias insertion/Commit while REGISTERING and READY, for nine cases in total.
+Exception details must show the exact pending session/worker/alias/audit prefix;
+errors expose no session and preserve every application row.
+
+The fixture advertises smaller nondefault resource claims and the strict quota
+capability. Recovery with the same request checks exact claims/readiness, session
+generation/hash/defaults, alias/audit identity and DB-bounded creation/liveness
+times. The expected hash is encoded independently, excludes the request UUID and
+normalizes capability order. Provisioned permissions/limits and an unrelated live
+assignment remain strict; prior sessions, aliases and audit history survive.
+
+Adding an alias to a current session changes only one registration row. Reversing
+capability order preserves its replay identity. Readiness, cleanup requirement,
+capacity, current session and liveness stay unchanged in both tested states.
+Exact replay is inert; a changed valid CPU claim conflicts without stored mutation.
+
+Evidence: `.local/verification/r06-registration-rollback-{initial,final,control,repository}.log`.
+The final race run includes existing registration, heartbeat and recovery tests.
+An overlay disabling the ready-session alias fault fails for the intended missing-
+boundary reason. Fresh-context review found no substantive gaps; cross-model
+review was skipped in this autonomous run. Faults require the disposable schema.
+Takeover/fencing writes and physical readiness remain separate gates.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -297,7 +325,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Assignment without blockers | attempt, reservation, job state/counter/sequence, event, cursor, response, commit | All seven boundaries explicitly faulted with prior cross-project live work; full-row rollback, exact recovery and immutable replay checked |
 | No-work acquisition without diagnostics | response, commit | Both faulted for QUEUE_EMPTY and draining WORKER_NOT_READY (four cases); exact recovery, prior authority/capacity preservation and stable replay after new work/readiness checked |
 | Acquisition diagnostics | each sampled blocker INSERT or ring-slot UPDATE before assignment/no-work writes | Both branches and all later assignment/no-work write/commit boundaries explicitly faulted (13 cases); exact pending prefix, evicted-row restoration, retained/fresh history preservation and recovery/replay checked |
-| New session and registration alias | session INSERT, worker capacity/readiness UPDATE, registration history INSERT, audit INSERT, commit; alias INSERT/commit on an existing session | `TestRacingIncarnationsAndRegistrationRollback` rejects the audit; earlier writes, alias and commit still need explicit reconciliation. Takeover fencing is a separate path |
+| New session and registration alias | session INSERT, worker capacity/readiness UPDATE, registration history INSERT, audit INSERT, commit; alias INSERT/commit on an existing session | All five first-session boundaries plus alias/commit while REGISTERING and READY explicitly faulted (nine cases); exact claims/hash/history recovery and inert/conflicting replay checked. Takeover fencing is separate |
 | Heartbeat and predecessor cleanup | each released reservation/attempt cleanup flag, session sequence, worker readiness/clock, conditional audit, commit | `TestHeartbeatCleanupAndSequenceRollbackTogether` rejects the final audit; earlier writes and commit still need explicit reconciliation |
 
 Other core operations have named event/history/manifest rollback tests in the

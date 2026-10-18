@@ -6910,3 +6910,30 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Updated the rollback/contract audit and named the next bounded session/alias
   and heartbeat-cleanup write inventories. Production behavior did not change.
   Those and the wider operation/evidence audit keep R06 and the full release active.
+
+### R06o — First-session and registration-alias rollback (2026-10-18)
+
+- Added nine real PostgreSQL cases: five first-session write/commit boundaries
+  (session, worker claims/readiness, registration alias, audit, deferred Commit),
+  plus alias INSERT/commit for existing REGISTERING and READY sessions. The exact
+  injected exception must expose the pending write prefix; errors expose no session
+  and leave complete fixture-schema application rows unchanged.
+- Recovery uses smaller nondefault claims and strict quota capability. Assertions
+  check session generation/hash/defaults, worker readiness/capacity/capabilities,
+  alias/audit identity and DB-bounded creation/liveness time. Hash encoding is
+  independent of Registration.hash and its tags, excludes the request UUID and
+  sorts capability order. Prior history, provisioned limits/permissions and an
+  unrelated active assignment remain strict.
+- Alias fixtures explicitly establish readiness before faulting. Only one alias
+  row changes on recovery; reversed capability order preserves replay identity,
+  while session/capacity/cleanup/readiness/clock remain unchanged. Exact replay is
+  inert and a changed valid CPU claim conflicts without mutation.
+- The initial nine cases passed in 4.173 seconds. Registration, heartbeat and
+  recovery race regressions passed in 6.588 seconds. Fresh-context review found
+  no substantive gaps; cross-model review was skipped in this autonomous run.
+  Disabling the ready-session alias fault with a test-only overlay fails for the
+  intended missing-boundary reason. Repository test/lint/smoke passed. Evidence:
+  `.local/verification/r06-registration-rollback-{initial,final,control,repository}.log`.
+- Updated rollback/contract scope. Production behavior did not change. Takeover
+  fencing, heartbeat cleanup and the remaining operation/evidence inventories keep
+  R06 and the full v0.1 release active; no physical readiness proof is claimed here.
