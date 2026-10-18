@@ -5815,3 +5815,26 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   replacement observation. Evidence:
   `.local/verification/linux-vm-execution-timeout{,-vet}.log`. Dedicated startup/
   finalization stalls, control partition and other R05 cases remain open.
+
+### R05e — Strict Linux control-only partition (2026-10-18)
+
+- Routed the VM's opaque mTLS bytes through the existing private control proxy;
+  the default VM/native fixture paths retain their existing direct endpoint.
+  After durable RUNNING, closed active control connections and rejected reconnects
+  while SSH and the actual Docker runtime remained reachable.
+- Docker inspection proved the strict worker stopped its container with 4.805
+  seconds of server lease remaining and durable attempt state still RUNNING.
+  The production reaper then recorded LOST/WORKER_LOST and quarantined capacity
+  after natural expiry. No database lease or session clock was shortened.
+- Restored transport and relaunched against the same journal/quota filesystem.
+  Natural registration fenced the inactive old session. The synchronized probe
+  verified physical container/workspace cleanup before the new readiness claim;
+  final state has one LOST attempt, released capacity and no completion/canonical
+  result. Single-attempt policy keeps this case separate from retry execution.
+- Actual race tests passed: partition 33.35 seconds, restart 2.91 seconds and
+  execution timeout 7.27 seconds. Tagged vet, formatting and diff checks passed;
+  review covered TLS transparency, reconnect rejection, local deadline versus
+  durable lease timing, natural takeover and readiness observation. Evidence:
+  `.local/verification/linux-vm-control-partition{,-vet}.log`. Other R05 faults
+  (dependency/server outages, disk pressure, live quota loss and remaining runtime
+  cases) remain open.

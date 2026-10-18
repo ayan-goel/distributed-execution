@@ -97,8 +97,10 @@ DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerRestartCleansBeforeReadiness$' 
 
 The race-enabled gate passed on 2026-10-18 in 3.13 seconds. Evidence:
 `.local/verification/linux-vm-restart.log`. A worker returning after its job has
-already been reassigned elsewhere, control-only partitions, dependency outages
-and server process restart remain distinct open faults.
+already been reassigned elsewhere, dependency outages and server process restart
+remain distinct open faults. The [strict control-only partition](worker-leases.md#dedicated-strict-linux-control-partition)
+and [execution-timeout gate](phase-timeouts.md#strict-linux-execution-timeout) now
+also verify physical cleanup before readiness using the same journal/filesystem.
 
 ## Submitted multipart job
 

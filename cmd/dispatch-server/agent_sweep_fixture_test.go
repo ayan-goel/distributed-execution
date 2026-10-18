@@ -32,15 +32,16 @@ import (
 )
 
 type sweepDaemonFixture struct {
-	ctx          context.Context
-	pool         *pgxpool.Pool
-	objects      *objectstore.Store
-	root, socket string
-	job          spec.Job
-	labels       map[string]string
-	env          func(string) string
-	vms          []sweepVM
-	forwards     []string
+	ctx               context.Context
+	pool              *pgxpool.Pool
+	objects           *objectstore.Store
+	root, socket      string
+	job               spec.Job
+	labels            map[string]string
+	env               func(string) string
+	vms               []sweepVM
+	forwards          []string
+	vmControlEndpoint func(string) string
 }
 
 func newSweepDaemonFixture(t *testing.T, vms ...sweepVM) *sweepDaemonFixture {
@@ -190,7 +191,11 @@ func (f *sweepDaemonFixture) startWorkers(t *testing.T, service pb.WorkerService
 			t.Fatal(err)
 		}
 		if len(f.vms) != 0 {
-			daemon := f.vms[index].start(t, f, worker, pki, pkis[0].ca, listener.Addr().String())
+			endpoint := listener.Addr().String()
+			if f.vmControlEndpoint != nil {
+				endpoint = f.vmControlEndpoint(endpoint)
+			}
+			daemon := f.vms[index].start(t, f, worker, pki, pkis[0].ca, endpoint)
 			daemon.tls.RootCAs = pkis[0].roots
 			daemons = append(daemons, daemon)
 			continue

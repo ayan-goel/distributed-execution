@@ -351,3 +351,30 @@ failure during termination, asymmetric packet loss, or independent Linux hosts.
 - [Rust Instant platform and suspend behavior](https://doc.rust-lang.org/std/time/struct.Instant.html)
 - [PostgreSQL explicit row locking](https://www.postgresql.org/docs/current/explicit-locking.html)
 - [PostgreSQL clock_timestamp versus transaction time](https://www.postgresql.org/docs/current/functions-datetime.html)
+## Dedicated strict Linux control partition
+
+`TestIndependentLinuxWorkerControlPartitionStopsBeforeLeaseExpiry` runs a real
+sleeping job on the strict ext4-quota Linux VM, then closes only its opaque mTLS
+control transport. SSH and the Unix-socket Docker runtime remain reachable. The
+worker attempts reconnection while continuing to enforce its issued local
+authority deadline; Docker inspection proves the container stops while the server
+still records RUNNING with positive lease time remaining.
+
+The production reaper subsequently records LOST/WORKER_LOST and quarantines
+capacity using the original lease. After transport restoration, a new incarnation
+reuses the original journal and quota filesystem. A probe verifies the old
+container and workspace are absent before its reconciliation-complete heartbeat
+can restore READY capacity. One allowed attempt produces a failed job with no
+completion or canonical result; retry execution remains covered by the separate
+two-worker recovery gate.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerControlPartitionStopsBeforeLeaseExpiry$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The race-enabled gate passed on 2026-10-18 in 33.35 seconds, including natural lease
+expiry and replacement cleanup. The container stopped with 4.805 seconds of server
+lease remaining. Restart and execution-timeout regressions passed in the same run.
+Evidence: `.local/verification/linux-vm-control-partition.log`. This is a controlled
+transport partition, not physical host loss or a PostgreSQL/S3 outage.

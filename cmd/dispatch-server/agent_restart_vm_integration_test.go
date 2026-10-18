@@ -53,10 +53,26 @@ func TestIndependentLinuxWorkerExecutionTimeoutCleansBeforeReadiness(t *testing.
 	testIndependentLinuxWorkerReconciliation(t, "EXECUTION_TIMEOUT")
 }
 
-func testIndependentLinuxWorkerReconciliation(t *testing.T, timeoutReason string) {
+func TestIndependentLinuxWorkerControlPartitionStopsBeforeLeaseExpiry(t *testing.T) {
+	testIndependentLinuxWorkerReconciliation(t, "CONTROL_PARTITION")
+}
+
+func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 	t.Helper()
+	partition := scenario == "CONTROL_PARTITION"
+	timeoutReason := scenario
+	if partition {
+		timeoutReason = ""
+	}
 	f := newIndependentSweepDaemonFixture(t)
 	f.vms = f.vms[:1]
+	var control *controlPartitionProxy
+	if partition {
+		f.vmControlEndpoint = func(endpoint string) string {
+			control = newControlPartitionProxy(t, endpoint)
+			return control.address
+		}
+	}
 	f.job.Spec.Command, f.job.Spec.Args, f.job.Spec.Inputs, f.job.Spec.Outputs = []string{"sleep", "120"}, nil, nil, nil
 	f.job.Spec.Timeouts.StartupSeconds, f.job.Spec.Timeouts.ExecutionSeconds = 30, 180
 	if timeoutReason != "" {
@@ -65,6 +81,8 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, timeoutReason string
 		f.job.Spec.Timeouts.ExecutionSeconds, f.job.Spec.TerminationGraceSeconds = 5, 1
 		f.job.Spec.Retry.MaxAttempts = 2
 		f.job.Spec.Retry.On = []string{"WORKER_LOST", "RUNTIME_UNAVAILABLE", "TRANSFER_FAILED"}
+	}
+	if timeoutReason != "" || partition {
 		reaperCtx, stop := context.WithCancel(f.ctx)
 		done := make(chan struct{})
 		go func() {
@@ -100,12 +118,27 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, timeoutReason string
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if timeoutReason != "" {
+	if partition {
+		// Cut only opaque mTLS control bytes. SSH and Docker remain reachable so
+		// physical stopping cannot be confused with a runtime or VM outage.
+		if control.cut() == 0 {
+			t.Fatal("partition did not cut a live control connection")
+		}
+	}
+	if timeoutReason != "" || partition {
 		for daemon.inspect(container) != "false" {
 			if ctx.Err() != nil {
-				t.Fatal("strict worker did not stop its timed-out container")
+				t.Fatal("strict worker did not stop its expired container")
 			}
 			time.Sleep(100 * time.Millisecond)
+		}
+		if partition {
+			var remaining float64
+			var state string
+			if err := f.pool.QueryRow(ctx, "SELECT extract(epoch FROM lease_expires_at-clock_timestamp())::float8,state FROM attempts WHERE id=$1", attempt).Scan(&remaining, &state); err != nil || remaining <= 0 || state != "RUNNING" || control.rejected.Load() == 0 {
+				t.Fatal("control-only stop did not precede lease expiry with reconnect attempts", remaining, state, control.rejected.Load(), err)
+			}
+			t.Logf("strict VM stopped its reachable container with %.3fs of server lease remaining", remaining)
 		}
 		for {
 			var state, reason, reservation string
@@ -113,7 +146,11 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, timeoutReason string
 			if err := f.pool.QueryRow(ctx, `SELECT a.state,coalesce(a.reason,''),r.state,a.cleanup_pending FROM attempts a JOIN reservations r ON r.attempt_id=a.id WHERE a.id=$1`, attempt).Scan(&state, &reason, &reservation, &cleanup); err != nil {
 				t.Fatal(err)
 			}
-			if state == "FAILED" && reason == timeoutReason && reservation == "quarantined" && cleanup {
+			wantState, wantReason := "FAILED", timeoutReason
+			if partition {
+				wantState, wantReason = "LOST", "WORKER_LOST"
+			}
+			if state == wantState && reason == wantReason && reservation == "quarantined" && cleanup {
 				break
 			}
 			if ctx.Err() != nil {
@@ -121,11 +158,14 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, timeoutReason string
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
-		t.Log("strict worker stopped timed-out container; production reaper recorded permanent timeout with quarantined capacity")
+		t.Log("strict worker stopped expired container; production reaper fenced authority with quarantined capacity")
 	}
 	daemon.stop()
-	if timeoutReason == "" && daemon.inspect(container) != "true" {
+	if timeoutReason == "" && !partition && daemon.inspect(container) != "true" {
 		t.Fatal("agent kill did not leave its real container running")
+	}
+	if partition {
+		control.restore()
 	}
 	service.target.Store(vmReconciliationTarget{oldSession, daemon.vmRoot, attempt})
 	replacement := daemon.restart()
@@ -154,11 +194,13 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, timeoutReason string
 		t.Fatal("worker restart reused the old session")
 	}
 	var live bool
-	if err := f.pool.QueryRow(ctx, "SELECT lease_expires_at>clock_timestamp() FROM attempts WHERE id=$1", attempt).Scan(&live); err != nil || !live {
-		t.Fatal("restart gate missed the live-authority takeover window", err)
+	if err := f.pool.QueryRow(ctx, "SELECT lease_expires_at>clock_timestamp() FROM attempts WHERE id=$1", attempt).Scan(&live); err != nil || live == partition {
+		t.Fatal("reconciliation gate observed the wrong lease state", live, partition, err)
 	}
-	if err := store.ApproveSessionTakeover(ctx, f.pool, daemon.workerID, oldSession, newSession); err != nil {
-		t.Fatal(err)
+	if !partition {
+		if err := store.ApproveSessionTakeover(ctx, f.pool, daemon.workerID, oldSession, newSession); err != nil {
+			t.Fatal(err)
+		}
 	}
 	select {
 	case err := <-service.observed:
@@ -196,5 +238,5 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, timeoutReason string
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Logf("strict Linux reconciliation reason=%q; session %s -> %s; old container/workspace absent before readiness, capacity released, no accepted stale result", timeoutReason, oldSession, newSession)
+	t.Logf("strict Linux reconciliation scenario=%q; session %s -> %s; old container/workspace absent before readiness, capacity released, no accepted stale result", scenario, oldSession, newSession)
 }

@@ -48,7 +48,7 @@ the exact fault is not yet established by the consolidated release audit.
 | Server crashes after assignment commit | Durable acquisition replay tests exist; open: actual process restart and recovery of the committed assignment |
 | Worker crashes before container start | Open: inject process death before start on the dedicated VM and observe natural expiry/retry with no accepted old output |
 | Runtime create reply lost | Runtime identity/reconciliation tests exist; open: confirm injected ambiguous Docker response coverage |
-| Worker disconnects while running | Recorded: local control-only partition stops before lease expiry; repeat on the supported dedicated-VM profile |
+| Worker disconnects while running | Verified: [strict Linux control-only partition](worker-leases.md#dedicated-strict-linux-control-partition) stops the reachable Docker container before lease expiry, then natural fencing and physical cleanup precede restored READY capacity |
 | Old worker returns after reassignment | Recorded: two-VM stale-result rejection and [same-worker restart cleanup before readiness](independent-workers.md#strict-worker-restart-and-reconciliation) with a live old lease; open: repeat old-worker return after actual reassignment elsewhere |
 | PostgreSQL unavailable | Open: interrupt actual DB availability; verify no assignment/renewal and local-deadline shutdown |
 | S3 unavailable | Open: interrupt actual storage availability; verify bounded spool/retry and finalization failure/deadline |
@@ -64,8 +64,8 @@ The same gate also verifies missing, oversized, symlink and directory required
 outputs with no upload or canonical publication and complete physical cleanup.
 The [strict Linux execution timeout](phase-timeouts.md#strict-linux-execution-timeout)
 also verifies permanent classification, quarantined capacity and replacement cleanup
-before readiness. It still needs noisy logs, startup failure, cancellation, and
-control-only partition. Existing tests on one Docker Desktop daemon can be reused
+before readiness. The dedicated control-only partition also passes. It still
+needs noisy logs, startup failure and cancellation. Existing tests on one Docker Desktop daemon can be reused
 as fixtures, but cannot close that deployment-specific gate.
 Dedicated same-worker agent restart now proves physical cleanup before readiness;
 the reassignment-return fault above retains its narrower remaining scope.
