@@ -215,6 +215,9 @@ The following independently exercised paths extend that evidence:
    [Orphan inventory pages](transaction-rollback.md#orphan-cleanup-inventory-pages)
    pass eight cursor/version/commit faults across continuing/finished pages, exact
    pre-I/O committed recovery and stale-replay preservation.
+   [Orphan deletion/attempt receipts](transaction-rollback.md#orphan-deletion-and-failed-attempt-receipts)
+   pass twelve UPDATE/implicit-commit faults with confirmed/uncertain outcomes,
+   current-only rollback, retained earlier commits and exact callback replay.
    Remaining cleanup/metadata coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)

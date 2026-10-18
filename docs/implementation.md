@@ -7693,3 +7693,25 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/r06-orphan-page-{rollback-initial,rollback-reviewed,clock-control,fault-control,stale-control,vet-final,lint-final}.log`.
   Remaining multipart/dataset cleanup seeds/pages, deletion receipts, metadata
   expiry/compaction and final reconciliation still keep R06/release open.
+
+### R06ar — Orphan cleanup receipt rollback (2026-10-18)
+
+- Added twelve per-version receipt UPDATE/implicit-Commit faults with confirmed
+  absence and uncertain storage outcomes. Existing scan/version discovery is
+  committed before the baseline; only the fixture listing clock is postponed to
+  isolate receipts. Independent full pending schemas permit bounded last-attempt
+  clocks and deletion clocks only after confirmed absence.
+- Each exact error rolls back only the current receipt while earlier per-object
+  receipts remain byte for byte. Partial counters follow storage outcomes. Exact
+  key/version callbacks require no premature acknowledgement; recovery repeats
+  the failed and later targets, preserves earlier clocks and checks invocation
+  counts. Completed replay performs no I/O or metadata writes. Callbacks model
+  outcomes without deleting bytes or claiming storage effects can be rolled back.
+- All twelve cases passed in 4.46 seconds. An incorrect acknowledgement of uncertain
+  absence fails the full pending schema; disabling the commit fault fails partial
+  counters. Tagged vet/lint pass. Existing affected orphan and full native R06ak
+  evidence is reused for this integration-test-only slice. Fresh-context review
+  found no substantive issues; cross-model review was skipped autonomously.
+  Evidence: `.local/verification/r06-orphan-receipt-{rollback-initial,outcome-control,fault-control,vet,lint}.log`.
+  Multipart/dataset cleanup seeds/pages/receipts, metadata expiry/compaction and
+  final reconciliation still keep R06 and the full release open.
