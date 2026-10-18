@@ -66,6 +66,8 @@ func TombstoneOrphanUploads(ctx context.Context, pool *pgxpool.Pool, projectID s
 			rows.Close()
 			return nil, err
 		}
+		// Retain the database instants while removing decoder-dependent local zones.
+		t.InactiveAt, t.ExpiresAt, t.CreatedAt = t.InactiveAt.UTC(), t.ExpiresAt.UTC(), t.CreatedAt.UTC()
 		tombstones = append(tombstones, t)
 	}
 	err = rows.Err()
@@ -119,6 +121,7 @@ func TombstoneOrphanVersions(ctx context.Context, pool *pgxpool.Pool, uploadID s
 			rows.Close()
 			return nil, err
 		}
+		t.CreatedAt = t.CreatedAt.UTC()
 		tombstones = append(tombstones, t)
 	}
 	err = rows.Err()

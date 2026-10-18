@@ -56,7 +56,12 @@ func SealJobMetadataExpiry(ctx context.Context, pool *pgxpool.Pool, projectID, j
 	const readSeal = `SELECT scope_id::text,scope_kind,project_id::text,job_id::text,sweep_id::text,retention_seconds,expires_at,created_at
 		FROM metadata_retention_tombstones WHERE scope_id=$1 AND project_id=$2 AND scope_kind=$3`
 	scan := func(row pgx.Row) error {
-		return row.Scan(&result.ScopeID, &result.ScopeKind, &result.ProjectID, &result.JobID, &result.SweepID, &result.RetentionSeconds, &result.ExpiresAt, &result.CreatedAt)
+		if err := row.Scan(&result.ScopeID, &result.ScopeKind, &result.ProjectID, &result.JobID, &result.SweepID, &result.RetentionSeconds, &result.ExpiresAt, &result.CreatedAt); err != nil {
+			return err
+		}
+		// Fresh and replayed seals expose the same UTC clocks without rewriting history.
+		result.ExpiresAt, result.CreatedAt = result.ExpiresAt.UTC(), result.CreatedAt.UTC()
+		return nil
 	}
 	if err := scan(tx.QueryRow(ctx, readSeal, scope, projectID, kind)); err == nil {
 		return result, nil

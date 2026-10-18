@@ -74,7 +74,13 @@ func TestMultipartRetentionMigrationPreservesActiveBindingAndAuthority(t *testin
         t.retention_seconds,t.inactive_at,t.expires_at,t.created_at
         FROM multipart_cleanup_tombstones t JOIN artifact_uploads u USING(upload_id)
         JOIN artifact_multipart_uploads m USING(upload_id)`).Scan(&retained.UploadID, &retained.ObjectKey, &retained.InitializationID, &retained.BackendUploadID,
-		&retained.RetentionSeconds, &retained.InactiveAt, &retained.ExpiresAt, &retained.CreatedAt); err != nil || retained != created[0] {
+		&retained.RetentionSeconds, &retained.InactiveAt, &retained.ExpiresAt, &retained.CreatedAt); err != nil {
+		t.Fatal(err)
+	}
+	// Raw database decoding may use a local zone; migration preserves instants,
+	// while the public store response separately guarantees UTC representation.
+	want := created[0]
+	if retained.UploadID != want.UploadID || retained.ObjectKey != want.ObjectKey || retained.InitializationID != want.InitializationID || retained.BackendUploadID != want.BackendUploadID || retained.RetentionSeconds != want.RetentionSeconds || !retained.InactiveAt.Equal(want.InactiveAt) || !retained.ExpiresAt.Equal(want.ExpiresAt) || !retained.CreatedAt.Equal(want.CreatedAt) {
 		t.Fatal("cleanup identity changed across migration replay", retained, err)
 	}
 }

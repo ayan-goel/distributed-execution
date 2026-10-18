@@ -7536,3 +7536,25 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Fresh-context review found no substantive issues; cross-model review was skipped
   in this autonomous run. Remaining orphan/multipart/dataset cleanup, metadata
   expiry/compaction and final reconciliation keep R06 and the full release open.
+
+### R06ak — Related retention UTC response clocks (2026-10-18)
+
+- Reproduced non-UTC responses in orphan upload/version, abandoned multipart,
+  dataset-upload and metadata expiry paths with an explicit non-UTC decoder and
+  PostgreSQL timezone while the process runs under `TZ=UTC`. All five subcases
+  initially failed on returned offsets, including new and replayed metadata seals.
+- Normalized successful scan results without changing SQL, stored instants,
+  policy/floors, grace, object/scope identity or transaction behavior. The shared
+  metadata scan covers both insertion and replay. The regression independently
+  reads every persisted clock, checks bound/unbound multipart paths and registered
+  dataset exclusion, and preserves the complete schema on repeat sealing/replay.
+- Corrected cases passed under `TZ=UTC` in 1.39 seconds. Fresh-context review found
+  no substantive issues; cross-model review was skipped in this autonomous run.
+  The affected gate initially failed two older migration assertions that compared
+  raw decoder locations with public UTC responses. Both now check every identity/
+  policy field exactly and all clocks by instant; review found no lost assertions.
+  The full affected race gate then passed in 22.478 seconds. Tagged vet, formatting
+  and `make test lint smoke` passed. Evidence:
+  `.local/verification/r06-retention-utc-{red,green,regressions,regressions-final,vet,vet-final,repository}.log`.
+  These metadata fixtures do not establish actual age, byte deletion or deployment
+  operation. Remaining rollback boundaries and release requirements stay open.

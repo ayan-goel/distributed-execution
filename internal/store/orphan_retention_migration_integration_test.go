@@ -75,7 +75,13 @@ func TestOrphanRetentionMigrationPreservesLiveAuthorityAndSealedVersions(t *test
 	}
 	var saved OrphanUploadTombstone
 	if err := pool.QueryRow(ctx, `SELECT t.upload_id::text,u.object_key,COALESCE(t.protected_version,''),t.retention_seconds,t.inactive_at,t.expires_at,t.created_at
-        FROM orphan_upload_tombstones t JOIN artifact_uploads u USING(upload_id)`).Scan(&saved.UploadID, &saved.ObjectKey, &saved.ProtectedVersion, &saved.RetentionSeconds, &saved.InactiveAt, &saved.ExpiresAt, &saved.CreatedAt); err != nil || saved != sealed[0] {
+        FROM orphan_upload_tombstones t JOIN artifact_uploads u USING(upload_id)`).Scan(&saved.UploadID, &saved.ObjectKey, &saved.ProtectedVersion, &saved.RetentionSeconds, &saved.InactiveAt, &saved.ExpiresAt, &saved.CreatedAt); err != nil {
+		t.Fatal(err)
+	}
+	// Migration preserves instants independently of raw decoder zones. The store
+	// response's UTC representation is verified by the dedicated timestamp gate.
+	want := sealed[0]
+	if saved.UploadID != want.UploadID || saved.ObjectKey != want.ObjectKey || saved.ProtectedVersion != want.ProtectedVersion || saved.RetentionSeconds != want.RetentionSeconds || !saved.InactiveAt.Equal(want.InactiveAt) || !saved.ExpiresAt.Equal(want.ExpiresAt) || !saved.CreatedAt.Equal(want.CreatedAt) {
 		t.Fatal("migration replay lost sealed authority", saved, err)
 	}
 	var version string

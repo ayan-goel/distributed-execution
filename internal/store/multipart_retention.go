@@ -60,6 +60,8 @@ func TombstoneAbandonedMultipartUploads(ctx context.Context, pool *pgxpool.Pool,
 			rows.Close()
 			return nil, err
 		}
+		// Cleanup authority keeps the same instants regardless of the decoder zone.
+		t.InactiveAt, t.ExpiresAt, t.CreatedAt = t.InactiveAt.UTC(), t.ExpiresAt.UTC(), t.CreatedAt.UTC()
 		tombstones = append(tombstones, t)
 	}
 	err = rows.Err()

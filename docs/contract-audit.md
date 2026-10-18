@@ -202,7 +202,9 @@ The following independently exercised paths extend that evidence:
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest
    attempts, lease history, log metadata, both queue-history reads and nullable
-   dataset-deletion responses before/after cleanup. Wider transaction/evidence
+   dataset-deletion responses before/after cleanup, artifact/orphan/version/
+   multipart/dataset-upload retention clocks and fresh/replayed metadata expiry.
+   Wider transaction/evidence
    reconciliation remains open.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map

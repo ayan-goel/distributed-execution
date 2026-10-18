@@ -65,6 +65,9 @@ func TombstoneDatasetOrphanUploads(ctx context.Context, pool *pgxpool.Pool, proj
 			rows.Close()
 			return nil, err
 		}
+		// Normalize representation without changing the frozen eligibility or grace.
+		t.InactiveAt, t.ExpiresAt = t.InactiveAt.UTC(), t.ExpiresAt.UTC()
+		t.CreatedAt, t.CleanupAfter = t.CreatedAt.UTC(), t.CleanupAfter.UTC()
 		tombstones = append(tombstones, t)
 	}
 	err = rows.Err()
