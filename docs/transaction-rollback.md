@@ -1005,6 +1005,34 @@ claimed. Evidence:
 `.local/verification/r06-orphan-retention-{fixture-regression,fixture-green,rollback-initial,rollback-green,rollback-final,rollback-reviewed,scope-control-final,fault-control-final,vet-final,lint-final}.log`
 and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
 
+## Orphan version tombstones
+
+`TestOrphanVersionsRollBackEachInsertAndDeferredCommit` faults both exact-version
+INSERT occurrences and deferred Commit for verified and unverified upload owners
+(six cases). Each baseline retains a version for every sealed upload. Requests
+contain two new versions, a duplicate, an existing same-owner version and, for the
+verified owner, its protected version. The complete independent pending schema
+permits only the two new rows for the selected owner, fresh UTC DB-window clocks
+and null deletion/attempt receipts. All prior versions, upload seals, active work,
+project history and other metadata remain strict.
+
+Exact errors expose no cleanup targets and restore every row. Recovery returns
+the exact ordered upload/key/version/UTC identities; reversed replay returns no
+new targets and changes no rows. Explicit non-UTC decoding and UTC fault snapshots
+separate response representation from schema serialization. The initial oracle
+omitted the later `last_attempt_at` column; adding its required null expectation
+made all six cases pass in 3.63 seconds.
+
+An owner-scope overlay limited to the new-version operation fails on unexpected
+other-owner pending rows; disabling the commit fault exposes accepted targets and
+fails. The initial broad overlay failed during baseline seeding and was narrowed
+before this pending-row check. Fresh-context review found no remaining substantive issues; cross-model review
+was skipped in this autonomous run. Tagged vet/lint pass. Existing affected
+retention/cleanup and native gates are reused for this test-only addition. These
+metadata declarations do not establish stored bytes or physical deletion.
+Evidence: `.local/verification/r06-orphan-version-{rollback-initial,rollback-green,owner-control,owner-control-final,fault-control,vet,lint}.log`
+and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1042,13 +1070,14 @@ at every write. The next bounded gaps are visible in the current source:
 | Artifact retention | each expired artifact INSERT, commit | All ten occurrences across success/failure explicitly faulted; complete pending/rollback rows, frozen outcome policy/expiry, exact UTC immutable targets, unrelated eligible project preservation, recovery and inert repeat sealing checked |
 | Artifact deletion acknowledgements | each confirmed exact-version receipt UPDATE, implicit commit | All eight occurrences explicitly faulted; complete pending schemas, rollback of only the current receipt, preservation of earlier commits, exact partial progress and metadata callback replay/recovery checked |
 | Orphan upload retention | each upload seal INSERT, commit | All seven occurrences explicitly faulted; full pending/rollback schemas, independent verified/null exclusion, short-policy floor, exact UTC recovery, live upload/foreign candidate preservation and inert repeat sealing checked |
+| Orphan version tombstones | each discovered version INSERT, commit | All six occurrences with verified/null owner exclusions explicitly faulted; full pending/rollback schemas, preserved same/other-owner records, deduplicated/protected filtering, exact UTC recovery and inert reordered replay checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Version/multipart/dataset tombstones; cleanup page/progress and non-artifact deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Multipart/dataset tombstones; cleanup page/progress and non-artifact deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains

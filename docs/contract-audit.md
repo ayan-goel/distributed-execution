@@ -200,7 +200,10 @@ The following independently exercised paths extend that evidence:
    [Orphan upload retention](transaction-rollback.md#orphan-upload-retention-tombstones)
    passes seven seal/commit faults with exact exclusions, short-policy floor,
    live-upload/foreign-candidate preservation and deterministic UTC recovery.
-   Remaining version/multipart/dataset tombstone, cleanup/metadata coverage and final
+   [Orphan version tombstones](transaction-rollback.md#orphan-version-tombstones)
+   pass six INSERT/commit faults with protected/null exclusions, complete schemas,
+   preserved prior owner records and exact recovery/reordered replay.
+   Remaining multipart/dataset tombstone, cleanup/metadata coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest

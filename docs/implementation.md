@@ -7582,3 +7582,25 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/r06-orphan-retention-{fixture-regression,fixture-green,rollback-initial,rollback-green,rollback-final,rollback-reviewed,scope-control-final,fault-control-final,vet-final,lint-final}.log`.
   Version/multipart/dataset tombstones, other cleanup receipts/progress, metadata
   expiry/compaction and final reconciliation continue to keep R06/release open.
+
+### R06am — Orphan exact-version tombstone rollback (2026-10-18)
+
+- Added six public version INSERT/deferred-Commit faults with verified protected
+  and unverified null-exclusion owners. Every sealed upload already has a retained
+  version. Duplicate/reordered requests include the existing and protected versions;
+  independent full schemas permit only two new exact-version rows for one owner,
+  DB-window UTC creation times and null deletion/attempt receipts.
+- Exact failures expose no targets and restore every row; recovery preserves all
+  prior receipts/seals/live work and returns exact ordered owner/key/version/clock
+  identities. Reversed replay is inert. The initial oracle omitted `last_attempt_at`;
+  adding its explicit null expectation made all six cases pass in 3.63 seconds.
+- A narrowed owner-scope overlay fails on unexpected other-owner pending rows;
+  the initial broad control failed during baseline setup. Suppressing the commit
+  fault fails for exposing accepted targets. Fresh-context review found no
+  remaining substantive issues. Cross-model review
+  was skipped autonomously. Tagged vet/lint pass; prior affected retention/cleanup
+  and full native evidence from R06ak is reused because only integration tests
+  changed. Metadata callbacks/declarations do not establish byte deletion.
+  Evidence: `.local/verification/r06-orphan-version-{rollback-initial,rollback-green,owner-control,owner-control-final,fault-control,vet,lint}.log`.
+  Multipart/dataset tombstones, other cleanup receipts/progress, metadata expiry/
+  compaction and final reconciliation still keep R06 and the full release open.
