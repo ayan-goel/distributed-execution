@@ -67,7 +67,9 @@ also verifies permanent classification, quarantined capacity and replacement cle
 before readiness. The dedicated control-only partition and
 [repeated live cancellation with capacity reuse](independent-workers.md#repeated-live-cancellation-and-capacity-reuse)
 also pass. [Bounded noisy logs and actual ENOSPC spooling](runtime-failures.md#full-disk-during-noisy-log-capture)
-pass on the strict VM; startup failure remains open. Existing tests on one Docker Desktop daemon can be reused
+pass on the strict VM. [Actual created-container start rejection](runtime-failures.md#dedicated-strict-linux-rejected-start)
+also passes with physical absence before failure acceptance, no invented exit,
+and released strict capacity. Existing tests on one Docker Desktop daemon can be reused
 as fixtures, but cannot close that deployment-specific gate.
 Dedicated same-worker restart and old-worker return after reassignment both prove
 physical cleanup before readiness; remaining dependency/runtime faults stay open.

@@ -70,6 +70,12 @@ case "$action" in
             sleep 0.1
         done
         ;;
+    runtime-proxy-status)
+        file="$root/runtime-proxy-state.json"
+        test -f "$file" && test ! -L "$file" && test "$(stat -c %u "$file")" = 0
+        test "$(stat -c %s "$file")" -le 1024
+        cat "$file"
+        ;;
     runtime-proxy-stop)
         if test -f "$root/runtime-proxy.pid"; then
             pid=$(cat "$root/runtime-proxy.pid")

@@ -211,5 +211,35 @@ The initial actual run failed with a missing-proxy transport error. After wiring
 the helper, the race-enabled baseline passed on 2026-10-18 in 4.99 seconds. Tagged
 vet, shell syntax, formatting, diff checks and `make test lint smoke` passed.
 Evidence: `.local/verification/linux-vm-runtime-proxy-{red,green,vet,repository}.log`.
-This qualifies transparent real-Docker forwarding only; lost create replies and
-rejected starts on this strict VM remain separate open gates.
+This qualifies transparent real-Docker forwarding only. The rejected-start gate
+below adds one explicit fault; lost create replies remain separate work.
+
+## Dedicated strict Linux rejected start
+
+`TestIndependentLinuxWorkerRejectsRuntimeStart` forwards creation to the real VM
+daemon, records its successful HTTP 201 response and actual container ID, then
+rejects only that container's start with HTTP 503. No start request reaches Docker.
+The proxy requires this fixture's worker/attempt labels and deterministic name;
+foreign, malformed, oversized or unsupported fault requests cannot reach Docker.
+Counter snapshots are atomic and contain no command, configuration or log data.
+
+Before forwarding completion to production acceptance, independent Docker inventory
+must show no enrolled container, while the prepared quota workspace remains and
+no workload output exists. The worker reports stopped `RUNTIME_UNAVAILABLE` with
+no exit code, outputs or complete-log claim. The CLI's JSON wait returns FAILED
+with exit status 1. SQL verifies one STARTING report, one attempt/completion, no
+upload or accepted canonical result, strict capabilities and released capacity;
+physical quota-workspace removal must also finish.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerRejectsRuntimeStart$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The red transparent-proxy run did not inject a failure. The final actual race
+gate passed on 2026-10-18 in 1.44 seconds; transparent execution/upgraded attachment
+also passed in 5.06 seconds. Ownership/size/mode guard tests, tagged vet, shell
+syntax, format/diff checks and `make test lint smoke` passed. Evidence:
+`.local/verification/linux-vm-runtime-start-{red,final,guards,vet,repository}.log`.
+This verifies explicit pre-start rejection and physical absence before acceptance,
+not a lost successful start response or retry execution for this one-attempt job.

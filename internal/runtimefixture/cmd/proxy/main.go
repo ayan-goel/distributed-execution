@@ -61,7 +61,11 @@ func serve(root string) error {
 	proxy.Transport = transport
 	proxy.ErrorLog = log.New(io.Discard, "", 0)
 	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, _ error) { w.WriteHeader(http.StatusServiceUnavailable) }
-	server := &http.Server{Handler: proxy, ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 64 << 10, ErrorLog: log.New(io.Discard, "", 0)}
+	handler, err := configureRuntimeFaults(proxy, root)
+	if err != nil {
+		return err
+	}
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 5 * time.Second, MaxHeaderBytes: 64 << 10, ErrorLog: log.New(io.Discard, "", 0)}
 	// Readiness follows binding and permissions. The root is exclusive; stale
 	// evidence must fail startup instead of authorizing a second proxy process.
 	ready, err := os.OpenFile(filepath.Join(root, "runtime-proxy-ready"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)

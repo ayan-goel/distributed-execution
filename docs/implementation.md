@@ -6233,3 +6233,29 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   This qualifies the real-daemon injection fixture, not the still-open lost-create
   or rejected-start deployment faults. No production execution/protocol behavior
   changed; the helper lives under internal test tooling.
+
+### R05n.2 — Actual created container, rejected start and pre-acceptance absence (2026-10-18)
+
+- Added explicit pass/reject-start modes to the private runtime fixture. Before
+  forwarding a bounded create body, it requires this worker's labels and exact
+  deterministic container name. It records an actual daemon HTTP 201 and Docker
+  ID, then rejects only a matching start. Atomic snapshots record counters/ID
+  without workload configuration, secrets or logs. Unknown modes fail startup.
+- Actual VM observation before completion acceptance requires no enrolled Docker
+  container, a still-prepared quota workspace and no output. The real worker seals
+  RUNTIME_UNAVAILABLE, stopped=true, no exit/outputs and incomplete logs. CLI wait
+  correctly renders FAILED and exits 1; its success-only test wrapper was replaced
+  with an explicit expected-exit assertion. Production CLI behavior is unchanged.
+- SQL verifies one STARTING report, one attempt/completion, no uploads/canonical
+  result, strict capability and released reservation; physical workspace cleanup
+  finishes. The red transparent-proxy run missed the required failure. Final race
+  gates passed: rejected start 1.44 seconds, transparent execution/attachment 5.06
+  seconds. Guard tests reject foreign worker/name, malformed attempt, oversized
+  create and unknown mode before daemon mutation. Tagged vet, shell syntax,
+  formatting, diff checks and `make test lint smoke` passed.
+- Review covered actual creation versus rejected start, bounded ownership checks,
+  unchanged real daemon replies, atomic evidence, no fabricated execution, failed
+  CLI semantics and physical absence before capacity release. Evidence:
+  `.local/verification/linux-vm-runtime-start-{red,final,guards,vet,repository}.log`.
+  No production execution/protocol code changed. This closes dedicated startup
+  rejection; lost create/start responses and remaining R05/release audits are open.
