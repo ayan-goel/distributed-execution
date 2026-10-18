@@ -16,9 +16,7 @@ import (
 
 	"dispatch.local/dispatch/internal/spec"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -424,31 +422,7 @@ func TestTakeoverFencingRollsBackEachWriteAndDeferredCommit(t *testing.T) {
 func TestReaperEmitsUTCRetryEligibility(t *testing.T) {
 	pool, worker, registration := readyAcquisitionWorker(t)
 	ctx := context.Background()
-	config := pool.Config()
-	previous := config.AfterConnect
-	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
-		if previous != nil {
-			if err := previous(ctx, conn); err != nil {
-				return err
-			}
-		}
-		// Force a non-UTC decode without changing process-global time.Local.
-		// The regression must also catch the bug on hosts and CI that use UTC.
-		conn.TypeMap().RegisterType(&pgtype.Type{Name: "timestamptz", OID: pgtype.TimestamptzOID, Codec: &pgtype.TimestamptzCodec{ScanLocation: time.FixedZone("fixture", -4*60*60)}})
-		return nil
-	}
-	reaperPool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer reaperPool.Close()
-	var decoded time.Time
-	if err := reaperPool.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&decoded); err != nil {
-		t.Fatal(err)
-	}
-	if _, offset := decoded.Zone(); offset != -4*60*60 {
-		t.Fatal("UTC regression fixture did not exercise a non-UTC decode", decoded)
-	}
+	reaperPool := nonUTCFixturePool(t, pool)
 	job := queueAcquisitionJob(t, pool, nil)
 	work := acquireSchedulerJob(t, pool, worker, registration.SessionID, job.ID)
 	// Accelerate only fixture expiry to exercise the real reaper without a wait.

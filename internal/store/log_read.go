@@ -91,6 +91,7 @@ func ListLogSegments(ctx context.Context, pool *pgxpool.Pool, projectID, attempt
 			return LogSegmentPage{}, err
 		}
 		segment.Stream, segment.FirstSequence, segment.LastSequence = stream, uint64(first), uint64(last)
+		segment.RegisteredAt = segment.RegisteredAt.UTC()
 		page.Segments = append(page.Segments, segment)
 	}
 	if err := rows.Err(); err != nil {

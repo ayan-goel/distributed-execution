@@ -63,7 +63,7 @@ func GetJob(ctx context.Context, pool *pgxpool.Pool, projectID, id string) (JobR
 	if expired {
 		return JobRecord{}, ErrMetadataExpired
 	}
-	if err = json.Unmarshal(history, &diagnostics.Observations); err != nil {
+	if diagnostics.Observations, err = decodeQueueBlockerHistory(history); err != nil {
 		return JobRecord{}, err
 	}
 	diagnostics.AsOf = diagnostics.AsOf.UTC()

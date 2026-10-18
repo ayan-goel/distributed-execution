@@ -182,7 +182,8 @@ func appendPhaseEvent(ctx context.Context, tx pgx.Tx, r PhaseReport, from string
 	if err := tx.QueryRow(ctx, "UPDATE jobs SET event_sequence=event_sequence+1 WHERE id=$1 RETURNING event_sequence", r.Authority.JobID).Scan(&sequence); err != nil {
 		return err
 	}
-	body, err := json.Marshal(map[string]any{"previousState": from, "state": r.Phase, "phaseDeadline": deadline, "containerId": r.ContainerID, "exitCode": r.ExitCode})
+	// Database decoding can retain the host zone; event JSON must use UTC.
+	body, err := json.Marshal(map[string]any{"previousState": from, "state": r.Phase, "phaseDeadline": deadline.UTC(), "containerId": r.ContainerID, "exitCode": r.ExitCode})
 	if err != nil {
 		return err
 	}

@@ -90,7 +90,18 @@ func GetQueueBlockers(ctx context.Context, pool *pgxpool.Pool, projectID, jobID 
 	if err != nil {
 		return nil, err
 	}
+	return decodeQueueBlockerHistory(body)
+}
+
+func decodeQueueBlockerHistory(body []byte) ([]QueueBlocker, error) {
 	var history []QueueBlocker
-	err = json.Unmarshal(body, &history)
-	return history, err
+	if err := json.Unmarshal(body, &history); err != nil {
+		return nil, err
+	}
+	// PostgreSQL JSON uses the connection timezone. Normalize at both read paths
+	// so database settings cannot change the public UTC timestamp contract.
+	for i := range history {
+		history[i].ObservedAt = history[i].ObservedAt.UTC()
+	}
+	return history, nil
 }

@@ -7027,3 +7027,28 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   and sweep fail-fast write inventories, wider UTC serialization and final evidence
   reconciliation remain open. Physical cleanup/storage have separate gates;
   R06 and the full v0.1 release remain active.
+
+### R06s — UTC event, manifest and metadata serialization (2026-10-18)
+
+- Added five deterministic PostgreSQL regressions covering phase events,
+  completion retry events/current and historical manifest attempts, lease grants/
+  persisted history/replay, log catalog time and both queue-history reads. A shared
+  isolated-pool helper forces non-UTC Go decoding and database JSON formatting,
+  preserving the original connection hook and avoiding global timezone changes.
+- All five failed on local-offset representations under TZ=UTC before the fix.
+  Normalized only output/read boundaries, preserving instants, decisions, nullable
+  values and existing immutable JSON. New successful manifests include UTC history
+  from a real prior failed attempt; replay leaves saved evidence unchanged.
+- The initial six-test gate, including the earlier reaper regression using the
+  shared helper, passed in 3.170 seconds. Affected phase/completion/lease/log/queue/
+  takeover race suites passed under America/New_York in 46.437 seconds. Repository
+  test/lint/smoke passed. Review found a self-referential lease clock assertion;
+  independent DB request bounds and exact persisted clock/grant duration replaced
+  it. The strengthened UTC-host gate passed in 3.056 seconds, and reconciled review
+  found no remaining substantive issues. Cross-model review was skipped in this
+  autonomous run. Evidence:
+  `.local/verification/r06-utc-serialization-{red,green,regressions,reviewed,repository}.log`.
+- Added the timestamp contract/evidence map and updated the contract audit. Existing
+  saved manifests/events are not migrated. Nullable dataset-deletion response time
+  still needs its regression; remaining transaction/evidence work keeps R06 and
+  the full release active.

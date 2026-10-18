@@ -225,7 +225,8 @@ func CompleteAttempt(ctx context.Context, pool *pgxpool.Pool, id WorkerIdentity,
 	if err = tx.QueryRow(ctx, `UPDATE jobs SET state=$2,current_attempt_id=NULL,accepted_attempt_id=$3,accepted_manifest=$4::jsonb,next_eligible_at=$5,event_sequence=event_sequence+1 WHERE id=$1 RETURNING event_sequence`, r.Authority.JobID, jobState, acceptedID, acceptedManifest, nextEligible).Scan(&sequence); err != nil {
 		return CompletionResult{}, err
 	}
-	event, _ := json.Marshal(map[string]any{"completionId": r.CompletionID, "state": state, "nextState": jobState, "reason": r.Reason, "cleanupPending": !r.Stopped, "nextEligibleAt": nextEligible})
+	// Normalize the representation without changing retry eligibility or authority.
+	event, _ := json.Marshal(map[string]any{"completionId": r.CompletionID, "state": state, "nextState": jobState, "reason": r.Reason, "cleanupPending": !r.Stopped, "nextEligibleAt": nextEligible.UTC()})
 	if _, err = tx.Exec(ctx, "INSERT INTO job_events(job_id,sequence,attempt_id,type,payload) VALUES($1,$2,$3,'ATTEMPT_COMPLETED',$4)", r.Authority.JobID, sequence, r.Authority.AttemptID, event); err != nil {
 		return CompletionResult{}, err
 	}
@@ -377,6 +378,13 @@ func completionManifest(ctx context.Context, tx pgx.Tx, r CompletionRequest, p c
 			a.Reason = &r.Reason
 			a.ExitCode = r.ExitCode
 			a.FinishedAt = &now
+		}
+		// Historical and current attempt times share the manifest's UTC contract,
+		// regardless of the database decoder's host-dependent location.
+		a.CreatedAt = a.CreatedAt.UTC()
+		if a.FinishedAt != nil {
+			utc := a.FinishedAt.UTC()
+			a.FinishedAt = &utc
 		}
 		m.Attempts = append(m.Attempts, a)
 	}

@@ -260,6 +260,11 @@ func RenewLeases(ctx context.Context, pool *pgxpool.Pool, id WorkerIdentity, r L
 			g.LeaseExpiresAt = time.Time{}
 			g.PhaseDeadline = time.Time{}
 		}
+		// Fresh clocks, persisted replay bounds and decoded phase times can have
+		// different locations. Canonical UTC preserves their instants and ordering.
+		g.ServerTime = g.ServerTime.UTC()
+		g.LeaseExpiresAt = g.LeaseExpiresAt.UTC()
+		g.PhaseDeadline = g.PhaseDeadline.UTC()
 		grants = append(grants, g)
 	}
 	if !replay {

@@ -1,0 +1,52 @@
+# UTC timestamp serialization
+
+Spec §6 requires UTC server timestamps and database-clock lease comparisons.
+PostgreSQL stores timestamp instants, but Go decoding can attach the host's local
+zone, and PostgreSQL JSON formatting can use the connection timezone. Explicit
+normalization at serialization/read boundaries preserves the instant while
+removing that deployment-dependent representation.
+
+## Verified output paths
+
+| Path | UTC boundary and evidence |
+| --- | --- |
+| Takeover/reaper retry events | `fenceLostAttempt` normalizes its clock; [takeover rollback and deterministic reaper regression](transaction-rollback.md#approved-takeover-fencing) |
+| Phase events | `appendPhaseEvent` serializes `phaseDeadline.UTC()`; STARTING, RUNNING and FINALIZING cases compare the event to the persisted deadline |
+| Completion events/manifests | UTC retry eligibility and current/historical attempt creation/finish times; a real failed attempt followed by successful generation 2 checks both histories and unchanged saved manifests/replay |
+| Lease grants/history | Fresh and replay grants normalize all three times after authority decisions; independent DB-clock request bounds, exact lease duration, persisted bounds and immutable replay history are checked |
+| Log catalog reads | `registeredAt` is normalized before leaving the store; the exact persisted instant and unchanged database snapshot are checked |
+| Queue diagnostics | Both job inspection and direct history use one decoder that normalizes `observedAt`; the test exercises PostgreSQL JSON under a non-UTC connection timezone and preserves stored rows |
+
+These conversions do not change retry delays, lease/phase comparisons, capacity,
+outcomes or stored timestamp instants. Already accepted manifest/event JSON is not
+rewritten: its saved replay evidence remains immutable. Historical local-offset
+JSON can therefore remain in existing records. New manifests normalize attempt
+history when they are constructed.
+
+## Reproduction
+
+`nonUTCFixturePool` clones an isolated test pool, preserves its existing connection
+hook, configures an explicit fixed-offset timestamp decoder and a non-UTC database
+timezone, and verifies both preconditions. It changes no process-global timezone
+or original fixture connections. Thus the regression works on UTC hosts too.
+
+```sh
+TZ=UTC sh scripts/test-store.sh .tools/go/bin/go test -race -tags integration \
+  -run '^(TestPhaseEventJSONUsesUTC|TestCompletionJSONUsesUTCWithHistoricalAttempts|TestLeaseHistoryJSONUsesUTC|TestLogCatalogJSONUsesUTC|TestQueueHistoryJSONUsesUTC|TestReaperEmitsUTCRetryEligibility)$' \
+  -count=1 -v -timeout 3m ./internal/store
+```
+
+All five new paths failed before normalization. After the fix, the UTC-host gate
+passed, the affected phase/completion/lease/log/queue/takeover race suites passed
+under America/New_York, and repository tests/lint/smoke passed. Review prompted
+independent request-clock bounds for lease ServerTime; the strengthened gate and
+reconciled review passed. Cross-model review was skipped in this autonomous run.
+Local evidence: `.local/verification/r06-utc-serialization-{red,green,regressions,reviewed,repository}.log`.
+
+## Remaining audit
+
+The nullable dataset-removal `deletedAt` response still needs a non-UTC regression
+and normalization audit. The existing UTC conversions on job/list/sweep/attempt/
+worker/event envelopes and signed-link expiry have been inspected, but this slice
+does not claim a deployed HTTP/mTLS run for every timestamp field. Wider contract
+and write-boundary reconciliation still keep R06 open.
