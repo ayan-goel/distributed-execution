@@ -168,6 +168,34 @@ A test-only overlay disabling the claim fault fails for the expected missing-
 boundary reason. Fault installation requires the isolated schema. These are
 database metadata checks; physical worker execution has separate runtime gates.
 
+## Lease renewal
+
+`TestLeaseRenewalRollsBackEachWriteAndDeferredCommit` explicitly faults the request
+claim, each of two lease updates, response-history update and deferred commit.
+Each exception must expose one pending claim, the expected updated-lease prefix
+in request order, and an empty or complete response as appropriate. No grants may
+escape alongside the error. Every application row must survive the failed call.
+
+The fixture first renews three real assignments to seed prior replay history.
+The new batch includes only two, in reversed order; the third active attempt,
+all phase deadlines, ownership, capacity and unrelated rows remain unchanged.
+Recovery with the same request must return ordered authorities, exactly 30 seconds
+from a database-bounded server timestamp, the unchanged phase deadlines, and
+matching committed expiry/history. History identity and creation time are checked;
+the prior history remains byte-identical.
+
+Reordered replay returns the caller's order and original grant bounds while its
+fresh `ServerTime` is checked against that replay's request window. Neither replay
+nor a conflicting generation may change stored rows. Fault installation requires
+the isolated schema. A fresh-context review found no substantive issues.
+
+Evidence: `.local/verification/r06-lease-rollback-{initial,final,control,lint}.log`.
+The full lease race suite includes concurrent replay/overlapping batches, scheduler
+independence, session takeover, expiry/rejection, mixed decisions and fresh-time
+checks. A test-only overlay disabling the claim fault fails for the intended
+missing-boundary reason. This gate checks database metadata, not worker/network
+deadline enforcement.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -180,6 +208,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Single-job admission | key, job, each input, event, commit | All six write/commit occurrences in a two-input fixture explicitly faulted; full-row rollback, same-key recovery, exact replay and conflicting replay checked |
 | Cancellation | job intent/state, event, audit, commit | All four boundaries explicitly faulted in QUEUED/RETRY_WAIT/ACTIVE (12 cases); full-row rollback, stable history/capacity, timestamp-bounded recovery and repeat intent checked |
 | Phase reports | request claim, attempt state/deadline, job sequence, event, commit | All five boundaries explicitly faulted on four forward paths; claim/commit on three same-phase paths (26 cases), full-row rollback and evidence-bound recovery/replay checked |
+| Lease renewal | request claim, each eligible lease, response history, commit | All five occurrences explicitly faulted in a two-lease batch; full-row rollback, 30-second grants, prior history/unrelated attempt preservation, reordered replay and conflicting replay checked |
 
 Other core operations have named event/history/manifest rollback tests in the
 [contract audit](contract-audit.md), but their exact write inventories also require

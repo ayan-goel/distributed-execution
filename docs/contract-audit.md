@@ -90,7 +90,7 @@ provisioned verified certificate on each call, including live revocation.
 | `AcquireWork` | one durable assignment or no-work result; replay never renews; current concurrent acquisition, no-work and nonrevival tests |
 | `ListAssignments` | bounded scoped pages with remaining authority, no implicit lease renewal; [inventory store tests](../internal/store/assignments_integration_test.go) and golden page round-trip |
 | `ReportPhase` | monotonic evidence-bound phase transitions, stable event ID and unchanged lease; current lifecycle/deadline tests and [26 write/commit rollback cases](transaction-rollback.md#phase-reports) |
-| `RenewLeases` | independent ordered per-item decisions; current mixed-decision store test and [wire-boundary tests](../internal/workerapi/leases_test.go); service restart/replay verified over mTLS |
+| `RenewLeases` | independent ordered per-item decisions; [five write/commit rollback cases](transaction-rollback.md#lease-renewal), current mixed-decision store test and [wire-boundary tests](../internal/workerapi/leases_test.go); service restart/replay verified over mTLS |
 | `CreateUpload` | immutable declaration, attempt-specific capability and live authority recheck; current declaration rollback plus recorded [upload gates](artifact-uploads.md) |
 | `GrantUploadPart` | immutable part size/hash binding, scoped multipart grant and replay; recorded [multipart gates](multipart-uploads.md) |
 | `FinalizeUpload` | exact immutable verified version, authority rechecked after storage I/O; current event-failure rollback plus recorded [verification gates](verified-artifacts.md) |
@@ -139,7 +139,9 @@ The following independently exercised paths extend that evidence:
    write/commit boundaries from QUEUED/RETRY_WAIT/ACTIVE (12 cases).
    [Phase reports](transaction-rollback.md#phase-reports) now pass 26 cases across
    forward and same-phase paths, including deadline/lease preservation and
-   evidence-bound recovery/replay. The other core-operation inventories remain open.
+   evidence-bound recovery/replay. [Lease renewal](transaction-rollback.md#lease-renewal)
+   passes all five occurrences in a two-lease batch with exact grant/history recovery
+   and reordered replay. The other core-operation inventories remain open.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.

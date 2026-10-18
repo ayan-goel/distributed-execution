@@ -6802,3 +6802,30 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   both cancellation and phases. Production behavior did not change. Updated the
   rollback inventory and contract audit. These metadata gates do not prove physical
   execution or close the remaining core-operation inventories and R06 reconciliation.
+
+### R06k — Lease-renewal batch write/commit rollback (2026-10-18)
+
+- Added five PostgreSQL faults: request claim, both eligible lease updates,
+  response-history update and deferred Commit. Exception details show the expected
+  lease/response prefix; errors expose no grants and preserve every fixture-schema
+  application row. An earlier three-assignment renewal seeds real replay history;
+  the third active assignment remains outside the new two-lease batch.
+- Same-request recovery checks caller order, authority, exactly 30-second grants,
+  DB-bounded server time, unchanged phase deadlines, committed expiries and exact
+  response-history body/identity/time. Full-schema comparison permits only the
+  target lease expiries and one appended history row. Prior history, unrelated
+  authority, phase, capacity and immutable rows remain strict.
+- Reordered replay preserves original grant bounds with request-bounded fresh
+  ServerTime and no stored mutation; changed generation conflicts without grants
+  or mutation. Fresh-context review found no substantive issues. These are DB
+  metadata assertions, not worker/network deadline proof.
+- The initial five cases passed in 3.390 seconds. The complete lease-renewal race
+  suite passed in 5.926 seconds, covering overlapping/concurrent batches, takeover,
+  lock independence, expiry/rejections, mixed decisions and fresh-time behavior.
+  A test-only overlay disabling the claim fault fails for the intended missing-
+  boundary reason. Final lint passed; repository test/lint/smoke passed earlier in
+  this turn. This slice adds only integration tests and documentation. Evidence:
+  `.local/verification/r06-lease-rollback-{initial,final,control,lint}.log`.
+- Updated rollback scope/inventory and contract audit. Production behavior is
+  unchanged. The remaining operation inventories and final evidence reconciliation
+  keep R06 and the complete v0.1 release active.
