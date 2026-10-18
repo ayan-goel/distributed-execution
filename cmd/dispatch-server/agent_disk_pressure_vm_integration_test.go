@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -24,6 +25,10 @@ func TestIndependentLinuxWorkerDiskPressureStopsAdmissionAndRecovers(t *testing.
 
 func TestIndependentLinuxWorkerRejectsDisabledQuotaEnforcement(t *testing.T) {
 	testIndependentLinuxWorkerAdmissionRecovery(t, "quota-disable", "quota-restore", false, false)
+}
+
+func TestIndependentLinuxWorkerFullDiskStopsAdmissionAndRecovers(t *testing.T) {
+	testIndependentLinuxWorkerAdmissionRecovery(t, "pressure-full", "pressure-release", true, true)
 }
 
 func testIndependentLinuxWorkerAdmissionRecovery(t *testing.T, engage, release string, faultRuntimeHealthy, faultDiskPressure bool) {
@@ -62,6 +67,13 @@ func testIndependentLinuxWorkerAdmissionRecovery(t *testing.T, engage, release s
 		if err := json.Unmarshal(output, &flags); err != nil || !flags.Accounting || flags.Enforcement {
 			t.Fatal("quota fault did not disable enforcement while retaining accounting", err, string(output))
 		}
+	} else if engage == "pressure-full" {
+		var reason string
+		var available, blockSize, written int64
+		if n, err := fmt.Sscanf(string(output), "%s %d %d %d", &reason, &available, &blockSize, &written); err != nil || n != 4 || reason != "ENOSPC" || available != 0 || blockSize <= 0 || written <= 180<<20 || written > 256<<20 {
+			t.Fatal("bounded full-disk injection did not prove ENOSPC", err, string(output))
+		}
+		t.Logf("kernel ENOSPC after %d bytes; available blocks=%d block size=%d", written, available, blockSize)
 	}
 	if waitHealth(true) != session {
 		t.Fatal("disk pressure changed worker session identity")

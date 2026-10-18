@@ -5963,3 +5963,21 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/linux-vm-quota-loss-final{,-vet}.log`. R05 still requires
   remaining dependency/server outages, full-disk log/transfer failures and other
   named runtime cases; this closes the active enforcement-loss requirement.
+
+### R05j.1 — Real ENOSPC admission/recovery fixture (2026-10-18)
+
+- Extended only the verified owned-loop pressure injection with a fixed maximum
+  256 MiB write. It requires the kernel ENOSPC error and records available blocks,
+  block size and file length; it cannot continue filling a larger or unrelated
+  filesystem. Existing mount/backing-file, exclusive path and scoped removal
+  checks apply unchanged. VM root/Docker filesystems are not targeted.
+- The strict worker reports disk pressure/QUARANTINED; actual fresh authenticated
+  acquisitions leave the CLI job queued with no attempt or reservation. Removing
+  only the owned fill file restores same-session successful execution. Observed
+  ENOSPC at 236,793,856 bytes with zero available 1,024-byte blocks.
+- Red run established the missing full-disk operation. Actual race gates passed:
+  full ENOSPC 11.40 seconds, low-space regression 11.46 seconds. Tagged vet, shell
+  syntax, formatting and diff checks passed; review covered finite writes, actual
+  kernel evidence and scoped recovery. No production code or protocol changed.
+  Logs: `.local/verification/linux-vm-full-disk-{red,green,vet}.log`. ENOSPC during
+  active log spooling and input/output transfer failure handling remains open.

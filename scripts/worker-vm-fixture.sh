@@ -71,16 +71,27 @@ case "$action" in
         ids=$(docker ps -aq --filter "label=dev.dispatch.worker=$(cat "$root/worker-id")")
         test -z "$ids" && test ! -e "$root/fs/work/$attempt"
         ;;
-    pressure-fill|pressure-release)
+    pressure-fill|pressure-full|pressure-release)
         # Fault injection is confined to this disposable loop filesystem. A
-        # fixed 180 MiB allocation must never fill the VM root or Docker storage.
+        # bounded allocation must never fill the VM root or Docker storage.
         device=$(cat "$root/device")
         test "$(findmnt -n -o SOURCE --mountpoint "$root/fs")" = "$device"
         test "$(losetup -n -O BACK-FILE "$device")" = "$root/disk"
         file="$root/fs/work/.test-pressure"
-        if test "$action" = pressure-fill; then
+        if test "$action" != pressure-release; then
             test ! -e "$file" && test ! -L "$file"
-            dd if=/dev/zero of="$file" bs=1M count=180 conv=fsync status=none
+            if test "$action" = pressure-full; then
+                # Root must exhaust real blocks, including ext4's reserved space.
+                # Stop at 256 MiB even if this disposable mount is misconfigured.
+                if LC_ALL=C dd if=/dev/zero of="$file" bs=1M count=256 conv=fsync status=none 2>"$root/pressure-error"; then
+                    echo 'Bounded fixture write did not reach ENOSPC' >&2
+                    exit 1
+                fi
+                grep -F 'No space left on device' "$root/pressure-error" >/dev/null
+                printf 'ENOSPC %s %s\n' "$(stat -f -c '%a %S' "$root/fs")" "$(stat -c %s "$file")"
+            else
+                dd if=/dev/zero of="$file" bs=1M count=180 conv=fsync status=none
+            fi
         else
             test -f "$file" && test ! -L "$file" && test "$(stat -c %u "$file")" = 0
             rm -- "$file"

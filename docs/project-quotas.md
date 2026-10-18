@@ -228,6 +228,16 @@ The race-enabled case passed on 2026-10-18 in 11.33 seconds. Evidence:
 admission/recovery, not ENOSPC during active log spooling or artifact transfers;
 those remain open in R05.
 
+`TestIndependentLinuxWorkerFullDiskStopsAdmissionAndRecovers` repeats that proof
+with actual ENOSPC. The injection writes at most 256 MiB on the same verified loop
+mount, requires the kernel's no-space error, and records zero available blocks.
+The observed write reached 236,793,856 bytes on the 1,024-byte-block filesystem.
+Fresh mTLS acquisitions still refuse work; removing only the owned file restores
+same-session execution. The race case passed in 11.40 seconds on 2026-10-18,
+alongside the low-space regression. Evidence:
+`.local/verification/linux-vm-full-disk-green.log`. This establishes full-disk
+idle admission/recovery; active log/transfer failure handling remains open.
+
 ## Live enforcement loss while idle
 
 `TestIndependentLinuxWorkerRejectsDisabledQuotaEnforcement` uses the same strict
