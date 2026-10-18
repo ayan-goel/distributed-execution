@@ -1033,6 +1033,29 @@ metadata declarations do not establish stored bytes or physical deletion.
 Evidence: `.local/verification/r06-orphan-version-{rollback-initial,rollback-green,owner-control,owner-control-final,fault-control,vet,lint}.log`
 and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
 
+## Multipart cleanup retention tombstones
+
+`TestMultipartRetentionRollsBackInsertAndDeferredCommit` faults INSERT and deferred
+Commit with bound and unbound multipart declarations (four cases). Each fixture
+has two terminal declarations; a public one-item batch seals the earlier UUID
+before the baseline, so an existing durable cleanup decision must remain unchanged.
+
+The independent complete pending schema permits only the remaining upload's seal,
+binding its exact key/initializer/backend (including null backend), default policy,
+finish-relative expiry and request-clock-bounded creation. Exact errors expose no
+abort targets and restore every row. Recovery returns the exact UTC identity and
+policy clocks; repeat sealing is inert. Broader active-work, project scoping,
+eligibility and policy concurrency remain covered by existing functional gates.
+These metadata checks claim no storage abort, uploaded bytes or actual fixture age.
+
+All four cases pass in 1.38 seconds. Replacing the returned initializer with a
+different canonical UUID fails exact recovery; suppressing the deferred fault
+fails for exposing accepted authority. Fresh-context review found no substantive
+issues; cross-model review was skipped autonomously. Tagged vet/lint pass; prior
+affected retention and full native evidence is reused for this test-only addition.
+Evidence: `.local/verification/r06-multipart-retention-{rollback-initial,identity-control,fault-control,vet,lint}.log`
+and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1071,13 +1094,14 @@ at every write. The next bounded gaps are visible in the current source:
 | Artifact deletion acknowledgements | each confirmed exact-version receipt UPDATE, implicit commit | All eight occurrences explicitly faulted; complete pending schemas, rollback of only the current receipt, preservation of earlier commits, exact partial progress and metadata callback replay/recovery checked |
 | Orphan upload retention | each upload seal INSERT, commit | All seven occurrences explicitly faulted; full pending/rollback schemas, independent verified/null exclusion, short-policy floor, exact UTC recovery, live upload/foreign candidate preservation and inert repeat sealing checked |
 | Orphan version tombstones | each discovered version INSERT, commit | All six occurrences with verified/null owner exclusions explicitly faulted; full pending/rollback schemas, preserved same/other-owner records, deduplicated/protected filtering, exact UTC recovery and inert reordered replay checked |
+| Multipart cleanup retention | seal INSERT, commit with bound/unbound binding | All four occurrences explicitly faulted; full pending/rollback schemas, immutable prior seal/binding preservation, exact backend/initializer/key and UTC policy-clock recovery, inert repeat checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Multipart/dataset tombstones; cleanup page/progress and non-artifact deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Dataset-upload tombstones; cleanup page/progress and non-artifact deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains

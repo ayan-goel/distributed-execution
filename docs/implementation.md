@@ -7604,3 +7604,21 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Evidence: `.local/verification/r06-orphan-version-{rollback-initial,rollback-green,owner-control,owner-control-final,fault-control,vet,lint}.log`.
   Multipart/dataset tombstones, other cleanup receipts/progress, metadata expiry/
   compaction and final reconciliation still keep R06 and the full release open.
+
+### R06an — Multipart cleanup retention rollback (2026-10-18)
+
+- Added four public seal INSERT/deferred-Commit faults for bound/unbound multipart
+  backends. A prior public one-item seal is preserved through every complete
+  pending/rollback/recovery schema. Independent expectations bind the remaining
+  upload's key, initializer, nullable backend, default86400 policy, finish-derived
+  expiry and UTC DB-window creation. Errors expose no abort authority; exact
+  recovery and inert repeat sealing pass.
+- All four cases passed in 1.38 seconds. An initializer identity overlay fails
+  recovered DTO checks; disabling the deferred fault fails for exposing accepted
+  targets. Fresh-context review found no substantive issues; cross-model review
+  was skipped autonomously. Tagged vet/lint pass. Broader eligibility/scoping/
+  concurrency and full native evidence from R06ak is reused for this test-only
+  addition. No actual age, byte upload/deletion or physical abort is claimed.
+  Evidence: `.local/verification/r06-multipart-retention-{rollback-initial,identity-control,fault-control,vet,lint}.log`.
+  Dataset-upload seals, remaining cleanup receipts/progress, metadata expiry/
+  compaction and final reconciliation still keep R06 and the release open.
