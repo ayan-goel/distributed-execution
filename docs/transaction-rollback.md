@@ -493,6 +493,43 @@ boundary reason. Fresh-context review found no substantive issues; cross-model
 review was skipped in this autonomous run. This closes this transaction's two
 boundaries, not declaration, backend binding, multipart completion or verification.
 
+## Multipart completion
+
+`TestMultipartCompletionRollsBackEachWriteAndDeferredCommit` exercises both
+transactions through the public `CompleteMultipartUpload`. Six faults cover the
+prepared intent INSERT/Commit, followed by stored-version UPDATE, job sequence,
+stored event and second Commit. Every exception must identify the intended
+table/operation, expose the exact complete pending schema prefix and return no
+result. The request hash independently encodes authority, ordered parts/ETags/
+checksums, upload identity and the optional expected object, without production
+field tags.
+
+A first-transaction failure must restore every row and never invoke storage.
+The callback independently checks that the complete prepared intent is already
+durable, with null version/time and DB-bounded creation. A later failure preserves
+exactly that intent and rolls back every tentative version/sequence/event write.
+Recovery repeats the controlled callback using unchanged upload/backend and part
+evidence, then stores one exact version/time and one matching event. It preserves
+leases, deadlines, capacity, attempt/job outcome and all other rows; recording
+storage completion does not create a verified artifact or canonical result.
+
+The fixture includes another prepared multipart upload, a verified log artifact,
+an unrelated live assignment and a queued job. These expose overbroad completion
+or job updates and protect prior history. Exact accepted replay must skip the
+callback and change no rows. A conflicting ETag must fail before the callback.
+This is a metadata/callback gate, not actual storage byte transfer. A callback may
+repeat after second-stage rollback; accepted version replay must not repeat it.
+
+The initial six cases passed; broader multipart/artifact/upload race suites and
+tagged vet/lint pass. Review prompted distinct active/queued jobs. A production
+overlay broadening the job UPDATE is rejected specifically by unexpected pending
+job rows; disabling the version fault is rejected for the missed boundary.
+Reconciled fresh-context review found no remaining substantive issues; cross-model
+review was skipped in this autonomous run. Evidence:
+`.local/verification/r06-multipart-completion-rollback-{initial,final,reviewed,control,vet-final,lint-final}.log`
+and `r06-multipart-sequence-isolation-control.log` in the same directory. The prior
+native repository gate remains applicable because only integration tests changed.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -516,7 +553,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Reaper and conditional loss outcomes | loss counters, attempt, reservation, job/event, conditional sweep fail-fast updates, worker readiness and commit | Classification/recovery tests exist and UTC retry-event regression passes; exact write/commit inventory across natural expiry and terminal/cancelled/sweep branches remains open |
 | Upload declaration and multipart binding | declaration, multipart identity, creation sequence/event, backend UPDATE, initialization sequence/event, commit | All 21 occurrences across single/multipart creation and new/existing-declaration binding explicitly faulted; exact complete prefixes, full rollback, independent hash/path/plan, authority/history preservation, recovery and replay/conflicts checked |
 | Multipart part grant | immutable checksum INSERT, commit | Both explicitly faulted with complete pending/rollback rows, preserved prior same/other-upload parts, exact recovery and inert/conflicting replay |
-| Multipart completion | prepared completion INSERT/commit; exact-version UPDATE, job sequence, stored event, commit | Existing intent/storage/event failure and replay/race tests; full write/commit inventory still requires reconciliation |
+| Multipart completion | prepared completion INSERT/commit; exact-version UPDATE, job sequence, stored event, commit | All six boundaries explicitly faulted through the public two-transaction operation; exact pending prefixes, retained prepared intent, complete rollback/recovery, immutable history/authority and callback-free accepted/conflicting replay checked |
 | Artifact verification | finalization intent INSERT/commit; verified artifact INSERT, job sequence/event, commit | Existing intent/storage/event failure and replay/race tests; full write/commit inventory still requires reconciliation |
 | Result completion | completion/each artifact-reference INSERT, counters, attempt, reservation, job, completion event, conditional fail-fast writes, commit | Existing event/manifest/counter failure and ordering/replay/race tests; full write/commit inventory still requires reconciliation |
 

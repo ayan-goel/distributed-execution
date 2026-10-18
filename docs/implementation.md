@@ -7121,3 +7121,31 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   artifact-verification and result-completion write gaps explicitly. This slice
   performs no actual object-store initialization, signing or byte transfer. R06
   and the entire v0.1 goal remain active.
+
+### R06w — Multipart completion's two-transaction rollback (2026-10-18)
+
+- Added six faults through public `CompleteMultipartUpload`: prepared intent
+  INSERT/Commit, then stored-version UPDATE, job sequence, event and second Commit.
+  Complete pending schemas match independent exact prefixes; first-stage errors
+  restore all rows and invoke no storage callback, while second-stage errors
+  preserve only the committed prepared intent and roll back every later write.
+- Hash expectations independently encode request/authority/part/object contracts.
+  Controlled callbacks check unchanged upload/backend/ordered parts and already
+  durable intent; recovery stores one exact version/time/event without changing
+  authority or creating an artifact/job result. Callback-free accepted replay and
+  conflicting part replay preserve all rows. No storage-byte transfer is claimed.
+- Review identified that same-job upload/artifact history could not expose an
+  overbroad sequence UPDATE. Added another live assignment and a queued job before
+  baseline. A production overlay broadening the job UPDATE now fails specifically
+  on changed unrelated pending jobs. Reconciled review found no remaining issues;
+  cross-model review was skipped in this autonomous run.
+- Initial six cases passed in 4.281 seconds. Broader multipart/artifact/upload race
+  suites passed in 18.968 seconds; strengthened post-review suite passed in 19.662
+  seconds. Disabling the version fault fails for the intended missed-boundary
+  reason. Tagged vet and lint pass; the prior native repository gate is reused
+  because only integration tests changed. Evidence:
+  `.local/verification/r06-multipart-completion-rollback-{initial,final,reviewed,control,vet-final,lint-final}.log`
+  and `.local/verification/r06-multipart-sequence-isolation-control.log`.
+- Updated transaction/contract inventory. Artifact verification, result completion
+  and conditional loss/fail-fast paths plus final evidence reconciliation keep
+  R06 and the full v0.1 release active.
