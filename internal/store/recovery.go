@@ -152,6 +152,9 @@ func recoverSession(ctx context.Context, tx pgx.Tx, identity WorkerIdentity, fro
 }
 
 func fenceLostAttempt(ctx context.Context, tx pgx.Tx, a recoveryAttempt, now time.Time) error {
+	// The timestamptz decoder can retain the host's local zone. Normalize before
+	// serializing retry events so takeover and reaping honor the UTC contract.
+	now = now.UTC()
 	var body []byte
 	var cancelled bool
 	var number int

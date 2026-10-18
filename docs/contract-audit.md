@@ -85,7 +85,7 @@ provisioned verified certificate on each call, including live revocation.
 
 | RPC | Contract / evidence |
 | --- | --- |
-| `RegisterWorker` | fixed protocol, provisioned capacities/capabilities, idempotent session and fenced takeover; [nine first-session/alias rollback cases](transaction-rollback.md#session-registration-and-aliases), current mTLS lifecycle and concurrent registration tests; takeover write inventory remains open |
+| `RegisterWorker` | fixed protocol, provisioned capacities/capabilities, idempotent session and fenced takeover; [nine first-session/alias](transaction-rollback.md#session-registration-and-aliases) and [20 approved live-takeover](transaction-rollback.md#approved-takeover-fencing) write/commit rollback cases, current mTLS lifecycle and concurrent registration tests; other loss-outcome branches remain open |
 | `Heartbeat` | monotonic report sequence, bounded inventory, readiness/stop/drain and cleanup; [11 cleanup/refresh write/commit rollback cases](transaction-rollback.md#heartbeat-cleanup-and-refresh), current mTLS lifecycle and inventory tests |
 | `AcquireWork` | one durable assignment or no-work result; replay never renews; [seven assignment](transaction-rollback.md#work-assignment), [four no-work](transaction-rollback.md#no-work-acquisition) and [13 diagnostic](transaction-rollback.md#acquisition-diagnostics) write/commit rollback cases, current concurrent acquisition and nonrevival tests |
 | `ListAssignments` | bounded scoped pages with remaining authority, no implicit lease renewal; [inventory store tests](../internal/store/assignments_integration_test.go) and golden page round-trip |
@@ -152,8 +152,13 @@ The following independently exercised paths extend that evidence:
    passes 11 cases with exact sequence/hash/readiness, preserved authority/history
    and expected audit presence/absence. [Operator approval](transaction-rollback.md#operator-takeover-approval)
    passes all three boundaries with exact pending authority-row preservation and
-   unused approval/audit recovery. Takeover fencing and the other core-operation
-   inventories remain open.
+   unused approval/audit recovery. [Approved live-session fencing](transaction-rollback.md#approved-takeover-fencing)
+   passes 20 cases for two retryable standalone jobs, preserving complete pending
+   prefixes, quarantined capacity, retry timing and old-session rejection.
+   Reaper/conditional loss outcomes, sweep fail-fast, upload/completion and the
+   remaining core-operation inventories still require reconciliation. The fencing
+   UTC fix has a deterministic non-UTC decoder regression; the wider server
+   timestamp serialization audit remains open.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.

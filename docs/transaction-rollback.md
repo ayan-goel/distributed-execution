@@ -366,6 +366,65 @@ the approval fault fails for the intended missing-boundary reason. Cross-model
 review was skipped in this autonomous run. Faults require the isolated schema;
 executing replacement/fencing and physical cleanup remain separate gates.
 
+## Approved takeover fencing
+
+`TestTakeoverFencingRollsBackEachWriteAndDeferredCommit` replaces an approved
+session with two unexpired ASSIGNED, retryable standalone jobs. Twenty faults
+cover each job's finished/retry lifecycle counter, attempt, reservation, job and
+loss event; old-session fence, approval consumption, fencing audit, replacement
+session, worker claims/readiness, registration alias, registration audit and
+deferred Commit. Counters exercise INSERT on the first job and UPSERT's UPDATE
+on the second. AFTER row triggers observe the complete statement's changes, so
+both counter rows are expected at either counter fault, consistent with
+[PostgreSQL 17 trigger semantics](https://www.postgresql.org/docs/17/sql-createtrigger.html).
+
+Each injected exception captures complete rows from every fixture-schema table.
+An independent model compares the exact pending prefix, preserving immutable
+fields, unrelated live work, existing history and an unrelated lifecycle counter.
+JSON numbers retain integer precision. Failure returns no replacement session and
+restores the entire original snapshot. Dynamic capture requires the disposable
+schema and quotes catalog identifiers.
+
+Same-request recovery marks both attempts LOST/WORKER_LOST, quarantines their
+reservations, schedules retries and creates generation 2 in REGISTERING with the
+submitted smaller capacity claims. Assertions check exact counter increments,
+event/approval/audit identity, registration hash and a shared database-bounded
+recovery clock. Retry eligibility must agree between event and persisted metadata,
+remain in the submitted equal-jitter interval and preserve the same attempt's
+delay across rollback/recovery at PostgreSQL microsecond precision. Exact replay,
+old-session registration/renewal and used-approval replay cannot change rows or
+revive authority. Quarantined capacity is not released by fencing.
+
+The UTC assertion exposed a production defect: the database timestamp decoder
+could preserve the host's local timezone in retry-event JSON, violating spec §6.
+`fenceLostAttempt` now normalizes its clock to UTC before deriving/serializing
+retry eligibility. This preserves the instant and serves both takeover and reaper.
+`TestReaperEmitsUTCRetryEligibility` uses a separate fixture pool with an explicit
+non-UTC timestamp decoder, verifies that precondition, accelerates only a fixture
+lease and invokes the real reaper. It catches removal of the fix even on a UTC
+host without changing process-global timezone state.
+
+```sh
+TZ=America/New_York sh scripts/test-store.sh .tools/go/bin/go test \
+  -race -tags integration \
+  -run '^(TestTakeoverFencingRollsBackEachWriteAndDeferredCommit|TestReaperEmitsUTCRetryEligibility)$' \
+  -count=1 -v -timeout 3m ./internal/store
+```
+
+Evidence: `.local/verification/r06-takeover-fencing-rollback-{green,final,utc-green,utc-host,repository,lint-final}.log`.
+Both takeover and reaper UTC assertions failed before the fix; the fixed suite
+passes under America/New_York and UTC. The test-only production overlay removing
+normalization fails the reaper regression under UTC
+(`r06-fencing-utc-regression-control.log`). Disabling a counter fault also fails
+for the intended missing-boundary reason (`r06-takeover-fencing-rollback-control-final.log`).
+Fresh-context reviews found no remaining substantive issues within this scope;
+cross-model review was skipped in this autonomous run.
+
+This covers approved live-session takeover with retryable standalone work.
+Natural-expiry, cancelled/exhausted/phase-timeout outcomes, sweep fail-fast writes
+and physical cleanup are separate paths. The wider server timestamp serialization
+audit and reaper's complete write inventory remain open.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -385,6 +444,8 @@ at every write. The next bounded gaps are visible in the current source:
 | New session and registration alias | session INSERT, worker capacity/readiness UPDATE, registration history INSERT, audit INSERT, commit; alias INSERT/commit on an existing session | All five first-session boundaries plus alias/commit while REGISTERING and READY explicitly faulted (nine cases); exact claims/hash/history recovery and inert/conflicting replay checked. Takeover fencing is separate |
 | Heartbeat and predecessor cleanup | each released reservation/attempt cleanup flag, session sequence, worker readiness/clock, conditional audit, commit | All eight occurrences in a two-predecessor cleanup plus three ordinary-refresh boundaries explicitly faulted (11 cases); exact recovery, audit presence/absence, immutable authority and inert/conflicting replay checked |
 | Operator takeover approval | approval INSERT, worker audit INSERT, commit | All three boundaries explicitly faulted; pending complete authority rows, full rollback, unused approval/audit recovery and inert/conflicting replay checked. Executing replacement/fencing is separate |
+| Approved live-session takeover | each job's counters/attempt/reservation/state/event, old fence, used approval, fence audit, new session, worker, alias, registration audit, commit | All 20 occurrences in a two-job retryable standalone fixture explicitly faulted; complete pending/rollback rows, quarantine, retry timing, exact recovery and fenced/inert replay checked. Other outcome branches remain open |
+| Reaper and conditional loss outcomes | loss counters, attempt, reservation, job/event, conditional sweep fail-fast updates, worker readiness and commit | Classification/recovery tests exist and UTC retry-event regression passes; exact write/commit inventory across natural expiry and terminal/cancelled/sweep branches remains open |
 
 Other core operations have named event/history/manifest rollback tests in the
 [contract audit](contract-audit.md), but their exact write inventories also require

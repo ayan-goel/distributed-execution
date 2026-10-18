@@ -6989,3 +6989,41 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Updated rollback/contract scope. Production behavior did not change. Actual
   replacement/fencing writes and remaining operation/evidence inventories keep
   R06 and the entire release active; this fixture claims no runtime cleanup proof.
+
+### R06r — Approved takeover rollback and UTC retry events (2026-10-18)
+
+- Added 20 real PostgreSQL fault cases spanning both live jobs' lifecycle-counter
+  INSERT/UPSERT, attempt/reservation/job/event writes and every later fencing,
+  approval/session/worker/alias/audit write through deferred Commit. Exception
+  details capture complete schema rows; an independent prefix model preserves
+  unrelated authority/history, immutable fields and existing lifecycle counters.
+  Errors expose no replacement session and restore the complete original snapshot.
+- Recovery checks generation-2 REGISTERING claims, quarantined predecessor
+  capacity, exact counters/hash/events/audits and a shared DB-bounded clock.
+  Retry delays use independent interval/event/database agreement and replay
+  stability at database microsecond precision, without copying the implementation's
+  hash algorithm. Old registration/renewal cannot revive authority; current and
+  used-approval replay are inert. The first fixture run exposed a mismatch between
+  submitted and expected slots; setting the intended smaller input corrected it.
+- The new UTC assertion reproduced local-offset retry-event JSON from both
+  takeover and reaper. Normalizing `fenceLostAttempt` to UTC fixes spec §6 while
+  preserving the instant. A separate-pool fixed-offset decoder regression proves
+  the reaper path on UTC hosts too, without global timezone mutation. A production
+  overlay removing only normalization fails this regression under TZ=UTC.
+- Initial 20-case green passed in 9.782 seconds; broader race regressions passed
+  in 19.373 seconds. After the production fix, takeover/recovery/reaper/heartbeat/
+  lifecycle/registration regressions passed under America/New_York in 25.545
+  seconds. The final 20-case plus deterministic reaper gate passed under UTC in
+  10.509 seconds. Disabling a counter fault fails for the intended missing-boundary
+  reason. Repository test/lint/smoke and final lint passed.
+- Fresh-context reviews found no remaining substantive issues in the bounded
+  rollback/UTC change. The retry oracle deliberately claims database precision,
+  not the original implementation-specific nanosecond/hash promise. Cross-model
+  review was skipped in this autonomous run. Evidence:
+  `.local/verification/r06-takeover-fencing-rollback-{green,final,utc-green,utc-host,control-final,repository,lint-final}.log`,
+  `r06-{takeover-fencing,reaper}-utc-red.log` and
+  `r06-fencing-utc-regression-control.log` (under the same verification directory).
+- Updated rollback/contract scope. Natural expiry, terminal/cancelled/phase-timeout
+  and sweep fail-fast write inventories, wider UTC serialization and final evidence
+  reconciliation remain open. Physical cleanup/storage have separate gates;
+  R06 and the full v0.1 release remain active.
