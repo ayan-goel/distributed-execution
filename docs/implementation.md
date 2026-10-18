@@ -5664,3 +5664,12 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   behavior. R07 still requires the full 27-child ML sweep and exports; other
   release gaps remain open. Logs: `.local/verification/cpu-ml-linux-job-final.log`,
   `cpu-ml-linux-vet.log` and `cpu-ml-fixture-legacy-vm.log` in the same directory.
+
+### R07b.1 — Reuse verified ML fixture checks (2026-10-17)
+
+- Extracted image/data/job preparation and accepted-result checks without changing
+  the single-job behavior. Download destinations now include job identity so later
+  sweep children cannot collide. The single-job caller still selects one VM.
+- Actual strict Linux race test passed in 6.98 seconds after extraction; formatting
+  and diff checks passed. Evidence: `.local/verification/cpu-ml-shared-fixture.log`.
+  This is a preparatory refactor; the 27-child ML sweep remains unrun.

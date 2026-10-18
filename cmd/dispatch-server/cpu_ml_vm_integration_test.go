@@ -56,7 +56,8 @@ func publishCPUMLEvaluationImage(t *testing.T, registry string) string {
 	return pinned
 }
 
-func TestIndependentLinuxWorkerRunsCPUMLEvaluation(t *testing.T) {
+func newCPUMLEvaluationFixture(t *testing.T) *sweepDaemonFixture {
+	t.Helper()
 	registry := os.Getenv("DISPATCH_TEST_CPU_ML_REGISTRY")
 	if registry == "" {
 		t.Skip("requires scripts/test-cpu-ml-linux.sh")
@@ -66,7 +67,6 @@ func TestIndependentLinuxWorkerRunsCPUMLEvaluation(t *testing.T) {
 	}
 	image := publishCPUMLEvaluationImage(t, registry)
 	f := newIndependentSweepDaemonFixtureWithResolver(t, admission.RegistryResolver{Allowed: []string{registry}, AllowLoopbackHTTP: true})
-	f.vms = f.vms[:1]
 	f.forwards = []string{registry}
 	f.job.Metadata.Name = "digits-random-forest"
 	f.job.Metadata.Labels = map[string]string{"experiment": "cpu-ml"}
@@ -109,6 +109,12 @@ func TestIndependentLinuxWorkerRunsCPUMLEvaluation(t *testing.T) {
 	}
 	t.Logf("ML image=%s dataset=%s archiveSHA256=%s objectVersion=%q csvSHA256=%s", image, datasetID, archiveSHA, version, source.CSV)
 	f.job.Spec.Inputs = []spec.Input{{Dataset: "ml-digits", MountPath: "/inputs/digits"}}
+	return f
+}
+
+func TestIndependentLinuxWorkerRunsCPUMLEvaluation(t *testing.T) {
+	f := newCPUMLEvaluationFixture(t)
+	f.vms = f.vms[:1]
 	body, _, err := f.job.Canonical()
 	if err != nil {
 		t.Fatal(err)
@@ -126,23 +132,28 @@ func TestIndependentLinuxWorkerRunsCPUMLEvaluation(t *testing.T) {
 	if err := json.Unmarshal(f.runCLI(t, "wait", submitted.ID, "--timeout", "180s", "--poll-interval", "250ms", "--json"), &completed); err != nil || completed.State != "SUCCEEDED" || completed.AcceptedAttemptID == nil {
 		t.Fatal("strict Linux ML job did not complete", err, completed.State)
 	}
+	verifyCPUMLEvaluationJob(t, f, completed)
+}
+
+func verifyCPUMLEvaluationJob(t *testing.T, f *sweepDaemonFixture, completed store.JobRecord) {
+	t.Helper()
 	var manifest struct {
 		Spec         spec.Job               `json:"spec"`
 		LogsComplete bool                   `json:"logsComplete"`
 		Metrics      map[string]json.Number `json:"metrics"`
 	}
-	if err := json.Unmarshal(completed.AcceptedManifest, &manifest); err != nil || !manifest.LogsComplete || manifest.Spec.Spec.Image != image || manifest.Metrics["validation_rows"].String() != "450" {
+	if err := json.Unmarshal(completed.AcceptedManifest, &manifest); err != nil || !manifest.LogsComplete || manifest.Spec.Spec.Image != f.job.Spec.Image || manifest.Metrics["validation_rows"].String() != "450" {
 		t.Fatal("accepted manifest lost image, metrics or complete logs", err)
 	}
-	logs := f.runCLI(t, "logs", submitted.ID)
+	logs := f.runCLI(t, "logs", completed.ID)
 	if !bytes.Contains(logs, []byte("trained")) || !bytes.Contains(logs, []byte("accuracy")) {
 		t.Fatal("CLI logs did not contain the actual training event")
 	}
 	outputs := make(map[string][]byte)
 	for _, name := range []string{"metrics", "predictions"} {
-		destination := filepath.Join(f.root, "downloaded-"+name)
+		destination := filepath.Join(f.root, "downloaded-"+completed.ID+"-"+name)
 		var receipt client.DownloadReceipt
-		if err := json.Unmarshal(f.runCLI(t, "artifacts", "download", submitted.ID, name, "--output", destination, "--json"), &receipt); err != nil {
+		if err := json.Unmarshal(f.runCLI(t, "artifacts", "download", completed.ID, name, "--output", destination, "--json"), &receipt); err != nil {
 			t.Fatal(err)
 		}
 		data, err := os.ReadFile(destination)
