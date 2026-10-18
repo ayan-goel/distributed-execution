@@ -16,8 +16,9 @@ retained log-gap/completeness evidence.
 Transfer payload counters use a separate optional [worker endpoint](worker-metrics.md)
 because payloads go directly between workers and storage. That endpoint also
 measures actual Linux host CPU/memory separately from reservations. The
-request-limit/audit reconciliation remains open.
-R04 remains incomplete until every required measurement has evidence.
+[security guide](security.md) records verified request limits and transactional
+audit coverage. R04's implementation/verification gate is complete; dedicated-host
+fault coverage and measured performance targets remain in R05 and R08.
 
 ## Listener boundary
 

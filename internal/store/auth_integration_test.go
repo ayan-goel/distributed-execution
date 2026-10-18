@@ -64,6 +64,48 @@ func TestProjectTokenPermissionsAndRevocation(t *testing.T) {
 	}
 }
 
+func TestProjectTokenChangesRollBackIfAuditCannotBeWritten(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	if err := Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "INSERT INTO projects(name,cpu_quota,memory_quota_mib,concurrency_quota) VALUES ('research',4000,8192,4)"); err != nil {
+		t.Fatal(err)
+	}
+	token, id, err := IssueToken(ctx, pool, "research", RoleSubmit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `CREATE FUNCTION reject_token_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN RAISE EXCEPTION 'injected audit failure'; END $$;
+		CREATE TRIGGER reject_token_audit BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION reject_token_audit()`); err != nil {
+		t.Fatal(err)
+	}
+	if raw, created, err := IssueToken(ctx, pool, "research", RoleSubmit); err == nil || raw != "" || created != "" {
+		t.Fatal("failed audit published a new token or identity")
+	}
+	if err := RevokeToken(ctx, pool, "research", id); err == nil {
+		t.Fatal("revocation ignored audit failure")
+	}
+	if p, err := Authenticate(ctx, pool, token); err != nil || p.TokenID != id {
+		t.Fatal("failed revocation changed authentication", err)
+	}
+	var tokens, audits int
+	if err := pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM api_tokens),(SELECT count(*) FROM audit_events)").Scan(&tokens, &audits); err != nil || tokens != 1 || audits != 1 {
+		t.Fatal("failed audit leaked issuance or revocation writes", tokens, audits, err)
+	}
+	if _, err := pool.Exec(ctx, "DROP TRIGGER reject_token_audit ON audit_events"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RevokeToken(ctx, pool, "research", id); err != nil {
+		t.Fatal("revocation did not recover", err)
+	}
+	if _, err := Authenticate(ctx, pool, token); !errors.Is(err, ErrUnauthorized) {
+		t.Fatal("committed revocation was not enforced", err)
+	}
+}
+
 func TestDisabledProjectRejectsTokens(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()

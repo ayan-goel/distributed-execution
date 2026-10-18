@@ -49,7 +49,7 @@ Provisioning requires 1–64 distinct enabled projects and bounded capacities/la
 It creates a `REGISTERING` worker without a session. Neither a certificate lookup
 nor provisioning grants execution authority. The registration handshake must check
 claimed resources against these stored ceilings, establish a session, and reconcile
-old executions before making capacity eligible. Scheduling must filter through
+old executions before making capacity eligible. Scheduling filters through
 `worker_projects`; workers cannot grant themselves project membership.
 
 `AuthenticateWorker` is an internal lookup for an **already verified mTLS leaf
@@ -57,7 +57,7 @@ certificate**, not a public fingerprint-based login. A fingerprint supplied in a
 RPC body is not authentication. The mTLS transport boundary below now verifies
 this distinction. Session registration/recovery and heartbeat state transitions
 are implemented as described in [worker sessions](worker-sessions.md). Provisioning
-commands and executable listener wiring remain required.
+commands and executable listener wiring are documented in the [operator guide](running.md).
 
 Credential revocation and its audit event commit together. Repeated revocation adds
 no extra event; authentication checks the database without caching. Revocation
@@ -81,8 +81,9 @@ certificate subjects, request fields, or metadata to identify the installed host
 Every unary worker method binds its worker ID to that identity. Heartbeat inventory
 may report old sessions only on the same host; renewal batches must also match the
 enclosing session. Registration and heartbeat now enforce durable session state in
-their transactions. Attempt mutation methods remain unimplemented; a valid host
-credential does not itself authorize an attempt mutation.
+their transactions. Attempt mutations also check current job/attempt/session/
+generation, phase and lease authority; a valid host credential does not itself
+authorize an attempt mutation.
 
 The interceptor rechecks certificate-chain validity dates and database revocation
 on every RPC, including an existing connection. Calls have a five-second deadline,
@@ -123,12 +124,54 @@ windows avoid timing-dependent sleeps. These are admission checks, not a
 completed-job throughput or deployment load benchmark. Worker gRPC and metrics
 listeners have their own bounds described above and in the metrics guides.
 
+## Audit coverage (R04m)
+
+Supported mutations commit their operational evidence with the state change:
+
+| Action | Durable record | Boundary |
+| --- | --- | --- |
+| Local project creation | `audit_events.PROJECT_CREATED` with project ID | CLI `project create`; one data-modifying SQL statement |
+| Token issuance/revocation | `audit_events.TOKEN_CREATED` / `TOKEN_REVOKED` with target token ID | `IssueToken` / `RevokeToken` transactions |
+| Job/sweep/retry admission | `job_events.SUBMITTED` per new job, with spec hash and retry parent IDs where applicable | `SubmitJobResolved`, `SubmitSweepResolved`, `RetrySweep` transactions |
+| Job cancellation | `job_events.CANCEL_REQUESTED` and `audit_events.JOB_CANCEL_REQUESTED` | `RequestCancellation` transaction |
+| Worker provisioning/credential revocation | `worker_audit_events.WORKER_PROVISIONED` / `WORKER_CREDENTIAL_REVOKED` | `ProvisionWorker` / `RevokeWorkerCredential` transactions |
+| Approved session takeover | `worker_audit_events.SESSION_TAKEOVER_APPROVED` | `ApproveSessionTakeover` transaction |
+| Operator worker drain | Host `WORKER_DRAIN_REQUESTED` and project `WORKER_DRAIN_REQUESTED:workerUUID` audit rows | `RequestWorkerDrain` transaction |
+| Operator dataset removal | `audit_events.DATASET_REMOVED:datasetUUID` | `RequestDatasetRemoval` transaction |
+| Local retention policy update | `audit_events.RETENTION_POLICY_UPDATED` | `SetRetentionPolicy` transaction |
+
+Project creation uses the inserted ID through `RETURNING` to write its audit row
+in the same [PostgreSQL statement](https://www.postgresql.org/docs/17/queries-with.html#QUERIES-WITH-MODIFYING).
+An audit failure leaves no project available for token issuance or scheduling.
+Duplicate creation preserves the existing error contract without adding an audit.
+An output-stream failure after commit preserves both the project and its audit;
+it is not reported as a database rollback. The CLI still returns only ID and name.
+
+Audit rows contain controlled action names, IDs and timestamps; submission events
+contain hashes/parent IDs rather than command arguments, environment values,
+credential contents or capability URLs. Token-change rows identify the token
+being changed. Project drain/removal rows identify the invoking operator token;
+local DB commands have no API actor token. Job events record the project-owned
+entity transition rather than identifying an individual API actor. Job event
+history follows [metadata retention](job-metadata-retention.md); the project/token/
+worker audit tables are separate from that compaction. Existing projects receive
+no fabricated historical creation records.
+
+Real PostgreSQL tests verify project success/duplicates/output failure and
+rollback/recovery when audit writes fail. Token fault tests prove failed issuance
+returns no secret/ID, failed revocation leaves authentication valid, and committed
+revocation takes effect. Existing admission/cancellation/retry, worker provisioning,
+takeover, drain, dataset removal and policy tests establish their transaction,
+replay and rollback behavior. Current full Docker integration evidence includes
+the actual CLI/HTTP/mTLS, scoped-storage and execution paths. The
+[HTTP contract](http-api.md), [worker guide](worker-agent.md) and
+[runtime boundaries](docker-runtime.md) describe their implemented controls.
+
 ## Still required before release
 
-- Enforce these permissions at every HTTP endpoint, including artifact and event reads.
-- TLS except explicitly configured loopback development; worker mTLS identities.
-- API limits, sanitized errors/logs, scoped object grants, approved registry access.
-- Integrate the verified [Docker restrictions](docker-runtime.md) with the production
-  agent, strict scratch quotas, lease supervision, and symlink-safe output collection.
-- Retention/audit coverage for submission, cancellation, provisioning, and operator actions.
-- Dependency vulnerability audit and tested deployment instructions.
+The supported target remains trusted workloads on dedicated Linux hosts. Finish
+the dedicated-VM fault matrix (R05), consolidated contract/security review and
+dependency vulnerability audit (R06), and deployment/backup/restore verification
+(R09). See the [release checklist](release-checklist.md) for the remaining gates.
+Foundation transport tests and Docker Desktop execution do not replace those
+deployment-specific checks.

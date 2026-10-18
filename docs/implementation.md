@@ -5567,3 +5567,35 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   per-test deadlines and unchanged execution/storage authority. Syntax and diff
   checks passed. Evidence:
   `.local/verification/docker-restored-{runtime,schema,objectstore,objectstore-repro,objectstore-backend,objectstore-green,store,store-20m}.log`.
+
+### R04m — Transactional audit reconciliation (2026-10-17)
+
+- Audited supported mutations against §18. Job/sweep/retry admission already
+  commits controlled submission evidence with each job; cancellations, token
+  changes, worker provisioning/revocation/takeover/drain, dataset removal and
+  retention-policy updates already have transactional domain/audit records.
+  Local `project create` was the remaining missing operator mutation record.
+- Added `PROJECT_CREATED` through one data-modifying CTE that passes the inserted
+  project ID into its audit insert. Any audit failure now rolls back provisioning
+  before tokens or jobs can use the project. No schema, resource bounds, CLI
+  response/error shape, role, protocol, or execution authority changed. Duplicate
+  creation still fails; an output error after commit preserves both durable rows.
+- Real CLI/PostgreSQL red tests reproduced both the absent audit and successful
+  provisioning despite an injected audit failure. The fix passed success/custom
+  quotas, duplicate/no-extra-audit, output failure after commit, audit failure
+  rollback/redaction and recovery checks. Added a token audit fault test proving
+  failed issuance returns no raw token/ID and writes no row, failed revocation
+  preserves authentication, and recovered committed revocation is enforced.
+- Focused race-enabled store/server integration passed with existing project
+  retention, worker operator provisioning/takeover/revocation and HTTP submit/
+  restart commands. All Go race tests, Go vet/formatting, diff checks and three
+  binary smoke checks passed. The preceding full 469-test Docker integration
+  run (four explicitly configured VM tests skipped) and Rust/protocol gates
+  remain applicable to unchanged paths. Review covered SQL atomicity/FK ordering,
+  duplicate/error/output semantics, actor/target IDs, privacy and scope.
+- Updated README, platform metrics, security boundaries and release checklist.
+  The security guide now maps each supported mutation to its durable evidence,
+  distinguishes API actor IDs from target token IDs and local DB operations,
+  describes metadata-retained job history, and removes obsolete foundation-only
+  claims. R04 is complete; R05–R10 and the full v0.1 release remain open.
+  Evidence: `.local/verification/project-audit-{red,green,integration,go-gate,smoke}.log`.

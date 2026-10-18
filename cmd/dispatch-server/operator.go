@@ -62,7 +62,13 @@ func operator(ctx context.Context, args []string, out io.Writer) error {
 		if cpu <= 0 || cpu > 1_024_000 || memory <= 0 || memory > 16_777_216 || concurrency < 1 || concurrency > 1000 {
 			return errors.New("project quota out of range")
 		}
-		if err := pool.QueryRow(ctx, "INSERT INTO projects(name,cpu_quota,memory_quota_mib,concurrency_quota) VALUES ($1,$2,$3,$4) RETURNING id::text", project, cpu, memory, concurrency).Scan(&id); err != nil {
+		// INVARIANT: provisioning and its audit row commit in one statement.
+		// An audit failure must leave no project available for tokens or jobs.
+		if err := pool.QueryRow(ctx, `WITH created AS (
+			INSERT INTO projects(name,cpu_quota,memory_quota_mib,concurrency_quota)
+			VALUES ($1,$2,$3,$4) RETURNING id
+		) INSERT INTO audit_events(project_id,action)
+			SELECT id,'PROJECT_CREATED' FROM created RETURNING project_id::text`, project, cpu, memory, concurrency).Scan(&id); err != nil {
 			return errors.New("project creation failed (check name uniqueness and schema)")
 		}
 		return json.NewEncoder(out).Encode(map[string]string{"id": id, "name": project})

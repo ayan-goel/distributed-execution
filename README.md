@@ -111,6 +111,8 @@ counters, cleanup backlog, retained log-gap/completeness evidence, and acquisiti
 lease-renewal, and per-attempt queue-wait histograms. An optional
 [worker endpoint](docs/worker-metrics.md) measures transfer payload throughput
 and actual Linux host CPU/memory usage separately from scheduler reservations.
+API request limits and transactional [audit records](docs/security.md) cover
+supported operator actions.
 Remaining deployment and release gates are tracked in the
 [release checklist](docs/release-checklist.md).
 
