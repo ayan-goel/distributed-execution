@@ -169,8 +169,11 @@ The following independently exercised paths extend that evidence:
    reordered replay. [Failed/cancelled standalone completion](transaction-rollback.md#failed-and-cancelled-result-completion)
    passes 68 occurrences across six profiles with full pending/rollback snapshots,
    diagnostic manifest/digest, release/quarantine/retry/terminal recovery, empty
-   canonical results and inert/conflicting replay. Reaper/conditional loss outcomes,
-   sweep fail-fast and remaining core-operation inventories still require reconciliation. The fencing
+   canonical results and inert/conflicting replay. [Standalone expiry/loss reaping](transaction-rollback.md#expiry-reaping-and-standalone-loss-outcomes)
+   passes 46 occurrences across six profiles with exact pending/rollback rows,
+   counter updates, quarantine/worker ineligibility, explicit retry/terminal outcomes
+   and inert repeated reaping/late completion. Conditional sweep fail-fast and
+   remaining core-operation inventories still require reconciliation. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest
    attempts, lease history, log metadata, both queue-history reads and nullable

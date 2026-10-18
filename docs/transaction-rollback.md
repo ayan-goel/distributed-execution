@@ -645,6 +645,47 @@ changed. Evidence: `.local/verification/r06-failed-completion-{rollback-initial,
 and `r06-completion-quarantine-control.log` in the same directory. Shared success
 helper regression evidence: `r06-completion-outcomes-success-regression.log`.
 
+## Expiry reaping and standalone loss outcomes
+
+`TestReaperRollsBackEachWriteAndDeferredCommit` adds 46 cases through public
+`ReapExpiredAttempts`: lease loss with retry or exhausted budget, cancellation of
+a running target, and STARTING/RUNNING/FINALIZING phase timeout. Every enabled
+outcome-counter UPSERT, attempt, reservation, job, event, worker update and deferred
+Commit is explicitly faulted. Counter baselines are nonzero to exercise UPDATE;
+a prior canonical success and unrelated live/queued work remain in the snapshot.
+
+Targets reach their phases through real acquisition/report APIs. Cancellation uses
+the real intent API. Only the selected deadline is moved into the past to avoid
+wall-clock sleeps; the other assignment remains live. Existing classification tests
+cover ASSIGNED startup timeout, non-opted-in retry, and earliest/equal deadline
+precedence without multiplying the identical durable-write inventory.
+
+Each exact injected error returns a processed count of zero. Its complete pending
+schema must match the independently expected prefix, including all counter changes
+from the same SQL statement. The rolled-back full-schema snapshot must equal the
+baseline. Recovery processes exactly one target, preserves prior history and
+canonical results, records the explicit outcome, quarantines capacity, marks cleanup
+pending and makes the host REGISTERING/unreconciled. Timeout/cancel/exhausted outcomes
+remain terminal; retryable loss becomes RETRY_WAIT with the admitted 7/19-second
+backoff policy. UTC clocks are DB-window bounded, event and DB eligibility agree at
+microsecond precision, and first-attempt jitter stays within 3.5–7 seconds and
+stable across rollback/recovery within one microsecond of timestamp truncation.
+
+Repeated reaping returns zero without mutations. Late completion returns the saved
+terminal attempt state and cannot create a completion record, canonical manifest
+or new authority. This standalone metadata gate does not prove physical cleanup,
+actual container execution or storage bytes. Conditional sweep failure remains a
+separate inventory item.
+
+All 46 cases pass with the related expiry/deadline/recovery/takeover/lifecycle/
+sweep-failure race regressions. Disabling an expired-lease counter fault is rejected
+for the missed boundary; a production overlay keeping the host READY/reconciled is
+rejected specifically on that pending worker row. Fresh-context review found no
+substantive issues; cross-model review was skipped in this autonomous run. Tagged
+vet/lint pass; the prior native gate is reused because only integration tests changed.
+Evidence: `.local/verification/r06-reaper-rollback-{initial,final,fault-control,vet,lint}.log`
+and `r06-reaper-readiness-control.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -665,7 +706,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Heartbeat and predecessor cleanup | each released reservation/attempt cleanup flag, session sequence, worker readiness/clock, conditional audit, commit | All eight occurrences in a two-predecessor cleanup plus three ordinary-refresh boundaries explicitly faulted (11 cases); exact recovery, audit presence/absence, immutable authority and inert/conflicting replay checked |
 | Operator takeover approval | approval INSERT, worker audit INSERT, commit | All three boundaries explicitly faulted; pending complete authority rows, full rollback, unused approval/audit recovery and inert/conflicting replay checked. Executing replacement/fencing is separate |
 | Approved live-session takeover | each job's counters/attempt/reservation/state/event, old fence, used approval, fence audit, new session, worker, alias, registration audit, commit | All 20 occurrences in a two-job retryable standalone fixture explicitly faulted; complete pending/rollback rows, quarantine, retry timing, exact recovery and fenced/inert replay checked. Other outcome branches remain open |
-| Reaper and conditional loss outcomes | loss counters, attempt, reservation, job/event, conditional sweep fail-fast updates, worker readiness and commit | Classification/recovery tests exist and UTC retry-event regression passes; exact write/commit inventory across natural expiry and terminal/cancelled/sweep branches remains open |
+| Standalone reaper and loss outcomes | each enabled finish/retry/expired-lease counter, attempt, reservation, job/event, worker readiness, commit | All 46 occurrences in six profiles explicitly faulted with existing counter updates; complete pending/rollback rows, exact quarantine/retry/terminal recovery and inert repeated reaping/late completion checked. Conditional sweep fail-fast is separate |
 | Upload declaration and multipart binding | declaration, multipart identity, creation sequence/event, backend UPDATE, initialization sequence/event, commit | All 21 occurrences across single/multipart creation and new/existing-declaration binding explicitly faulted; exact complete prefixes, full rollback, independent hash/path/plan, authority/history preservation, recovery and replay/conflicts checked |
 | Multipart part grant | immutable checksum INSERT, commit | Both explicitly faulted with complete pending/rollback rows, preserved prior same/other-upload parts, exact recovery and inert/conflicting replay |
 | Multipart completion | prepared completion INSERT/commit; exact-version UPDATE, job sequence, stored event, commit | All six boundaries explicitly faulted through the public two-transaction operation; exact pending prefixes, retained prepared intent, complete rollback/recovery, immutable history/authority and callback-free accepted/conflicting replay checked |

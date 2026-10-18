@@ -7240,3 +7240,34 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   gate does not prove physical cleanup or storage bytes. Reaper/conditional loss,
   sweep fail-fast and final inventory/evidence reconciliation keep R06 and the
   complete v0.1 release active.
+
+### R06aa — Standalone expiry/loss rollback (2026-10-18)
+
+- Added 46 public reaper fault cases covering retryable/exhausted lease loss,
+  cancellation of running work and startup/execution/finalization timeout. Each
+  enabled counter UPSERT, attempt/reservation/job/event, worker update and deferred
+  Commit is explicitly faulted. Complete pending prefixes and full rolled-back
+  schema rows protect a prior canonical success, unrelated live/queued work,
+  nonzero outcome counters and authority/history. Exact injected errors report
+  zero processed attempts.
+- Recovery processes exactly one target with explicit classification, quarantine,
+  cleanup pending and REGISTERING/unreconciled host. It preserves recorded container/
+  exit evidence and publishes no completion/canonical result. UTC DB-window clocks,
+  configured jitter bounds, event/DB microsecond agreement and stable jitter across
+  rollback/recovery are checked. Repeated reaping and late completion are inert.
+  Phase/cancellation setup uses real APIs; only a selected deadline is backdated.
+  Existing earliest/equal/ASSIGNED-timeout and non-opted-in tests retain classification
+  coverage without multiplying the identical write inventory.
+- The 46 cases passed in 21.667 seconds; related expiry/deadline/recovery/takeover/
+  lifecycle/sweep-failure race regressions passed in 34.240 seconds. A disabled
+  expired-lease fault fails for the expected missed-boundary reason. An overlay
+  keeping an uncertain host READY/reconciled is rejected on its exact pending row.
+  Fresh-context review found no substantive issues; cross-model review was skipped
+  in this autonomous run. Tagged vet/lint pass; prior native evidence is reused
+  because only integration tests changed. Evidence:
+  `.local/verification/r06-reaper-rollback-{initial,final,fault-control,vet,lint}.log`
+  and `r06-reaper-readiness-control.log`.
+- Updated rollback/contract inventory. No production behavior changed and no
+  physical execution/cleanup or byte proof is claimed. Conditional sweep fail-fast
+  and final core-operation inventory/evidence reconciliation keep R06 and the
+  complete v0.1 release active.
