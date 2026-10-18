@@ -5856,3 +5856,19 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/linux-vm-cancellation-final{,-vet}.log`. This closes the
   dedicated running-cancellation case; the remaining R05 faults and other release
   requirements remain open.
+
+### R05e.1 — Established-running partition precondition (2026-10-18)
+
+- A reconciliation regression run exposed a test race: RUNNING committed before
+  the agent received its phase acknowledgment, so an immediate cut caused an
+  earlier safe stop without exercising continued renewal/reconnect behavior.
+  The gate now observes an accepted execution-phase lease renewal after the
+  five-second RPC window and confirms Docker is still running before the cut.
+- The strengthened partition gate passed in 37.26 seconds; physical stop occurred
+  with 4.957 seconds of server lease remaining, followed by natural quarantine and
+  replacement cleanup. The readiness probe also scopes observation to the exact
+  returning worker, so an unrelated healthy worker cannot satisfy or fail it.
+  Restart/timeout regressions pass with that scope. Tagged vet and diff checks
+  passed; no production code changed. Evidence:
+  `.local/verification/linux-vm-partition-established-running.log` and
+  `.local/verification/linux-vm-return-and-partition-vet.log`.

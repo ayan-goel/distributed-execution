@@ -21,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-type vmReconciliationTarget struct{ previousSession, root, attempt string }
+type vmReconciliationTarget struct{ previousSession, worker, root, attempt string }
 
 type vmReconciliationProbe struct {
 	pb.WorkerServiceServer
@@ -33,7 +33,7 @@ type vmReconciliationProbe struct {
 
 func (s *vmReconciliationProbe) Heartbeat(ctx context.Context, request *pb.HeartbeatRequest) (*pb.HeartbeatResponse, error) {
 	target, ok := s.target.Load().(vmReconciliationTarget)
-	if ok && request.GetSession().GetSessionId() != target.previousSession && request.GetReconciliationComplete() && s.checked.CompareAndSwap(false, true) {
+	if ok && request.GetSession().GetWorkerId() == target.worker && request.GetSession().GetSessionId() != target.previousSession && request.GetReconciliationComplete() && s.checked.CompareAndSwap(false, true) {
 		// Observe physical cleanup before forwarding the readiness claim. A DB
 		// reservation release alone cannot prove old containers/workspaces are gone.
 		output, err := s.vm.command(ctx, "cleanup-status "+target.root+" "+target.attempt).CombinedOutput()
@@ -119,6 +119,29 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if partition {
+		// RUNNING may commit before its reply reaches the agent. Observe a fresh
+		// execution-phase renewal after the five-second RPC window before cutting
+		// established control, rather than racing the phase handoff itself.
+		for {
+			var renewed bool
+			err := f.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM worker_lease_requests l CROSS JOIN LATERAL jsonb_array_elements(l.results) g
+				JOIN attempt_phase_reports p ON p.attempt_id=$1 AND p.phase='RUNNING' JOIN attempts a ON a.id=p.attempt_id
+				WHERE l.worker_id=$2 AND l.session_id=$3 AND l.created_at>p.created_at+interval '5 seconds'
+				AND g->'Authority'->>'attemptId'=a.id::text AND g->>'Decision'='ACCEPTED' AND (g->>'PhaseDeadline')::timestamptz=a.phase_deadline)`, attempt, daemon.workerID, oldSession).Scan(&renewed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if renewed {
+				break
+			}
+			if ctx.Err() != nil {
+				t.Fatal("worker did not establish renewed RUNNING authority")
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if daemon.inspect(container) != "true" {
+			t.Fatal("partition precondition lost its running container")
+		}
 		// Cut only opaque mTLS control bytes. SSH and Docker remain reachable so
 		// physical stopping cannot be confused with a runtime or VM outage.
 		if control.cut() == 0 {
@@ -167,7 +190,7 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 	if partition {
 		control.restore()
 	}
-	service.target.Store(vmReconciliationTarget{oldSession, daemon.vmRoot, attempt})
+	service.target.Store(vmReconciliationTarget{previousSession: oldSession, worker: daemon.workerID, root: daemon.vmRoot, attempt: attempt})
 	replacement := daemon.restart()
 	var newSession string
 	for newSession == "" {

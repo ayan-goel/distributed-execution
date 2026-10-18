@@ -378,3 +378,10 @@ expiry and replacement cleanup. The container stopped with 4.805 seconds of serv
 lease remaining. Restart and execution-timeout regressions passed in the same run.
 Evidence: `.local/verification/linux-vm-control-partition.log`. This is a controlled
 transport partition, not physical host loss or a PostgreSQL/S3 outage.
+
+The gate now waits for an accepted execution-phase renewal beyond the five-second
+RPC window before cutting control. A RUNNING database commit alone can precede
+the worker receiving its phase acknowledgment, which instead tests an earlier
+handoff failure. The strengthened gate passed in 37.26 seconds with 4.957 seconds
+of server lease remaining at physical stop. Evidence:
+`.local/verification/linux-vm-partition-established-running.log`.
