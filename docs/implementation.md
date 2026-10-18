@@ -6829,3 +6829,33 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Updated rollback scope/inventory and contract audit. Production behavior is
   unchanged. The remaining operation inventories and final evidence reconciliation
   keep R06 and the complete v0.1 release active.
+
+### R06l — Assignment write/commit rollback and project rotation (2026-10-18)
+
+- Added seven PostgreSQL faults for assignment without blockers: attempt,
+  reservation, job state/counter/sequence, event, scheduler cursor, response and
+  deferred Commit. Exceptions expose the expected mutation prefix and bounded
+  lease/startup deadlines. Failure exposes no result and preserves all application
+  rows, including an existing live assignment and replay/event history in a
+  different project.
+- Same-request recovery verifies one generation-1 assignment, the submitted
+  canonical spec and nondefault resources, exact 30-second lease/137-second
+  startup, DB-bounded time and queue wait, persisted ownership/defaults/reservation,
+  event, request/hash and cursor. Appended rows retain all prior rows; only the
+  target lifecycle fields and cursor may otherwise change. Replay preserves the
+  assignment/deadlines and stored rows without another rotation or queue sample.
+- The initial test compared the original YAML retry list against the canonical
+  stored job. Canonicalization sorts that unordered set; the corrected test
+  decodes its independently computed submitted canonical representation. The
+  seven-case gate then passed in 3.791 seconds. Review prompted independently
+  checking the stored request hash against the literal operation tag; the final
+  reviewed gate passed in 4.365 seconds with no remaining review findings.
+- Acquisition, blocker, rotation and queue-timing regressions passed with the
+  race detector in 13.905 seconds. A test-only overlay disabling the attempt
+  fault fails for the expected missing-boundary reason. Final lint passed;
+  repository test/lint/smoke passed earlier in this turn. Evidence:
+  `.local/verification/r06-assignment-rollback-{initial,green,final,reviewed,control,lint,lint-final}.log`.
+- Production behavior did not change. Updated the inventory with explicit open
+  no-work response/commit and diagnostic INSERT/ring-replacement boundaries.
+  These metadata checks do not prove physical execution. R06 and the complete
+  release remain active while those and the wider operation audit remain open.

@@ -87,7 +87,7 @@ provisioned verified certificate on each call, including live revocation.
 | --- | --- |
 | `RegisterWorker` | fixed protocol, provisioned capacities/capabilities, idempotent session and fenced takeover; current mTLS lifecycle and concurrent registration tests |
 | `Heartbeat` | monotonic report sequence, bounded inventory, readiness/stop/drain and cleanup; current mTLS lifecycle and heartbeat rollback test |
-| `AcquireWork` | one durable assignment or no-work result; replay never renews; current concurrent acquisition, no-work and nonrevival tests |
+| `AcquireWork` | one durable assignment or no-work result; replay never renews; [seven assignment write/commit rollback cases](transaction-rollback.md#work-assignment), current concurrent acquisition, no-work and nonrevival tests; no-work/diagnostic write boundaries remain open |
 | `ListAssignments` | bounded scoped pages with remaining authority, no implicit lease renewal; [inventory store tests](../internal/store/assignments_integration_test.go) and golden page round-trip |
 | `ReportPhase` | monotonic evidence-bound phase transitions, stable event ID and unchanged lease; current lifecycle/deadline tests and [26 write/commit rollback cases](transaction-rollback.md#phase-reports) |
 | `RenewLeases` | independent ordered per-item decisions; [five write/commit rollback cases](transaction-rollback.md#lease-renewal), current mixed-decision store test and [wire-boundary tests](../internal/workerapi/leases_test.go); service restart/replay verified over mTLS |
@@ -141,7 +141,9 @@ The following independently exercised paths extend that evidence:
    forward and same-phase paths, including deadline/lease preservation and
    evidence-bound recovery/replay. [Lease renewal](transaction-rollback.md#lease-renewal)
    passes all five occurrences in a two-lease batch with exact grant/history recovery
-   and reordered replay. The other core-operation inventories remain open.
+   and reordered replay. [Work assignment](transaction-rollback.md#work-assignment)
+   passes all seven assignment boundaries without blockers. No-work response/commit,
+   diagnostic INSERT/ring replacement, and other core-operation inventories remain open.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.

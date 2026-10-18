@@ -196,6 +196,38 @@ checks. A test-only overlay disabling the claim fault fails for the intended
 missing-boundary reason. This gate checks database metadata, not worker/network
 deadline enforcement.
 
+## Work assignment
+
+`TestAcquisitionRollsBackEachAssignmentWriteAndDeferredCommit` covers assignment
+without queue blockers. Its seven faults follow the attempt, reservation, job
+state/counter/sequence, event, scheduler cursor, request response and deferred
+commit. Exceptions must show the expected pending ownership/capacity/history/
+rotation prefix and database-bounded 30-second lease and 137-second startup time.
+The failed operation must return an empty result and preserve every stored row.
+
+The fixture already has an active assignment in another project. Recovery with
+the same request must create one generation-1 assignment with the submitted
+canonical spec and resource amounts, unchanged queue eligibility, correct queue
+wait, exact reservation/event/request and the new project cursor. Request hashing
+is independently checked against the established operation tag; event/request/
+attempt times are database-bounded and the cursor uses the assignment clock.
+All prior attempts, reservations, events and requests must remain byte-identical.
+
+Replay returns the same assignment and grant bounds with request-bounded fresh
+server time. It changes no stored rows, spends no additional project turn and
+does not report another new assignment/queue-wait observation. The initial test
+incorrectly compared the retry list's YAML order; the corrected expectation uses
+the submitted canonical representation, whose unordered retry set is sorted.
+Review prompted the independent persisted-request-hash check and found no
+remaining substantive issues after that correction.
+
+Evidence: `.local/verification/r06-assignment-rollback-{initial,green,final,reviewed,control,lint,lint-final}.log`.
+The broader race run includes acquisition eligibility/capacity/replay, blocker
+sampling/locks, project rotation and queue timing. A test-only overlay disabling
+the attempt fault fails for the intended missing-boundary reason. Faults require
+the isolated schema. No-work and queue-blocker write/commit boundaries remain
+separate gaps; this metadata gate does not prove physical worker execution.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -209,6 +241,9 @@ at every write. The next bounded gaps are visible in the current source:
 | Cancellation | job intent/state, event, audit, commit | All four boundaries explicitly faulted in QUEUED/RETRY_WAIT/ACTIVE (12 cases); full-row rollback, stable history/capacity, timestamp-bounded recovery and repeat intent checked |
 | Phase reports | request claim, attempt state/deadline, job sequence, event, commit | All five boundaries explicitly faulted on four forward paths; claim/commit on three same-phase paths (26 cases), full-row rollback and evidence-bound recovery/replay checked |
 | Lease renewal | request claim, each eligible lease, response history, commit | All five occurrences explicitly faulted in a two-lease batch; full-row rollback, 30-second grants, prior history/unrelated attempt preservation, reordered replay and conflicting replay checked |
+| Assignment without blockers | attempt, reservation, job state/counter/sequence, event, cursor, response, commit | All seven boundaries explicitly faulted with prior cross-project live work; full-row rollback, exact recovery and immutable replay checked |
+| No-work acquisition | response, commit; optional diagnostic writes | Existing no-work replay tests do not explicitly fault both response/commit boundaries |
+| Acquisition diagnostics | each sampled blocker INSERT or ring-slot UPDATE before assignment/no-work writes | Sampling, eviction and lock tests exist; deliberate write/commit faults and preservation through later assignment/no-work failures still require reconciliation |
 
 Other core operations have named event/history/manifest rollback tests in the
 [contract audit](contract-audit.md), but their exact write inventories also require
