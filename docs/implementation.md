@@ -5737,3 +5737,15 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   secret-free inspection, authority-scoped inventory and cleanup ordering.
   Logs: `.local/verification/linux-vm-oom-{classification,vet}.log`. R05's other
   runtime/dependency/restart/enforcement-loss gates remain open.
+
+### R10a — Owner-selected Apache 2.0 license (2026-10-18)
+
+- The owner explicitly selected Apache 2.0. Added the unmodified license text
+  from [Apache's official source](https://www.apache.org/licenses/LICENSE-2.0.txt)
+  as `LICENSE`, with project copyright/license identification in README. Dependency
+  and example-dataset notices remain separate; digits export retains its CC BY
+  4.0 attribution. No repository visibility change, push or publication occurred.
+- Compared the saved file byte for byte against the downloaded official text;
+  diff checks passed. This documentation-only slice changes no executable files,
+  so prior runtime/test evidence remains applicable. R10's demo, tutorial, actual
+  second user and final specification audit remain open.

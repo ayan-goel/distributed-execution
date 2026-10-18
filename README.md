@@ -139,3 +139,9 @@ See [local development](docs/development.md) for setup and worker requirements.
 - [Project specification](Dispatch_Project_Spec.md) — scope, architecture, and roadmap
 - [Operator guide](docs/running.md) — configure and run the current components
 - [Object storage](docs/object-storage.md) — versioned storage and local development setup
+
+## License
+
+Copyright 2026 Ayan Goel. Licensed under [Apache 2.0](LICENSE).
+Third-party dependencies and datasets retain their own licenses; the digits
+example exports its dataset attribution and CC BY 4.0 notice in `source.json`.

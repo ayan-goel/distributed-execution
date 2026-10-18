@@ -30,7 +30,7 @@ when its scope matches; do not repeat tests merely for reassurance.
 | R07 | §1, §21.4, §23 | Run one actual CPU evaluation with immutable data, a sweep, exported metrics, logs, and verified downloaded outputs without per-job SSH | Complete: [27-job CPU ML evaluation](practical-evaluation.md) on two independent strict Linux workers; all accepted/exported/downloaded metrics agree, complete logs, 54 exact-version/hash downloads and prediction-derived quality checks pass |
 | R08 | §20, §22 | Reproducible `make bench` and published measurements for every §22 row with hardware, dependency versions, offered load, cache conditions, utilization, transfer/log/retry timing, and limitations | No `benchmarks/` or root task |
 | R09 | §19.2–3, §20 | Paired Linux binary packaging, declared architecture builds/CI, TLS deployment, drain/upgrade, combined metadata/object-version backup and isolated restore | CI exists for x86 Linux contracts; release artifacts and verified recovery instructions missing |
-| R10 | §20, §23, §26 | Runnable `make demo`, clean tutorial, actual second-user completion, repository/license decision, final sections 1–26 audit | Author-run tests do not prove second-user usability; repository/license decision remains with owner |
+| R10 | §20, §23, §26 | Runnable `make demo`, clean tutorial, actual second-user completion, repository/license decision, final sections 1–26 audit | Apache 2.0 chosen by owner and added; demo/tutorial, actual second-user completion and final audit remain open. No publication requested |
 
 R02 precedes multipart retention in R03. R04 supplies benchmark instrumentation.
 R07's practical evaluation is verified. R09/R10 consume the
