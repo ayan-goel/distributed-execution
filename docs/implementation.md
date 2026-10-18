@@ -6022,3 +6022,14 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   partial cleanup and recovery. No production code/protocol changed. Evidence:
   `.local/verification/linux-vm-disk-input-transfer-final{,-vet}.log`. R05 still
   requires bounded noisy logs/spooling and the other named dependency/server faults.
+
+### R05j.4 — Shared bounded ENOSPC evidence check (2026-10-18)
+
+- Extracted the identical full-disk evidence checks used by admission and input
+  transfer gates. Both still require actual ENOSPC, zero available blocks and a
+  fill larger than the low-space injection but no larger than the 256 MiB mount.
+- Targeted race tests accept real exhaustion records and reject unrelated errors,
+  nonzero space, invalid block sizes and out-of-budget writes. Tagged server vet
+  and diff checks passed. This changes only test evidence validation; existing VM
+  execution behavior and production code are unchanged. Logs:
+  `.local/verification/linux-vm-full-disk-evidence{,-vet}.log`.

@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/url"
 	"os"
@@ -28,6 +29,33 @@ type sweepVM struct {
 	Port       int    `json:"port"`
 	Key        string `json:"key"`
 	KnownHosts string `json:"knownHosts"`
+}
+
+type vmFullDiskEvidence struct{ available, blockSize, written int64 }
+
+func parseVMFullDiskEvidence(output []byte) (vmFullDiskEvidence, error) {
+	var evidence vmFullDiskEvidence
+	var reason string
+	n, err := fmt.Sscanf(string(output), "%s %d %d %d", &reason, &evidence.available, &evidence.blockSize, &evidence.written)
+	// Distinguish actual exhaustion of the 256 MiB fixture from its low-space
+	// injection or an unrelated write failure; never accept a larger fill budget.
+	if err != nil || n != 4 || reason != "ENOSPC" || evidence.available != 0 || evidence.blockSize <= 0 || evidence.written <= 180<<20 || evidence.written > 256<<20 {
+		return vmFullDiskEvidence{}, fmt.Errorf("invalid bounded ENOSPC evidence")
+	}
+	return evidence, nil
+}
+
+func TestVMFullDiskEvidenceDistinguishesExhaustionFromOtherFailures(t *testing.T) {
+	for _, body := range []string{"ENOSPC 0 1024 236793856", "ENOSPC 0 4096 268435456\n"} {
+		if _, err := parseVMFullDiskEvidence([]byte(body)); err != nil {
+			t.Fatal("rejected real bounded exhaustion evidence", err)
+		}
+	}
+	for _, body := range []string{"", "EIO 0 1024 236793856", "ENOSPC 1 1024 236793856", "ENOSPC 0 0 236793856", "ENOSPC 0 1024 188743680", "ENOSPC 0 1024 268435457", "ENOSPC 0 1024 not-a-size"} {
+		if _, err := parseVMFullDiskEvidence([]byte(body)); err == nil {
+			t.Fatal("accepted wrong or unbounded disk-fault evidence", body)
+		}
+	}
 }
 
 func (vm sweepVM) command(ctx context.Context, operation string, forwards ...string) *exec.Cmd {

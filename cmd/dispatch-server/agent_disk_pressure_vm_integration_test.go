@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -68,12 +67,11 @@ func testIndependentLinuxWorkerAdmissionRecovery(t *testing.T, engage, release s
 			t.Fatal("quota fault did not disable enforcement while retaining accounting", err, string(output))
 		}
 	} else if engage == "pressure-full" {
-		var reason string
-		var available, blockSize, written int64
-		if n, err := fmt.Sscanf(string(output), "%s %d %d %d", &reason, &available, &blockSize, &written); err != nil || n != 4 || reason != "ENOSPC" || available != 0 || blockSize <= 0 || written <= 180<<20 || written > 256<<20 {
+		evidence, err := parseVMFullDiskEvidence(output)
+		if err != nil {
 			t.Fatal("bounded full-disk injection did not prove ENOSPC", err, string(output))
 		}
-		t.Logf("kernel ENOSPC after %d bytes; available blocks=%d block size=%d", written, available, blockSize)
+		t.Logf("kernel ENOSPC after %d bytes; available blocks=%d block size=%d", evidence.written, evidence.available, evidence.blockSize)
 	}
 	if waitHealth(true) != session {
 		t.Fatal("disk pressure changed worker session identity")

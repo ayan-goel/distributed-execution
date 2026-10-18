@@ -93,12 +93,11 @@ func TestIndependentLinuxWorkerReportsDiskFullInputTransferFailure(t *testing.T)
 	defer cancel()
 	select {
 	case output := <-gate.filled:
-		var reason string
-		var available, blockSize, written int64
-		if n, err := fmt.Sscanf(string(output), "%s %d %d %d", &reason, &available, &blockSize, &written); err != nil || n != 4 || reason != "ENOSPC" || available != 0 || blockSize <= 0 || written <= 180<<20 || written > 256<<20 {
+		evidence, err := parseVMFullDiskEvidence(output)
+		if err != nil {
 			t.Fatal("input transfer did not encounter actual bounded ENOSPC", err, string(output))
 		}
-		t.Logf("real dataset GET held after ENOSPC at %d bytes; available blocks=0", written)
+		t.Logf("real dataset GET held after ENOSPC at %d bytes; available blocks=0", evidence.written)
 	case <-ctx.Done():
 		t.Fatal("worker never began its registered input transfer", daemon.logs())
 	}
