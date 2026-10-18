@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +21,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-type vmReconciliationTarget struct{ session, root, attempt string }
+type vmReconciliationTarget struct{ previousSession, root, attempt string }
 
 type vmReconciliationProbe struct {
 	pb.WorkerServiceServer
@@ -31,7 +33,7 @@ type vmReconciliationProbe struct {
 
 func (s *vmReconciliationProbe) Heartbeat(ctx context.Context, request *pb.HeartbeatRequest) (*pb.HeartbeatResponse, error) {
 	target, ok := s.target.Load().(vmReconciliationTarget)
-	if ok && request.GetSession().GetSessionId() == target.session && request.GetReconciliationComplete() && s.checked.CompareAndSwap(false, true) {
+	if ok && request.GetSession().GetSessionId() != target.previousSession && request.GetReconciliationComplete() && s.checked.CompareAndSwap(false, true) {
 		// Observe physical cleanup before forwarding the readiness claim. A DB
 		// reservation release alone cannot prove old containers/workspaces are gone.
 		output, err := s.vm.command(ctx, "cleanup-status "+target.root+" "+target.attempt).CombinedOutput()
@@ -44,10 +46,33 @@ func (s *vmReconciliationProbe) Heartbeat(ctx context.Context, request *pb.Heart
 }
 
 func TestIndependentLinuxWorkerRestartCleansBeforeReadiness(t *testing.T) {
+	testIndependentLinuxWorkerReconciliation(t, "")
+}
+
+func TestIndependentLinuxWorkerExecutionTimeoutCleansBeforeReadiness(t *testing.T) {
+	testIndependentLinuxWorkerReconciliation(t, "EXECUTION_TIMEOUT")
+}
+
+func testIndependentLinuxWorkerReconciliation(t *testing.T, timeoutReason string) {
+	t.Helper()
 	f := newIndependentSweepDaemonFixture(t)
 	f.vms = f.vms[:1]
 	f.job.Spec.Command, f.job.Spec.Args, f.job.Spec.Inputs, f.job.Spec.Outputs = []string{"sleep", "120"}, nil, nil, nil
 	f.job.Spec.Timeouts.StartupSeconds, f.job.Spec.Timeouts.ExecutionSeconds = 30, 180
+	if timeoutReason != "" {
+		// A permanent phase timeout must stay distinct from retryable worker loss.
+		// Exercise the real server reaper without shortening any issued lease.
+		f.job.Spec.Timeouts.ExecutionSeconds, f.job.Spec.TerminationGraceSeconds = 5, 1
+		f.job.Spec.Retry.MaxAttempts = 2
+		f.job.Spec.Retry.On = []string{"WORKER_LOST", "RUNTIME_UNAVAILABLE", "TRANSFER_FAILED"}
+		reaperCtx, stop := context.WithCancel(f.ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			runLeaseReaper(reaperCtx, f.pool, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		}()
+		t.Cleanup(func() { stop(); <-done })
+	}
 	body, _, err := f.job.Canonical()
 	if err != nil {
 		t.Fatal(err)
@@ -75,10 +100,34 @@ func TestIndependentLinuxWorkerRestartCleansBeforeReadiness(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+	if timeoutReason != "" {
+		for daemon.inspect(container) != "false" {
+			if ctx.Err() != nil {
+				t.Fatal("strict worker did not stop its timed-out container")
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		for {
+			var state, reason, reservation string
+			var cleanup bool
+			if err := f.pool.QueryRow(ctx, `SELECT a.state,coalesce(a.reason,''),r.state,a.cleanup_pending FROM attempts a JOIN reservations r ON r.attempt_id=a.id WHERE a.id=$1`, attempt).Scan(&state, &reason, &reservation, &cleanup); err != nil {
+				t.Fatal(err)
+			}
+			if state == "FAILED" && reason == timeoutReason && reservation == "quarantined" && cleanup {
+				break
+			}
+			if ctx.Err() != nil {
+				t.Fatal("server did not quarantine the permanent execution timeout", state, reason, reservation, cleanup)
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Log("strict worker stopped timed-out container; production reaper recorded permanent timeout with quarantined capacity")
+	}
 	daemon.stop()
-	if daemon.inspect(container) != "true" {
+	if timeoutReason == "" && daemon.inspect(container) != "true" {
 		t.Fatal("agent kill did not leave its real container running")
 	}
+	service.target.Store(vmReconciliationTarget{oldSession, daemon.vmRoot, attempt})
 	replacement := daemon.restart()
 	var newSession string
 	for newSession == "" {
@@ -108,7 +157,6 @@ func TestIndependentLinuxWorkerRestartCleansBeforeReadiness(t *testing.T) {
 	if err := f.pool.QueryRow(ctx, "SELECT lease_expires_at>clock_timestamp() FROM attempts WHERE id=$1", attempt).Scan(&live); err != nil || !live {
 		t.Fatal("restart gate missed the live-authority takeover window", err)
 	}
-	service.target.Store(vmReconciliationTarget{newSession, daemon.vmRoot, attempt})
 	if err := store.ApproveSessionTakeover(ctx, f.pool, daemon.workerID, oldSession, newSession); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +182,11 @@ func TestIndependentLinuxWorkerRestartCleansBeforeReadiness(t *testing.T) {
 			t.Fatal(err)
 		}
 		if workerState == "READY" && current == newSession {
-			if jobState != "FAILED" || attemptState != "LOST" || reason != "WORKER_LOST" || reservation != "released" || cleanup || canonical || !quota || soft || !fenced || !nextGeneration || attempts != 1 || completions != 0 {
+			wantState, wantReason := "LOST", "WORKER_LOST"
+			if timeoutReason != "" {
+				wantState, wantReason = "FAILED", timeoutReason
+			}
+			if jobState != "FAILED" || attemptState != wantState || reason != wantReason || reservation != "released" || cleanup || canonical || !quota || soft || !fenced || !nextGeneration || attempts != 1 || completions != 0 {
 				t.Fatal("VM restart violated fencing, cleanup or publication invariants", jobState, attemptState, reason, reservation, cleanup, canonical, quota, soft, fenced, nextGeneration, attempts, completions)
 			}
 			break
@@ -144,5 +196,5 @@ func TestIndependentLinuxWorkerRestartCleansBeforeReadiness(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	t.Logf("strict Linux worker restarted with live old lease; session %s -> %s; old container/workspace absent before readiness, capacity released, no accepted stale result", oldSession, newSession)
+	t.Logf("strict Linux reconciliation reason=%q; session %s -> %s; old container/workspace absent before readiness, capacity released, no accepted stale result", timeoutReason, oldSession, newSession)
 }

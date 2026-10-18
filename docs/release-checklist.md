@@ -62,8 +62,9 @@ exit 137, strict capabilities and physical container/workspace cleanup in
 [the Linux failure gate](runtime-failures.md#dedicated-strict-linux-oom-gate).
 The same gate also verifies missing, oversized, symlink and directory required
 outputs with no upload or canonical publication and complete physical cleanup.
-It still needs noisy logs, startup failure,
-execution timeout, cancellation, and
+The [strict Linux execution timeout](phase-timeouts.md#strict-linux-execution-timeout)
+also verifies permanent classification, quarantined capacity and replacement cleanup
+before readiness. It still needs noisy logs, startup failure, cancellation, and
 control-only partition. Existing tests on one Docker Desktop daemon can be reused
 as fixtures, but cannot close that deployment-specific gate.
 Dedicated same-worker agent restart now proves physical cleanup before readiness;

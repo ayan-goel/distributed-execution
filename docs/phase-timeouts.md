@@ -66,3 +66,24 @@ storage access; it does not model a stalled S3 PUT or uncertain object verificat
 These gates use one local Docker Desktop engine with development scratch. Broader
 startup/finalization faults, interrupted cleanup, independent Linux hosts, and strict
 scratch still require their own release evidence.
+
+## Strict Linux execution timeout
+
+`TestIndependentLinuxWorkerExecutionTimeoutCleansBeforeReadiness` runs the same
+five-second execution-budget case on the dedicated strict ext4-quota Linux VM.
+The actual agent stops its sleeping Docker container; the production reaper marks
+`EXECUTION_TIMEOUT` permanently and quarantines capacity without shortened leases.
+Infrastructure retries are enabled, but no second attempt or completion appears.
+An explicitly approved replacement reuses the original journal and quota filesystem.
+A probe verifies the container and attempt workspace are gone before forwarding
+its reconciliation-complete heartbeat; only afterward does READY capacity return.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerExecutionTimeoutCleansBeforeReadiness$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The race-enabled gate passed on 2026-10-18 in 8.14 seconds, including VM setup and
+replacement cleanup. The live-job restart regression also passed in 2.95 seconds.
+Logs: `.local/verification/linux-vm-execution-timeout.log`. Dedicated startup and
+finalization stalls remain separate open cases.

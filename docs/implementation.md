@@ -5796,3 +5796,22 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/linux-vm-restart{,-vet}.log`. This closes the dedicated
   same-worker restart case; old-worker return after reassignment elsewhere,
   control partition, execution timeout and other R05 faults remain open.
+
+### R05d — Strict Linux execution deadline and reconciliation (2026-10-18)
+
+- Added a dedicated strict Linux five-second execution deadline for an actual
+  120-second sleeping container, with infrastructure retries enabled. The worker
+  stops Docker work; the production reaper classifies permanent EXECUTION_TIMEOUT
+  and quarantines capacity with cleanup pending. No test edits lease deadlines.
+- Explicitly approved replacement startup reuses the original journal and quota
+  filesystem. The pre-readiness probe verifies physical container/workspace
+  removal before production handling; the final database snapshot verifies strict
+  quota support, restored READY capacity, released reservation, one failed attempt
+  and no completion/canonical output. Probe targeting is installed before restart
+  so even a fast replacement cannot bypass observation.
+- Actual race tests passed: execution timeout 8.14 seconds, restart regression
+  2.95 seconds. Tagged vet, formatting and diff checks passed; review covered
+  phase versus lease classification, quarantine-before-cleanup and synchronized
+  replacement observation. Evidence:
+  `.local/verification/linux-vm-execution-timeout{,-vet}.log`. Dedicated startup/
+  finalization stalls, control partition and other R05 cases remain open.
