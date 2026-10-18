@@ -14,10 +14,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func artifactRetentionRollbackFixture(t *testing.T, reason string) (*pgxpool.Pool, string, []string) {
+func artifactRetentionRollbackFixture(t *testing.T, reason string, prepare ...func(*pgxpool.Pool, WorkerIdentity, CompletionRequest)) (*pgxpool.Pool, string, []string) {
 	t.Helper()
 	pool, worker, request, refs := completionRollbackFixture(t)
 	ctx := context.Background()
+	for _, setup := range prepare {
+		setup(pool, worker, request)
+	}
 	request.Reason = reason
 	signCompletion(t, &request)
 	want := "SUCCEEDED"

@@ -7558,3 +7558,27 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/r06-retention-utc-{red,green,regressions,regressions-final,vet,vet-final,repository}.log`.
   These metadata fixtures do not establish actual age, byte deletion or deployment
   operation. Remaining rollback boundaries and release requirements stay open.
+
+### R06al — Orphan upload retention rollback (2026-10-18)
+
+- Extended the shared retention fixture with optional pre-completion setup;
+  existing 18 artifact retention/receipt cases passed in 10.941 seconds after an
+  unused import was removed. Added six public orphan seal INSERT faults and a
+  deferred Commit fault with four verified and two unverified declarations.
+- Complete independently expected schemas enforce exact exclusions, 43-second
+  policy with 120-second floor and finish-derived expiry. Every error exposes no
+  cleanup authority and restores all rows. Recovery returns exact UTC targets;
+  repeat sealing is inert. No object bytes or elapsed fixture time are claimed.
+- Review identified a vacuous active-upload exclusion and an environment-dependent
+  decoder. Added a real live declaration and explicit non-UTC pool with UTC fault
+  snapshots. Earlier fixture iterations failed complete-log admission and a live
+  output-name mismatch; valid unverified outputs plus a live log fixed setup.
+  All seven final cases passed under `TZ=UTC` in 4.25 seconds. Review then found
+  no remaining substantive issues; cross-model review was skipped autonomously.
+- Removing project scoping fails on an unexpected foreign pending seal; suppressing
+  the commit fault fails for exposing accepted authority. Tagged vet/lint pass
+  after formatting correction. Existing affected retention
+  and full native evidence from R06ak is reused for this test-only slice. Evidence:
+  `.local/verification/r06-orphan-retention-{fixture-regression,fixture-green,rollback-initial,rollback-green,rollback-final,rollback-reviewed,scope-control-final,fault-control-final,vet-final,lint-final}.log`.
+  Version/multipart/dataset tombstones, other cleanup receipts/progress, metadata
+  expiry/compaction and final reconciliation continue to keep R06/release open.

@@ -972,6 +972,39 @@ substantive issues; cross-model review was skipped in this autonomous run.
 Evidence: `.local/verification/r06-artifact-cleanup-{rollback-initial,clock-control,fault-control,vet,lint}.log`
 and `r06-artifact-retention-{regressions,repository}.log` in the same directory.
 
+## Orphan upload retention tombstones
+
+`TestOrphanRetentionRollsBackEachInsertAndDeferredCommit` faults all six upload
+seal INSERT occurrences and deferred Commit (seven cases). Four verified output/
+log versions and two unverified output declarations distinguish frozen exclusions
+from null exclusions. The fixture also has an eligible foreign project and an
+actual unverified upload owned by another live attempt. Public declarations use
+valid live authority; only completed-at fixture clocks are backdated.
+
+Independent complete pending schemas permit only the six intended seals, with
+exact upload/key/exclusion, 43-second policy and 120-second expiry floor derived
+from frozen attempt finish times. Batch AFTER faults see the complete INSERT.
+Every exact error exposes no authority and restores all original rows. Same-call
+recovery returns exact UTC targets; repeat sealing is inert. The live upload,
+eligible foreign upload, canonical results, worker authority and all other tables
+remain unchanged. Explicit non-UTC decoding and function-scoped UTC snapshots make
+the response/snapshot checks deterministic on UTC hosts.
+
+All seven reviewed cases pass in 4.25 seconds. Review prompted an actual live
+upload and explicit decoder; no remaining substantive issues were found. Earlier
+fixture iterations correctly failed complete-log admission with unverified logs,
+then failed an output-name mismatch on the live job; valid output declarations
+and a live log declaration corrected those fixtures. An unused import and format
+failure were also fixed before the final gate. Cross-model review was skipped in
+this autonomous run. Removing project scoping fails on the unexpected foreign
+pending seal; disabling the commit fault fails for exposing accepted authority.
+Tagged vet/lint pass; existing artifact fixture regressions
+and the immediately prior affected retention/native gates are reused because only
+integration tests changed. No actual age, uploaded bytes or physical deletion is
+claimed. Evidence:
+`.local/verification/r06-orphan-retention-{fixture-regression,fixture-green,rollback-initial,rollback-green,rollback-final,rollback-reviewed,scope-control-final,fault-control-final,vet-final,lint-final}.log`
+and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1008,13 +1041,14 @@ at every write. The next bounded gaps are visible in the current source:
 | Retention policy | project policy UPDATE, trusted audit, commit | All three boundaries explicitly faulted; complete pending/rollback rows, exact scoped policy/audit recovery, unchanged frozen expiry and unrelated project/work state, inert reads checked |
 | Artifact retention | each expired artifact INSERT, commit | All ten occurrences across success/failure explicitly faulted; complete pending/rollback rows, frozen outcome policy/expiry, exact UTC immutable targets, unrelated eligible project preservation, recovery and inert repeat sealing checked |
 | Artifact deletion acknowledgements | each confirmed exact-version receipt UPDATE, implicit commit | All eight occurrences explicitly faulted; complete pending schemas, rollback of only the current receipt, preservation of earlier commits, exact partial progress and metadata callback replay/recovery checked |
+| Orphan upload retention | each upload seal INSERT, commit | All seven occurrences explicitly faulted; full pending/rollback schemas, independent verified/null exclusion, short-policy floor, exact UTC recovery, live upload/foreign candidate preservation and inert repeat sealing checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Upload/version/multipart/dataset tombstones; cleanup page/progress and non-artifact deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Version/multipart/dataset tombstones; cleanup page/progress and non-artifact deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains

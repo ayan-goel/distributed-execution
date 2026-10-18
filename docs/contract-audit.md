@@ -196,8 +196,11 @@ The following independently exercised paths extend that evidence:
    complete schemas, UTC target recovery and inert repeat sealing.
    [Artifact deletion receipts](transaction-rollback.md#artifact-deletion-acknowledgements)
    pass eight UPDATE/implicit-commit faults with exact partial progress, retained
-   earlier commits and pending-version callback recovery. Remaining
-   upload/version/multipart/dataset tombstone, cleanup/metadata coverage and final
+   earlier commits and pending-version callback recovery.
+   [Orphan upload retention](transaction-rollback.md#orphan-upload-retention-tombstones)
+   passes seven seal/commit faults with exact exclusions, short-policy floor,
+   live-upload/foreign-candidate preservation and deterministic UTC recovery.
+   Remaining version/multipart/dataset tombstone, cleanup/metadata coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest
