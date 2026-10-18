@@ -176,3 +176,8 @@ segment and reported incompleteness. Each spool snapshot was 1,024 bytes. Eviden
 `.local/verification/linux-vm-noisy-full-disk.log`. Host/Docker root exhaustion,
 storage-service outages and every possible log-loss interleaving are outside this
 gate.
+
+For a real PostgreSQL availability fault during active execution, see the
+[strict worker database-outage gate](worker-leases.md#actual-postgresql-outage-during-execution).
+It also guards the RPC-timeout cancellation path that previously exited the agent
+before its local supervisor could stop the container.

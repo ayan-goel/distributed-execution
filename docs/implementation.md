@@ -6086,3 +6086,35 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   authority, exact resource identity, bounded SQL probes and scoped restoration.
   This qualifies injection only; running-worker deadline behavior remains open.
   Evidence: `.local/verification/linux-vm-database-pause-fixture{,-vet}.log`.
+
+### R05k.2 — RPC cancellation must preserve local lease supervision (2026-10-18)
+
+- Added real PostgreSQL pause during an established strict-VM execution, retaining
+  the normal issued lease and reachable Docker. The red gate exposed a production
+  bug: Tonic's own timeout can return `Cancelled`, which was classified fatal;
+  the health loop then exited and abandoned the still-running container. Preserved
+  actual failure evidence in `.local/verification/linux-vm-database-outage.log`.
+- Confirmed that mapping in pinned Tonic 0.14.6 source. A new classifier regression
+  failed before the fix. `Cancelled` now joins retryable transport failures, using
+  the caller's existing operation identity. No failed RPC extends authority; job
+  cancellation still uses typed stop decisions and fenced/revoked/stale-session
+  responses remain terminal. The existing independent supervisor remains polled.
+- Rebuilt the Linux worker offline with pinned dependencies. Actual race gates
+  passed: database outage 37.79 seconds, physical stop with 4.945 seconds remaining;
+  restart 3.07 seconds, execution timeout 8.08 seconds and control partition 37.21
+  seconds. Database restoration follows natural expiry and observed local stop.
+  The reaper retains the issued expiry, records loss/quarantine, and replacement
+  incarnation proves physical cleanup before readiness. One allowed attempt yields
+  no completion, canonical result or duplicate reservation.
+- All five control unit cases, tagged vet and `make test lint smoke` passed.
+  Review covered the real transport mapping, preserved retry identity, unchanged
+  authority/fencing decisions, finite deadlines, exact container mutation scope
+  and physical stop independent of unavailable SQL. A final early-exit diagnostic
+  also rechecks Docker to tolerate a stop racing the first observation.
+  Evidence: `.local/verification/database-cancelled-rpc-{red,green,linux-build,repository}.log`
+  and `.local/verification/linux-vm-database-outage-green{,-vet}.log`.
+  Idle assignment refusal during actual DB outage remains open alongside the
+  other R05 dependency/server/runtime faults.
+- Final current-source DB outage gate passed in 37.85 seconds with 4.821 seconds
+  left at physical stop; tagged vet, formatting and diff checks passed. Evidence:
+  `.local/verification/linux-vm-database-outage-final{,-vet}.log`.

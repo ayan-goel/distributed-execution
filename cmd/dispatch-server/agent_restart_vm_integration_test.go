@@ -57,15 +57,25 @@ func TestIndependentLinuxWorkerControlPartitionStopsBeforeLeaseExpiry(t *testing
 	testIndependentLinuxWorkerReconciliation(t, "CONTROL_PARTITION")
 }
 
+func TestIndependentLinuxWorkerDatabaseOutageStopsBeforeLeaseExpiry(t *testing.T) {
+	testIndependentLinuxWorkerReconciliation(t, "DATABASE_OUTAGE")
+}
+
 func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 	t.Helper()
 	partition := scenario == "CONTROL_PARTITION"
+	databaseOutage := scenario == "DATABASE_OUTAGE"
+	disconnected := partition || databaseOutage
 	timeoutReason := scenario
-	if partition {
+	if disconnected {
 		timeoutReason = ""
 	}
 	f := newIndependentSweepDaemonFixture(t)
 	f.vms = f.vms[:1]
+	var pauseDatabase, resumeDatabase func()
+	if databaseOutage {
+		pauseDatabase, resumeDatabase = newVMDatabasePause(t)
+	}
 	var control *controlPartitionProxy
 	if partition {
 		f.vmControlEndpoint = func(endpoint string) string {
@@ -82,7 +92,7 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 		f.job.Spec.Retry.MaxAttempts = 2
 		f.job.Spec.Retry.On = []string{"WORKER_LOST", "RUNTIME_UNAVAILABLE", "TRANSFER_FAILED"}
 	}
-	if timeoutReason != "" || partition {
+	if timeoutReason != "" || disconnected {
 		reaperCtx, stop := context.WithCancel(f.ctx)
 		done := make(chan struct{})
 		go func() {
@@ -118,7 +128,8 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if partition {
+	var issuedExpiry, outageDeadline time.Time
+	if disconnected {
 		// RUNNING may commit before its reply reaches the agent. Observe a fresh
 		// execution-phase renewal after the five-second RPC window before cutting
 		// established control, rather than racing the phase handoff itself.
@@ -142,14 +153,37 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 		if daemon.inspect(container) != "true" {
 			t.Fatal("partition precondition lost its running container")
 		}
-		// Cut only opaque mTLS control bytes. SSH and Docker remain reachable so
-		// physical stopping cannot be confused with a runtime or VM outage.
-		if control.cut() == 0 {
-			t.Fatal("partition did not cut a live control connection")
+		if partition {
+			// Cut only control bytes; reachable Docker independently proves stopping.
+			if control.cut() == 0 {
+				t.Fatal("partition did not cut a live control connection")
+			}
+		} else {
+			var remaining float64
+			observed := time.Now()
+			if err := f.pool.QueryRow(ctx, "SELECT lease_expires_at,extract(epoch FROM lease_expires_at-clock_timestamp())::float8 FROM attempts WHERE id=$1", attempt).Scan(&issuedExpiry, &remaining); err != nil || remaining < 20 {
+				t.Fatal("database fault did not retain a fresh real lease", remaining, err)
+			}
+			outageDeadline = observed.Add(time.Duration(remaining * float64(time.Second)))
+			pauseDatabase()
+			probe, stopProbe := context.WithTimeout(ctx, 500*time.Millisecond)
+			err := f.pool.Ping(probe)
+			stopProbe()
+			if err == nil {
+				t.Fatal("actual database still answered during its outage")
+			}
 		}
 	}
-	if timeoutReason != "" || partition {
+	if timeoutReason != "" || disconnected {
 		for daemon.inspect(container) != "false" {
+			select {
+			case <-daemon.exited:
+				// Exit can race a successful physical stop after the first inspect.
+				if daemon.inspect(container) == "true" {
+					t.Fatal("worker exited while its container still ran", daemon.logs())
+				}
+			default:
+			}
 			if ctx.Err() != nil {
 				t.Fatal("strict worker did not stop its expired container")
 			}
@@ -163,6 +197,23 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 			}
 			t.Logf("strict VM stopped its reachable container with %.3fs of server lease remaining", remaining)
 		}
+		if databaseOutage {
+			if remaining := time.Until(outageDeadline); remaining <= 0 {
+				t.Fatal("database outage did not stop execution before the last issued lease expired")
+			} else {
+				t.Logf("actual PostgreSQL outage stopped reachable Docker with %.3fs of issued lease remaining", remaining.Seconds())
+			}
+			// Keep the real database frozen through expiry. Kill only this agent
+			// before restoration so an in-flight retry cannot obscure reaper fencing.
+			daemon.stop()
+			for time.Now().Before(outageDeadline.Add(time.Second)) {
+				if ctx.Err() != nil {
+					t.Fatal("outage exceeded fixture deadline")
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			resumeDatabase()
+		}
 		for {
 			var state, reason, reservation string
 			var cleanup bool
@@ -170,10 +221,16 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 				t.Fatal(err)
 			}
 			wantState, wantReason := "FAILED", timeoutReason
-			if partition {
+			if disconnected {
 				wantState, wantReason = "LOST", "WORKER_LOST"
 			}
 			if state == wantState && reason == wantReason && reservation == "quarantined" && cleanup {
+				if databaseOutage {
+					var expiry, finished time.Time
+					if err := f.pool.QueryRow(ctx, "SELECT lease_expires_at,finished_at FROM attempts WHERE id=$1", attempt).Scan(&expiry, &finished); err != nil || !expiry.Equal(issuedExpiry) || finished.Before(expiry) {
+						t.Fatal("database outage renewed unavailable authority or fenced before natural expiry", err)
+					}
+				}
 				break
 			}
 			if ctx.Err() != nil {
@@ -184,7 +241,7 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 		t.Log("strict worker stopped expired container; production reaper fenced authority with quarantined capacity")
 	}
 	daemon.stop()
-	if timeoutReason == "" && !partition && daemon.inspect(container) != "true" {
+	if timeoutReason == "" && !disconnected && daemon.inspect(container) != "true" {
 		t.Fatal("agent kill did not leave its real container running")
 	}
 	if partition {
@@ -217,10 +274,10 @@ func testIndependentLinuxWorkerReconciliation(t *testing.T, scenario string) {
 		t.Fatal("worker restart reused the old session")
 	}
 	var live bool
-	if err := f.pool.QueryRow(ctx, "SELECT lease_expires_at>clock_timestamp() FROM attempts WHERE id=$1", attempt).Scan(&live); err != nil || live == partition {
-		t.Fatal("reconciliation gate observed the wrong lease state", live, partition, err)
+	if err := f.pool.QueryRow(ctx, "SELECT lease_expires_at>clock_timestamp() FROM attempts WHERE id=$1", attempt).Scan(&live); err != nil || live == disconnected {
+		t.Fatal("reconciliation gate observed the wrong lease state", live, disconnected, err)
 	}
-	if !partition {
+	if !disconnected {
 		if err := store.ApproveSessionTakeover(ctx, f.pool, daemon.workerID, oldSession, newSession); err != nil {
 			t.Fatal(err)
 		}

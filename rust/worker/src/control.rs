@@ -49,8 +49,11 @@ pub enum ClientError {
 
 impl ClientError {
     pub fn retryable(&self) -> bool {
+        // Tonic can report its own RPC timeout as Cancelled. Keep retrying the
+        // same operation so transport loss cannot drop the active supervisor;
+        // job cancellation and fencing still use explicit authority decisions.
         matches!(self, Self::Connection | Self::Deadline)
-            || matches!(self, Self::Rpc(status) if matches!(status.code(), Code::Unavailable | Code::DeadlineExceeded))
+            || matches!(self, Self::Rpc(status) if matches!(status.code(), Code::Unavailable | Code::DeadlineExceeded | Code::Cancelled))
     }
     pub fn upload_stop_requested(&self) -> bool {
         matches!(self, Self::Rpc(status) if status.code() == Code::FailedPrecondition && status.message() == "UPLOAD_STOP_REQUESTED")
@@ -257,6 +260,13 @@ mod tests {
         response.session.as_mut().unwrap().session_id = "session".into();
         response.protocol_version = 2;
         assert!(validate_registration(&request, &response).is_err());
+    }
+
+    #[test]
+    fn cancelled_rpc_keeps_local_execution_supervision_alive() {
+        for message in ["Timeout expired", "request cancelled"] {
+            assert!(ClientError::Rpc(Box::new(tonic::Status::cancelled(message))).retryable());
+        }
     }
 
     #[test]

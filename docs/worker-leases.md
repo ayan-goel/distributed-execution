@@ -206,7 +206,11 @@ batches and retain the watchdog consumers until their execution/finalization end
 
 The first renewal is immediate. After an accepted response, the next period starts
 five seconds after that RPC began, accounting for its elapsed time. Connection and
-deadline failures retry after one second. Each RPC has a five-second outer bound.
+deadline failures retry after one second. Tonic can report its own RPC timeout as
+`Cancelled`; this transport status is also retryable, so it cannot terminate the
+health loop and abandon active supervision. Job cancellation uses explicit stop
+decisions. Fenced, revoked and stale-session responses remain nonretryable.
+Each RPC has a five-second outer bound.
 Retry retains the exact request UUID, member order, and full authority tuples;
 even a member that finishes during an uncertain request remains in that retry.
 After the response resolves, inactive members are omitted from the next fresh UUID.
@@ -385,3 +389,40 @@ the worker receiving its phase acknowledgment, which instead tests an earlier
 handoff failure. The strengthened gate passed in 37.26 seconds with 4.957 seconds
 of server lease remaining at physical stop. Evidence:
 `.local/verification/linux-vm-partition-established-running.log`.
+
+## Actual PostgreSQL outage during execution
+
+`TestIndependentLinuxWorkerDatabaseOutageStopsBeforeLeaseExpiry` pauses the actual
+disposable PostgreSQL container after a fresh execution-phase renewal. The helper
+requires the wrapper's full container ID, fixture label, generated name and pinned
+image; it cannot use a database URL to authorize pausing shared infrastructure.
+An independent SQL probe must fail while SSH and the VM's Docker daemon stay up.
+
+The worker must stop its reachable container before its last issued lease expires.
+The database stays paused through natural expiry. Only after independently
+observing physical stop does the fixture terminate the old agent, restore the
+database and allow the production reaper to record LOST/WORKER_LOST with quarantined
+capacity. The stored lease must equal the pre-outage grant and fencing must occur
+after expiry. No lease or phase timestamp is rewritten to accelerate the test.
+
+A new incarnation reuses the old journal and quota filesystem. Physical container
+and workspace absence must precede reconciliation-complete readiness, released
+capacity and a fenced predecessor. The exhausted one-attempt job has no completion
+or accepted output. This proves active shutdown, renewal denial and cleanup;
+idle acquisition during a database outage remains a separate release check.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerDatabaseOutageStopsBeforeLeaseExpiry$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The initial real outage exposed a fatal `Cancelled: "Timeout expired"` transport
+path that exited the worker with a still-running container. A classifier regression
+failed before the fix. The corrected race gate passed in 37.79 seconds, stopping
+with 4.945 seconds of lease remaining. Restart, execution-timeout and control-only
+partition regressions passed in the same run; `make test lint smoke` also passed.
+Evidence: `.local/verification/linux-vm-database-outage{,-green}.log` and
+`.local/verification/database-cancelled-rpc-{red,green,repository}.log`.
+The final gate, including the race-safe process-exit diagnostic, also passed in
+37.85 seconds with 4.821 seconds of lease remaining; tagged vet passed. Evidence:
+`.local/verification/linux-vm-database-outage-final{,-vet}.log`.
