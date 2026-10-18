@@ -6727,3 +6727,26 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   audit. The inventory now names the remaining single-job admission, cancellation
   and phase write/commit boundaries, then the other core operations. These two
   completed rollback gates do not close all of R06 or the full v0.1 release.
+
+### R06h — Single-job admission write/commit rollback (2026-10-18)
+
+- Added six real PostgreSQL cases: AFTER request-key/job/both input-binding/event
+  writes and deferred Commit. Each fault must expose the independently expected
+  pending-row prefix; every fixture-schema application row remains unchanged.
+- Same-key recovery validates exact resolved spec/hash, a distinct original
+  request hash, nondefault resource/priority columns, immediate eligibility within
+  fixed DB timestamps, input mounts/events and absent attempt/result/sweep/parent
+  links. Exact replay must be marked replay and preserve response and rows;
+  conflicting payloads cannot reuse the key or mutate state.
+- Reused the schema-isolated admission fault helper, renaming its test-only
+  function/trigger to describe both job and sweep admission. Combined job/sweep,
+  admission-limit and concurrent submission regressions passed in 7.463 seconds.
+  Review found the missing retry-parent null assertion; the final six-case race
+  gate with that check passed in 3.521 seconds.
+- A test-only overlay disabling the key fault fails for the intended missing-
+  boundary reason. Standard repository test/lint/smoke passed. Evidence:
+  `.local/verification/r06-job-rollback-{initial,final,reviewed,control,repository}.log`.
+  Dataset verification remains a metadata callback, not real object-byte evidence.
+- Updated rollback scope/inventory and the contract audit. Production behavior
+  did not change. Cancellation/phase write coverage and the remaining operation
+  inventory/evidence reconciliation keep R06 and the whole v0.1 goal active.

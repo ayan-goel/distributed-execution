@@ -93,7 +93,7 @@ func rollbackRows(t *testing.T, pool *pgxpool.Pool) string {
 	return string(body)
 }
 
-func installSweepRollbackFault(t *testing.T, pool *pgxpool.Pool, boundary rollbackBoundary) func() {
+func installAdmissionRollbackFault(t *testing.T, pool *pgxpool.Pool, boundary rollbackBoundary) func() {
 	t.Helper()
 	ctx := context.Background()
 	var schema string
@@ -107,17 +107,17 @@ func installSweepRollbackFault(t *testing.T, pool *pgxpool.Pool, boundary rollba
 	}
 	// Table names and predicates are static test cases, never application input.
 	// AFTER observes the inserted row; a deferred trigger exercises Commit itself.
-	body := fmt.Sprintf(`CREATE FUNCTION fixture_sweep_rollback() RETURNS trigger LANGUAGE plpgsql AS $$
- BEGIN IF %s THEN RAISE EXCEPTION 'fixture sweep rollback' USING ERRCODE='PZ001', DETAIL=(
+	body := fmt.Sprintf(`CREATE FUNCTION fixture_admission_rollback() RETURNS trigger LANGUAGE plpgsql AS $$
+ BEGIN IF %s THEN RAISE EXCEPTION 'fixture admission rollback' USING ERRCODE='PZ001', DETAIL=(
  SELECT json_build_array((SELECT count(*) FROM idempotency_keys),(SELECT count(*) FROM sweeps),
  (SELECT count(*) FROM jobs),(SELECT count(*) FROM job_inputs),(SELECT count(*) FROM job_events))::text);
  END IF; RETURN NEW; END $$`, boundary.predicate)
 	if _, err := pool.Exec(ctx, body); err != nil {
 		t.Fatal(err)
 	}
-	trigger := "CREATE TRIGGER fixture_sweep_rollback AFTER INSERT ON " + boundary.table + " FOR EACH ROW EXECUTE FUNCTION fixture_sweep_rollback()"
+	trigger := "CREATE TRIGGER fixture_admission_rollback AFTER INSERT ON " + boundary.table + " FOR EACH ROW EXECUTE FUNCTION fixture_admission_rollback()"
 	if boundary.deferred {
-		trigger = "CREATE CONSTRAINT TRIGGER fixture_sweep_rollback AFTER INSERT ON " + boundary.table + " DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fixture_sweep_rollback()"
+		trigger = "CREATE CONSTRAINT TRIGGER fixture_admission_rollback AFTER INSERT ON " + boundary.table + " DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fixture_admission_rollback()"
 	}
 	if _, err := pool.Exec(ctx, trigger); err != nil {
 		t.Fatal(err)
@@ -128,7 +128,7 @@ func installSweepRollbackFault(t *testing.T, pool *pgxpool.Pool, boundary rollba
 		if removed {
 			return
 		}
-		if _, err := pool.Exec(context.Background(), "DROP TRIGGER fixture_sweep_rollback ON "+boundary.table); err != nil {
+		if _, err := pool.Exec(context.Background(), "DROP TRIGGER fixture_admission_rollback ON "+boundary.table); err != nil {
 			t.Fatal(err)
 		}
 		removed = true
@@ -172,10 +172,10 @@ func TestSweepAdmissionRollsBackEachWriteAndDeferredCommit(t *testing.T) {
 			if err := pool.QueryRow(ctx, sweepRollbackCountsSQL).Scan(&initialCounts); err != nil {
 				t.Fatal(err)
 			}
-			remove := installSweepRollbackFault(t, pool, boundary)
+			remove := installAdmissionRollbackFault(t, pool, boundary)
 			_, err = SubmitSweepResolved(ctx, pool, "rollback-recovery", requestHash, sweep, bindings)
 			var pgerr *pgconn.PgError
-			if !errors.As(err, &pgerr) || pgerr.Code != "PZ001" || pgerr.Message != "fixture sweep rollback" {
+			if !errors.As(err, &pgerr) || pgerr.Code != "PZ001" || pgerr.Message != "fixture admission rollback" {
 				t.Fatal("operation did not reach injected boundary", err)
 			}
 			var observed []int64

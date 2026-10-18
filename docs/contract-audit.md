@@ -133,8 +133,10 @@ The following independently exercised paths extend that evidence:
    now passes all 11 write/deferred-commit cases, full-row rollback and same-key
    recovery/replay. [Log catalog insertion/commit](transaction-rollback.md#log-catalog-registration)
    also passes with a prior range, same-request recovery and continued sequencing.
-   The remaining inventory names single-job admission, cancellation and phase
-   write/commit boundaries, followed by the other core operations.
+   [Single-job admission](transaction-rollback.md#single-job-admission) now passes its six
+   write/commit cases with original/resolved hash separation and same-key recovery.
+   The remaining inventory names cancellation and phase write/commit boundaries,
+   followed by the other core operations.
 2. Reconcile the remaining row-level assertions against their exact test bodies and
    recorded outputs, then publish the completed R06 decision. The tables above map
    the full surface but do not imply that every linked test ran in this slice.

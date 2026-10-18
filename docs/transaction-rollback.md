@@ -87,6 +87,28 @@ The final targeted run also includes the existing contiguous/idempotent and
 foreign-kind/cancellation catalog tests. A test-only overlay with the insertion
 fault disabled fails for the intended missing-boundary reason.
 
+## Single-job admission
+
+`TestJobAdmissionRollsBackEachWriteAndDeferredCommit` explicitly faults the request
+key, job row, both input-binding rows, submission event and deferred commit. Each
+exception must expose the expected inserted-row prefix. The same full-schema
+snapshot and isolated admission-fault helper used by sweep tests protect existing
+work, dataset metadata, permissions and history.
+
+Removing each fault must allow the original key/request to admit the exact resolved
+execution spec and nondefault resources/priority. The original request hash is
+intentionally distinct from the execution hash; both must remain correctly bound.
+Assertions check the response, immediate eligibility within fixed database times,
+all scheduling fields, absent attempt/result/sweep/retry-parent pointers, both
+input positions/mounts and the initial event. Exact replay must be marked as a
+replay and change no response fields or stored rows. Changed requests conflict
+without mutating rows.
+
+Evidence: `.local/verification/r06-job-rollback-{initial,final,reviewed,control,repository}.log`.
+The combined run includes shared-helper sweep, admission-limit and concurrent
+submission regressions. A test-only overlay disabling the fault fails for the
+expected missing-boundary reason. No production behavior changes.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -96,11 +118,11 @@ at every write. The next bounded gaps are visible in the current source:
 | --- | --- | --- |
 | Original sweep admission | key, sweep, each child/input/event, commit | All 11 occurrences in the two-child/two-input fixture explicitly faulted; recovery/replay checked |
 | Log registration | catalog insert, commit | Both explicitly faulted with prior range, same-request recovery and continued sequence |
-| Single-job admission | key, job, each input, event, commit | `TestSubmissionRollbackAndAdmissionLimits` faults the event after key/job insertion; individual earlier writes, bound-input occurrences and deferred commit need reconciliation/coverage |
+| Single-job admission | key, job, each input, event, commit | All six write/commit occurrences in a two-input fixture explicitly faulted; full-row rollback, same-key recovery, exact replay and conflicting replay checked |
 | Cancellation | job intent/state, event, audit, commit | `TestCancellationEventFailureRollsBackIntent` covers event failure; later audit/commit and individual write-boundary evidence need reconciliation |
 | Phase reports | request claim, attempt state/deadline, job sequence, event, commit | `TestPhaseEventFailureRollsBackTransition` covers the final event; earlier boundaries/commit still need reconciliation |
 
 Other core operations have named event/history/manifest rollback tests in the
 [contract audit](contract-audit.md), but their exact write inventories also require
-reconciliation. These two completed gates do not close the entire §21.2 or R06
+reconciliation. These completed gates do not close the entire §21.2 or R06
 requirement. Runtime/storage evidence remains separate.
