@@ -74,6 +74,32 @@ research evaluation. Old-worker restart/reconciliation, other fault cases,
 benchmarks, AMD64, deployment/restore checks, and the second-user tutorial remain
 separate release requirements.
 
+## Strict worker restart and reconciliation
+
+`TestIndependentLinuxWorkerRestartCleansBeforeReadiness` submits a long-running
+job, kills only its actual agent, and confirms Docker keeps the container running.
+It restarts that worker with the same private configuration, journal, certificates
+and ext4 quota filesystem. The replacement requests a different session while the
+old lease is still live; an explicit operator takeover approves that exact pair.
+
+A read-only probe intercepts the replacement's first reconciliation-complete
+heartbeat before production handling, verifying empty owned-container inventory
+and an absent old quota workspace. Afterward the worker reaches READY with the
+next session generation, the old session is fenced, its attempt is LOST, and its
+reservation released. With one allowed attempt, this test's job ends FAILED;
+there is no completion or accepted canonical result. This tests restart cleanup,
+separately from the two-worker retry/fencing demonstrations above.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerRestartCleansBeforeReadiness$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The race-enabled gate passed on 2026-10-18 in 3.13 seconds. Evidence:
+`.local/verification/linux-vm-restart.log`. A worker returning after its job has
+already been reassigned elsewhere, control-only partitions, dependency outages
+and server process restart remain distinct open faults.
+
 ## Submitted multipart job
 
 To run the large-output gate with the same setup:

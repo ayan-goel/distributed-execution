@@ -49,7 +49,7 @@ the exact fault is not yet established by the consolidated release audit.
 | Worker crashes before container start | Open: inject process death before start on the dedicated VM and observe natural expiry/retry with no accepted old output |
 | Runtime create reply lost | Runtime identity/reconciliation tests exist; open: confirm injected ambiguous Docker response coverage |
 | Worker disconnects while running | Recorded: local control-only partition stops before lease expiry; repeat on the supported dedicated-VM profile |
-| Old worker returns after reassignment | Recorded: two-VM stale-result rejection; open: restart old worker and observe old container cleanup before readiness/capacity returns |
+| Old worker returns after reassignment | Recorded: two-VM stale-result rejection and [same-worker restart cleanup before readiness](independent-workers.md#strict-worker-restart-and-reconciliation) with a live old lease; open: repeat old-worker return after actual reassignment elsewhere |
 | PostgreSQL unavailable | Open: interrupt actual DB availability; verify no assignment/renewal and local-deadline shutdown |
 | S3 unavailable | Open: interrupt actual storage availability; verify bounded spool/retry and finalization failure/deadline |
 | Cancellation races completion | Recorded: both commit orders, real running/pre-launch/finalizing cancellation; consolidate race/replay evidence |
@@ -63,9 +63,11 @@ exit 137, strict capabilities and physical container/workspace cleanup in
 The same gate also verifies missing, oversized, symlink and directory required
 outputs with no upload or canonical publication and complete physical cleanup.
 It still needs noisy logs, startup failure,
-execution timeout, cancellation, agent restart, and
+execution timeout, cancellation, and
 control-only partition. Existing tests on one Docker Desktop daemon can be reused
 as fixtures, but cannot close that deployment-specific gate.
+Dedicated same-worker agent restart now proves physical cleanup before readiness;
+the reassignment-return fault above retains its narrower remaining scope.
 
 ## Final audit
 

@@ -5776,3 +5776,23 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   vet, formatting and diff checks passed. Evidence:
   `.local/verification/linux-vm-relaunch-{baseline,vet}.log`. Restart/takeover
   behavior itself remains to be exercised by the next dedicated runtime gate.
+
+### R05c — Strict Linux restart cleans before readiness (2026-10-18)
+
+- Submitted a real sleeping job, killed only its agent, and independently proved
+  its Docker container survived. Relaunched with the same configuration, journal,
+  credentials and ext4 quota filesystem. Its different pending session received
+  explicit operator takeover approval while the old lease was still live.
+- Before forwarding the replacement's reconciliation-complete heartbeat, a
+  read-only probe verifies the old worker container inventory and quota workspace
+  are empty. Production handling then restores READY with the next generation,
+  fences the old session, marks its attempt LOST/WORKER_LOST and releases the
+  reservation. The single-attempt job ends FAILED without canonical output or
+  completion; no new attempt is invented by restart.
+- Actual race test passed in 3.13 seconds. Tagged vet, formatting and diff checks
+  passed; review covered target session synchronization, original journal reuse,
+  pre-readiness physical evidence, live-lease takeover and terminal identities.
+  No production code or protocol changed. Evidence:
+  `.local/verification/linux-vm-restart{,-vet}.log`. This closes the dedicated
+  same-worker restart case; old-worker return after reassignment elsewhere,
+  control partition, execution timeout and other R05 faults remain open.
