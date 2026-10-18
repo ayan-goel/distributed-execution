@@ -61,7 +61,7 @@ completed scan never proves that physical execution stopped or that a job succee
 Remote authentication binds these claimed worker IDs to provisioned mTLS identities.
 Transfer URLs are sensitive bearer capabilities and must not be logged. Object
 versions/checksums identify uploaded bytes, but only a valid completion transaction
-can make a manifest canonical. These are implementation requirements for later slices.
+can make a manifest canonical. The linked upload, verification and completion gates below exercise these boundaries.
 
 `CreateUpload` now implements the authenticated single-part grant boundary. A
 request carries `part_count=1`; successful replies contain one PUT URL and required
@@ -76,7 +76,7 @@ replay and failure semantics. `CompleteAttempt` atomically publishes verified
 results and terminalizes the attempt; accepted successful retries return identical
 manifest bytes without storage I/O. See [completion](completion.md) for digest,
 field bounds, decision/state combinations, and failure/cancellation semantics.
-The Rust transfer/completion loop remains pending.
+The Rust transfer/completion loop is implemented; [worker finalization](worker-finalization.md) records its live execution and recovery gates.
 
 ## Generation and verification
 
@@ -94,6 +94,13 @@ and compares all fields in Go. It also round-trips a recovery page and its conti
 cursor. It exercises a generation above 2^53, resource sizes
 above 2^32, Unicode arguments, authority identity, lease duration, and JSON bytes.
 This is wire compatibility evidence, not a real worker execution or mTLS test.
+A second assignment fixture injects future fields using varint, bytes, fixed32 and
+fixed64 encodings at the outer message and nested authority. Before Rust runs,
+the Go gate requires unknown data at both levels. After Rust decoding/re-encoding,
+it compares all understood fields with the ordinary golden, including exact IDs,
+64-bit counters/resources, argv, canonical JSON and registered input versions.
+Unknown fields may be retained or discarded; preserving them through a proxy is
+not part of this gate. See the [contract audit](contract-audit.md) for scope.
 
 The same gate sends completion protobuf fixtures from Go to the Rust worker's
 digest helper, then compares each hash or rejection with Go's completion contract.

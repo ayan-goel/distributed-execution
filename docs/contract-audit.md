@@ -1,0 +1,139 @@
+# v0.1 contract audit
+
+This audit maps spec §§4–16 and §21.1–2 to implementation and verification.
+It does **not** close R06 yet. Current runs are distinguished from recorded
+runtime/storage evidence; a test name alone is not proof that it ran.
+
+## Evidence collected on 2026-10-18
+
+- `make test lint smoke`: native Go race tests, Rust tests, protocol interoperability,
+  vet/format/clippy and executable smoke checks. Protocol generation drift is
+  checked separately with `make generate-check`.
+- A focused PostgreSQL run executes 36 top-level tests across store, HTTP API and
+  worker API. Its JSON events are in
+  `.local/verification/r06-contracts-database.jsonl`. The separate exact-name mTLS
+  identity/revocation test is in `r06-contracts-auth.jsonl`; the original selector
+  misspelled that test, so the first run does not count it.
+- Protocol evolution first failed because the future-field fixture commands did
+  not exist. The completed gate sends unknown varint, bytes, fixed32 and fixed64
+  fields at both Assignment and nested authority levels through Go → Rust → Go.
+  It first verifies those unknown fields are actually present, then compares every
+  understood field against the ordinary golden. Peers may retain or discard
+  unknown data. This proves compatible known data, not transparent proxying of
+  future fields. Logs: `protocol-evolution-{red,green}.log`.
+- The separately verified [generated lifecycle model](lifecycle-model.md) explores
+  768 commands across 32 seeds. It is sequential and single-attempt; database
+  races and real-worker failure gates provide different evidence.
+
+All evidence paths above are under the ignored `.local/verification/` directory.
+Storage, Linux runtime, crash and multi-worker evidence below is reused from its
+linked verification record rather than rerun for this audit.
+
+## Submission and CLI contracts
+
+| Spec requirement | Implementation and evidence |
+| --- | --- |
+| §4.1 strict bounded documents, argv without implicit shell, paths, sizes, deadlines and immutable hash | [Typed contract/schema checks](contracts.md), `internal/spec` tests, and [execution contract](execution-spec.md); published schemas are structural guidance, not admission |
+| §4.1 pinned image and immutable project-owned input versions; no partial admission on unavailable validation | [Image admission](image-preparation.md), [dataset submission test](../internal/api/dataset_submission_integration_test.go), current `TestHTTPSubmissionRecoveryAndAuthorization` and `TestSubmissionRollbackAndAdmissionLimits` |
+| §4.2 submit and inspect IDs, JSON separate from recovery diagnostics | [CLI tests](../internal/cli/cli_test.go): `TestSubmitKeepsRecoveryKeyAndJSONOutputSeparate`, `TestJobInspectionJSONIncludesAcceptedResult`, `TestCancelCommandPrintsCurrentState` |
+| §4.2 job discovery and ordered attempt history | [Job listing](job-listing.md), [attempt history](attempt-history.md); typed client and CLI tests verify filter/cursor validation and safe output |
+| §4.2 logs/follow and accepted output downloads | [Log CLI](log-cli.md), [artifact downloads](artifact-downloads.md); native CLI/client tests plus recorded exact-version real-worker download evidence |
+| §4.2 wait exit codes 0/1/2; timeout preserves job unless explicit cancellation | [Wait](wait.md), `TestWaitReturnsTerminalExitCodesAndOneFinalOutput`, timeout/interrupt tests in [wait_test.go](../internal/cli/wait_test.go) |
+| §4.2 authorized fleet listing and operator drain | [Worker listing](worker-listing.md), [administration](worker-administration.md), client/CLI and recorded scoped HTTP integration tests |
+| §5 local template resolution, deterministic expansion, 1000-child cap and bounded atomic creation | [Sweep schemas](contracts.md#published-sweep-schemas), [sweeps](sweeps.md), native parser tests and current `TestHTTPSweepSubmissionIsAtomicScopedAndReplayable`; full write-boundary injection for original sweep submission remains open below |
+| §5 maxConcurrent, fail-fast and failed/cancelled-only fresh retry lineage | [Sweeps](sweeps.md), [retry store tests](../internal/store/sweep_retry_integration_test.go), current scoped retry HTTP test; retry write-stage rollback is already tested separately from original sweep creation |
+| §5/14.4 finite source-bound metrics, CSV/JSON comparison | [Completion](completion.md), [export CLI tests](../internal/cli/sweep_export_test.go), recorded [27-job ML evaluation](practical-evaluation.md) with original artifacts and matching exported/downloaded metrics |
+
+## HTTP surface (§15.1–3)
+
+Handlers are in [`internal/api`](../internal/api); the [HTTP contract](http-api.md)
+describes response fields, status codes, role checks and cursor bounds. All token
+lookups are project scoped; signed transfer links are short-lived capabilities.
+
+| Route | Enforcement / test evidence |
+| --- | --- |
+| `POST /v1/jobs` | submit role, project match, idempotency/conflict and resolution-before-queue; current submission/recovery and boundary tests |
+| `GET /v1/jobs` | project/state/label filtering and filter-bound cursor; current `TestHTTPJobListingScopesFiltersAndCursors` |
+| `GET /v1/jobs/{id}` | scoped SQL read, accepted pointer/manifest only; current submission/read authorization, recorded [accepted-result integration](../internal/workerapi/result_inspection_integration_test.go) |
+| `POST /v1/jobs/{id}/cancel` | submit role and scoped idempotent intent; current `TestHTTPCancellationIsScopedAndIdempotent` |
+| `GET /v1/jobs/{id}/attempts` | scoped ordered full history; [HTTP/CLI integration](../internal/api/attempts_cli_integration_test.go) |
+| `GET /v1/jobs/{id}/events` | scoped bounded sequence cursor; current `TestHTTPJobEventsPageRealTransitionsAndResume` |
+| `GET /v1/attempts/{id}/logs` | project/stream-bound cursor and exact-version signed downloads; [log HTTP integration](../internal/api/logs_integration_test.go) and [log contract](log-client.md) |
+| `GET /v1/jobs/{id}/artifacts` | accepted outputs only, exact versions and ownership; [download integration](../internal/workerapi/download_integration_test.go) |
+| `POST /v1/sweeps` | submit role, embedded template only, project-scoped separate key namespace; current atomic/scoped/replay test |
+| `GET /v1/sweeps/{id}` | whole-sweep snapshot counts and bounded ordered children; current `TestHTTPSweepInspectionScopesProgressAndCursors` |
+| `POST /v1/sweeps/{id}/retry` | submit role, empty body, terminal source, immutable failed/cancelled parent links; current `TestHTTPSweepRetryIsScopedAtomicAndReplayable` |
+| `POST /v1/datasets/uploads` | scoped allocated key and replay; [dataset upload integration](../internal/api/dataset_uploads_integration_test.go) |
+| `POST /v1/datasets/uploads/{id}/complete` | exact-version content/manifest verification before registration; [dataset completion integration](../internal/api/dataset_completion_integration_test.go) |
+| `GET /v1/workers` | project-authorized hosts, bounded cursor and charged capacity; [worker listing integration](../internal/api/worker_listing_integration_test.go) |
+| `POST /v1/workers/{id}/drain` | operator role, authorized host, replay and audit; [drain integration](../internal/api/worker_drain_integration_test.go) |
+| `DELETE /v1/datasets/{id}` | operator role, same-project registration, retained-reference protection and replay; [removal integration](../internal/api/dataset_removal_integration_test.go) |
+
+Current `TestHTTPBoundariesAndSanitizedErrors` checks bounded bodies and sanitized
+retryable dependency errors. Native [limit tests](../internal/api/limits_test.go)
+check correlated JSON request IDs, response headers, global concurrent rate and
+in-flight caps. Auth, revocation and [security/audit evidence](security.md) remain
+separate from wire-schema validation. Metadata-expired reads/replays have their
+own authenticated `410` contracts in [metadata retention](job-metadata-retention.md).
+
+## Worker RPC surface (§8, §10, §16)
+
+[`worker.proto`](../proto/dispatch/worker/v1/worker.proto) defines all 11 RPCs.
+[Wire rules](protocol.md) distinguish stable request identity from renewable time.
+[The mTLS interceptor](../internal/workerapi/auth.go) binds every claimed host to a
+provisioned verified certificate on each call, including live revocation.
+
+| RPC | Contract / evidence |
+| --- | --- |
+| `RegisterWorker` | fixed protocol, provisioned capacities/capabilities, idempotent session and fenced takeover; current mTLS lifecycle and concurrent registration tests |
+| `Heartbeat` | monotonic report sequence, bounded inventory, readiness/stop/drain and cleanup; current mTLS lifecycle and heartbeat rollback test |
+| `AcquireWork` | one durable assignment or no-work result; replay never renews; current concurrent acquisition, no-work and nonrevival tests |
+| `ListAssignments` | bounded scoped pages with remaining authority, no implicit lease renewal; [inventory store tests](../internal/store/assignments_integration_test.go) and golden page round-trip |
+| `ReportPhase` | monotonic evidence-bound phase transitions, stable event ID and unchanged lease; current lifecycle/deadline and event-failure rollback tests |
+| `RenewLeases` | independent ordered per-item decisions; current mixed-decision store test and [wire-boundary tests](../internal/workerapi/leases_test.go); service restart/replay verified over mTLS |
+| `CreateUpload` | immutable declaration, attempt-specific capability and live authority recheck; current declaration rollback plus recorded [upload gates](artifact-uploads.md) |
+| `GrantUploadPart` | immutable part size/hash binding, scoped multipart grant and replay; recorded [multipart gates](multipart-uploads.md) |
+| `FinalizeUpload` | exact immutable verified version, authority rechecked after storage I/O; current event-failure rollback plus recorded [verification gates](verified-artifacts.md) |
+| `RegisterLogSegment` | verified LOG owner/stream/range identity and contiguous sequence metadata; [catalog tests](../internal/store/log_segments_integration_test.go), [real RPC gate](../internal/workerapi/log_segments_integration_test.go) |
+| `CompleteAttempt` | atomic result/reservation/state acceptance, immutable digest replay and cancellation ordering; current rollback/order/replay tests and recorded [lost-reply server crash](server-process-recovery.md#crash-after-completion-commit-before-receipt) |
+
+Native tests reject missing/spoofed authority. The exact-name mTLS identity test
+also exercises an oversized message against the actual 4-MiB server limit.
+Go/Rust golden cases verify known 64-bit fields, input identity, multipart messages
+and completion-digest/rejection parity; the future-field fixture extends that gate.
+The hand-maintained authentication request table currently omits `GrantUploadPart`
+from its test cases, although production dispatch handles it. A descriptor-complete
+request/identity test remains an audit action.
+
+## Eight ownership invariants (§7.3)
+
+The [generated model](lifecycle-model.md) checks bounded sequential interleavings.
+The following independently exercised paths extend that evidence:
+
+| Invariant | Additional evidence |
+| --- | --- |
+| 1. One current active attempt | partial unique index, current concurrent assignment and registration tests |
+| 2. One reservation and fencing generation | composite foreign keys/deferred ownership checks, current acquisition rollback and session takeover tests |
+| 3. No eligible-host reservation oversubscription | current concurrent capacity, cross-worker project quotas and backfill tests; quarantine/reconciliation in recorded [worker sessions](worker-sessions.md) |
+| 4. Expired/fenced reports cannot revive authority or publish | current nonrevival, expiry/reaper lock race and completion replay tests; recorded delayed old-result rejection on [independent workers](independent-workers.md) |
+| 5. Canonical outputs come only from accepted success | current completion manifest/event rollback plus independently checked model manifest identity; recorded exact-version downloads |
+| 6. First cancellation/success commit wins | current forced completion/cancellation orders and recorded [concurrent audit](release-checklist.md#submission-and-cancellation-evidence) |
+| 7. Connection loss grants no new authority | native conservative deadline tests and recorded actual [control partition](worker-leases.md#dedicated-strict-linux-control-partition); cancelled DB contexts alone do not prove this |
+| 8. Upload is not job success | model declaration/verification cuts, current artifact rollback, recorded real storage verification/completion gates |
+
+## Remaining R06 actions
+
+1. Complete §21.2's durable-write-boundary inventory. Existing tests inject event,
+   response-history, manifest and lifecycle-counter failures, but those samples do
+   not prove failure at every earlier write. Original sweep creation currently
+   checks atomic validation rejection and concurrent replay, without the per-write
+   injection used by sweep retry. Log catalog insertion/event rollback also needs
+   explicit coverage before this audit can close that requirement.
+2. Make the RPC identity test cover every method in the generated service
+   descriptor, including multipart part grants and missing-authority cases.
+3. Reconcile the remaining row-level assertions against their exact test bodies and
+   recorded outputs, then publish the completed R06 decision. The tables above map
+   the full surface but do not imply that every linked test ran in this slice.
+
+R08 benchmarks, R09 Linux packaging/deployment/recovery and R10 tutorial/demo/user
+validation are independent release deliverables. None is closed by this audit.

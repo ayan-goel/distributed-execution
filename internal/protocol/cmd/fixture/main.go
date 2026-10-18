@@ -36,6 +36,9 @@ func main() {
 	}
 	var expected proto.Message = golden()
 	var actual proto.Message = &pb.Assignment{}
+	if os.Args[1] == "create-future-assignment" || os.Args[1] == "check-future-source" {
+		expected = futureAssignment()
+	}
 	if os.Args[1] == "create-page" || os.Args[1] == "check-page" {
 		expected = &pb.ListAssignmentsResponse{Assignments: []*pb.Assignment{golden()}, NextAfterJobId: "00000000-0000-0000-0000-000000000001"}
 		actual = &pb.ListAssignmentsResponse{}
@@ -46,7 +49,7 @@ func main() {
 		actual = message.ProtoReflect().Type().New().Interface()
 	}
 	switch os.Args[1] {
-	case "create", "create-page", "create-upload-request", "create-upload-response", "create-part-request", "create-part-response", "create-finalize":
+	case "create", "create-future-assignment", "create-page", "create-upload-request", "create-upload-response", "create-part-request", "create-part-response", "create-finalize":
 		b, err := proto.Marshal(expected)
 		if err != nil {
 			panic(err)
@@ -54,13 +57,28 @@ func main() {
 		if _, err = os.Stdout.Write(b); err != nil {
 			panic(err)
 		}
-	case "check", "check-page", "check-upload-request", "check-upload-response", "check-part-request", "check-part-response", "check-finalize":
+	case "check", "check-future-source", "check-future-assignment", "check-page", "check-upload-request", "check-upload-response", "check-part-request", "check-part-response", "check-finalize":
 		b, err := io.ReadAll(io.LimitReader(os.Stdin, 4<<20))
 		if err != nil {
 			panic(err)
 		}
 		if err = proto.Unmarshal(b, actual); err != nil {
 			panic(err)
+		}
+		if os.Args[1] == "check-future-source" {
+			assignment := actual.(*pb.Assignment)
+			if len(assignment.ProtoReflect().GetUnknown()) == 0 || assignment.Authority == nil || len(assignment.Authority.ProtoReflect().GetUnknown()) == 0 {
+				panic("future fixture must include unknown outer and authority fields")
+			}
+		}
+		if os.Args[1] == "check-future-assignment" {
+			// Compare understood fields only. A peer may retain or discard unknown
+			// data; Dispatch requires its known authority and payload to survive.
+			assignment := actual.(*pb.Assignment)
+			assignment.ProtoReflect().SetUnknown(nil)
+			if assignment.Authority != nil {
+				assignment.Authority.ProtoReflect().SetUnknown(nil)
+			}
 		}
 		if !proto.Equal(expected, actual) {
 			panic(fmt.Sprintf("round-trip changed fields: %v", &actual))

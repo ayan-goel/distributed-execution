@@ -6612,3 +6612,38 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Existing race/rollback and real-worker gates remain necessary. The consolidated
   CLI/HTTP/gRPC requirement coverage and wider invariant audit keep R06 open;
   benchmarks, Linux deployment/packaging and the tutorial remain R08/R09/R10.
+
+### R06d — Protocol evolution gate and consolidated contract audit (2026-10-18)
+
+- Audited spec §§4–16/21.1–2 against the CLI, HTTP routes, all 11 worker RPCs,
+  ownership invariants, transaction tests and linked runtime/storage records.
+  [The contract audit](contract-audit.md) distinguishes current executions from
+  reused evidence and identifies the remaining gaps instead of closing R06 from
+  test names alone.
+- Added an explicit Go → generated Rust → Go unknown-field fixture. It injects
+  varint/bytes/fixed32/fixed64 data at Assignment and nested authority levels,
+  requires unknown data before Rust runs, and compares all known fields against
+  the ordinary golden afterward. Unknown data may be retained or discarded;
+  no transparent-proxy guarantee or production wire change is introduced.
+- The protocol script first failed on the missing fixture commands, then passed
+  normal, future-field, recovery-page, multipart and completion-digest/rejection
+  parity gates. Negative checks confirmed that the source gate rejects missing
+  unknown data and the result gate rejects changed known authority, while allowing
+  a peer to retain unknown fields. A fresh-context review found no substantive
+  fixture issues. Cross-model review was skipped for autonomous execution.
+- A focused PostgreSQL race run passed 36 top-level store/HTTP/mTLS lifecycle
+  tests with zero skips/failures. Output inspection caught an incorrectly named
+  authentication selector; the actual `TestMTLSWorkerIdentityAndLiveRevocation`
+  ran separately and passed, including real oversized-message rejection. The
+  two runs establish 37 executed cases, not an assumed selector count.
+- `make generate-check` passed with no generated changes. Standard repository
+  gates and final log inventory are recorded alongside this slice's evidence:
+  `.local/verification/protocol-evolution-{red,green,negative}.log` and
+  `r06-contracts-{database,auth}.jsonl`, `r06-contracts-{generation,repository}.log`.
+  Updated protocol documentation removes stale claims that Rust transfers and
+  completion are pending.
+- R06 remains open for the durable-write-boundary inventory, including original
+  sweep admission/log catalog rollback, and a descriptor-complete RPC identity
+  test (the existing hand-maintained table omits multipart part grants). The
+  audit maps previously verified endpoints without claiming they all ran here.
+  R08/R09/R10 and the whole v0.1 goal remain active.
