@@ -5872,3 +5872,30 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   passed; no production code changed. Evidence:
   `.local/verification/linux-vm-partition-established-running.log` and
   `.local/verification/linux-vm-return-and-partition-vet.log`.
+
+### R05g — Old strict worker returns after reassignment (2026-10-18)
+
+- Submitted one immutable generation-aware workload across two independent strict
+  Linux workers. Generation one sleeps 120 seconds and emits its attempt ID;
+  generation two emits its own ID and exits quickly. Killing the original agent
+  leaves its actual container running. The production reaper waits for the
+  unchanged issued lease, then the other VM successfully executes generation two.
+- Proved the old reservation remains quarantined and its orphan is still running
+  after replacement acceptance. The returning old agent reuses its original
+  journal/configuration/quota filesystem. An exact-worker probe checks physical
+  container/workspace absence before forwarding its new readiness claim.
+- After restored READY capacity, verified the accepted manifest is byte-identical,
+  both CLI downloads retain the replacement source bytes, and artifact ID/version/
+  length/hash remain unchanged. History has exactly two attempts and one completion;
+  old quarantined capacity releases only after cleanup. This complements the
+  separately recorded delayed sealed-completion rejection case.
+- The named race case passed in 36.52 seconds; restart and execution-timeout
+  regressions also pass with worker-scoped observation. The surrounding combined
+  run contained the partition-test SQL/precondition issue, fixed and separately
+  passed as recorded in R05e.1. Tagged vet, formatting and diff checks passed.
+  Review covered actual orphan survival, unchanged natural lease, independent
+  replacement, exact-worker targeting and accepted-result checks after readiness.
+  Evidence: `.local/verification/linux-vm-old-worker-return-green.log` and
+  `.local/verification/linux-vm-return-and-partition-vet.log`. R05's remaining
+  dependency/server outages, disk pressure, live quota loss and runtime cases
+  remain open; no production code or protocol changed.

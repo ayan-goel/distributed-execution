@@ -70,9 +70,9 @@ seconds after lease expiry. Evidence is under ignored
 fixture sleeps and are not startup or throughput benchmarks.
 
 These are execution acceptance fixtures with synthetic metrics, not a completed
-research evaluation. Old-worker restart/reconciliation, other fault cases,
-benchmarks, AMD64, deployment/restore checks, and the second-user tutorial remain
-separate release requirements.
+research evaluation; the [CPU ML evaluation](practical-evaluation.md) provides that
+separate evidence. Other fault cases, benchmarks, AMD64, deployment/restore checks
+and the second-user tutorial remain separate release requirements.
 
 ## Strict worker restart and reconciliation
 
@@ -96,11 +96,39 @@ DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerRestartCleansBeforeReadiness$' 
 ```
 
 The race-enabled gate passed on 2026-10-18 in 3.13 seconds. Evidence:
-`.local/verification/linux-vm-restart.log`. A worker returning after its job has
-already been reassigned elsewhere, dependency outages and server process restart
-remain distinct open faults. The [strict control-only partition](worker-leases.md#dedicated-strict-linux-control-partition)
+`.local/verification/linux-vm-restart.log`. Dependency outages and server process
+restart remain distinct open faults. The [strict control-only partition](worker-leases.md#dedicated-strict-linux-control-partition)
 and [execution-timeout gate](phase-timeouts.md#strict-linux-execution-timeout) now
 also verify physical cleanup before readiness using the same journal/filesystem.
+
+## Old worker returns after reassignment
+
+`TestIndependentLinuxWorkerReturnsAfterReassignment` keeps the first generation
+of one submitted job sleeping for 120 seconds. Killing only its agent leaves
+that real container running. The production reaper waits for the original lease
+to expire; generation two then succeeds on the other independent strict worker.
+The frozen command emits its attempt ID, making the accepted source bytes explicit.
+
+The old reservation stays quarantined and its orphan is still running after the
+replacement succeeds. Relaunching the old worker reuses its original journal and
+quota filesystem. A worker-scoped probe verifies physical container/workspace
+removal before its replacement session's readiness claim. After READY and released
+capacity, the accepted manifest is unchanged byte for byte; another CLI download
+preserves the replacement attempt, artifact ID, exact object version, hash, length
+and source bytes. History retains exactly two attempts and one completion.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerReturnsAfterReassignment$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The named race-enabled case passed on 2026-10-18 in 36.52 seconds, including
+natural expiry and old-worker return. Evidence:
+`.local/verification/linux-vm-old-worker-return-green.log` (the named case passes;
+that combined run also contains the partition precondition failure, subsequently
+fixed and verified in `linux-vm-partition-established-running.log`). No issued
+lease is shortened. The separate delayed-completion gate above covers replaying
+an old sealed result, which this running-orphan scenario does not manufacture.
 
 ## Repeated live cancellation and capacity reuse
 

@@ -49,7 +49,7 @@ the exact fault is not yet established by the consolidated release audit.
 | Worker crashes before container start | Open: inject process death before start on the dedicated VM and observe natural expiry/retry with no accepted old output |
 | Runtime create reply lost | Runtime identity/reconciliation tests exist; open: confirm injected ambiguous Docker response coverage |
 | Worker disconnects while running | Verified: [strict Linux control-only partition](worker-leases.md#dedicated-strict-linux-control-partition) stops the reachable Docker container before lease expiry, then natural fencing and physical cleanup precede restored READY capacity |
-| Old worker returns after reassignment | Recorded: two-VM stale-result rejection and [same-worker restart cleanup before readiness](independent-workers.md#strict-worker-restart-and-reconciliation) with a live old lease; open: repeat old-worker return after actual reassignment elsewhere |
+| Old worker returns after reassignment | Verified: [old-worker return after independent replacement success](independent-workers.md#old-worker-returns-after-reassignment) removes its still-running orphan/workspace before readiness and preserves accepted manifest/artifact versions; delayed sealed-result rejection is separately recorded |
 | PostgreSQL unavailable | Open: interrupt actual DB availability; verify no assignment/renewal and local-deadline shutdown |
 | S3 unavailable | Open: interrupt actual storage availability; verify bounded spool/retry and finalization failure/deadline |
 | Cancellation races completion | Recorded: both commit orders, real running/pre-launch/finalizing cancellation; consolidate race/replay evidence |
@@ -68,8 +68,8 @@ before readiness. The dedicated control-only partition and
 [repeated live cancellation with capacity reuse](independent-workers.md#repeated-live-cancellation-and-capacity-reuse)
 also pass. Noisy logs and startup failure remain open. Existing tests on one Docker Desktop daemon can be reused
 as fixtures, but cannot close that deployment-specific gate.
-Dedicated same-worker agent restart now proves physical cleanup before readiness;
-the reassignment-return fault above retains its narrower remaining scope.
+Dedicated same-worker restart and old-worker return after reassignment both prove
+physical cleanup before readiness; remaining dependency/runtime faults stay open.
 
 ## Final audit
 
