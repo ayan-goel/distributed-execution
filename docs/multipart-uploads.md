@@ -10,8 +10,9 @@ Collection, multipart publication, exact-version verification, and downloads sha
 an 8 GiB cap. Single-part uploads retain their 64 MiB cap. A submitted 65 MiB job
 on the strict Linux profile now verifies lost-reply recovery and CLI retrieval.
 Scheduled abandoned-upload cleanup is verified under R03. A submitted transfer
-also recovers after actual agent death mid-part; the remaining R02 gate is rejection
-of a fully uploaded stale multipart completion after replacement succeeds.
+also recovers after actual agent death mid-part. A fully uploaded old multipart
+completion is rejected after independent replacement succeeds. R02 is complete for
+the documented native-controller/strict-Linux-worker and versioned-storage profile.
 
 ## Storage lifecycle
 
@@ -230,14 +231,15 @@ consume every renewal/heartbeat slot. CLI downloads use ten minutes above 64 MiB
 These limits do not promise that every 8 GiB file finishes on slow storage: reserve
 sufficient workspace/backend space and choose a realistic job finalization timeout.
 
-## Remaining R02 implementation
+## Release evidence boundary
 
-Extend the submitted large-output job gate to stale completion on the supported
-Linux profile. Lost responses, actual interrupted-transfer recovery and exact CLI
-retrieval are verified. Abandoned initializers use R03 retention's scheduled durable
-discovery/abort/retry/rescan executor, which preserves active uploads and completed
-versions. The remaining worker fault gates require submitted Linux workloads;
-the storage gate alone does not satisfy them.
+Submitted Linux workloads now cover lost responses, actual interrupted-transfer
+recovery, fully uploaded stale-result rejection and exact CLI retrieval. Abandoned
+initializers use R03 retention's scheduled durable discovery/abort/retry/rescan
+executor, which preserves active uploads and completed versions. R02 is complete
+with that combined worker/storage/retention evidence. It does not establish 8 GiB
+throughput or packaged Linux-controller deployment; benchmarks and deployment
+remain R08/R09, and the broader contract audit remains R06.
 
 ## Submitted transfer interrupted by actual agent death
 
@@ -273,6 +275,43 @@ The final actual race gate passed on 2026-10-18 in 37.17 seconds, including natu
 lease expiry; accepted size was 68,157,477 bytes. Tagged vet, formatting/diff checks
 and repository `make test lint smoke` passed. Evidence:
 `.local/verification/multipart-interruption-{verified,verified-vet,repository}.log`.
+
+## Fully uploaded stale multipart result
+
+`TestIndependentLinuxMultipartRejectsDelayedCompletionAfterReplacement` submits the
+same 65 MiB attempt-distinct output, then delays the original worker's actual sealed
+completion before production acceptance. All nine part declarations, the completed
+backend version and verified artifact must already exist. Full-byte verification
+checks the original source size/hash. The request reports observed exit zero and
+stopped execution; the database remains FINALIZING without a canonical result or
+completion record. Missing/fabricated output cannot explain the later rejection.
+
+The original agent is killed and its unchanged lease expires naturally. Another
+strict worker executes generation 2, publishes nine parts and supplies a full
+exact-version CLI download containing its own distinct attempt ID. The fixture
+then sends the original sealed completion three times through the real mTLS
+listener using its enrolled leaf and original session/generation. Every reply is
+ALREADY_TERMINAL/LOST with no accepted manifest. Database snapshots require the
+accepted job, event history and artifact version bindings to remain identical
+across those RPCs, with only two attempts and one accepted completion.
+
+Restarting the old worker reuses its journal/quota filesystem and verifies physical
+container/workspace cleanup plus released capacity/new READY session. The accepted
+manifest and a second full download preserve the replacement's artifact/version/
+hash/length. The original exact object still verifies as unaccepted diagnostic data;
+stale rejection does not delete it outside retention policy. Reconciliation may
+record its own cleanup history, so full history snapshots bracket stale replay,
+while accepted manifest/version checks also bracket old-worker return.
+
+```sh
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxMultipartRejectsDelayedCompletionAfterReplacement$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The actual race gate passed on 2026-10-18 in 37.65 seconds including natural loss;
+accepted size was 68,157,477 bytes. Tagged vet, formatting/diff checks and repository
+`make test lint smoke` passed. Evidence:
+`.local/verification/multipart-stale{,-final-vet,-repository}.log`.
 
 ## Observed evidence
 

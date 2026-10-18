@@ -22,11 +22,11 @@ already recorded here; historical slice statuses below are not a completion audi
 The full specification and ledger remain authoritative. Prioritize these gaps;
 expand existing tests only to resolve a named requirement or observed defect:
 
-1. Preserve the verified local dependencies (R01), multipart transfer path (R02),
-   retention (R03) and platform measurements/audits (R04); R02's remaining
-   deployment fault coverage is tracked in R05.
-2. Close the named contract/fault gaps (R05/R06), including the strict agent's live
-   enforcement-loss transition, without repeating already-established coverage.
+1. Preserve the completed local dependencies (R01), multipart transfers/faults
+   (R02), retention (R03), platform measurements/audits (R04) and named runtime
+   fault matrix (R05) on the documented native-controller/strict-Linux topology.
+2. Finish the contract/invariant/schema audit (R06), without repeating already
+   established coverage. Linux-controller packaging/TLS deployment remains R09.
 3. Preserve the completed CPU ML evaluation (R07) and add measured benchmarks
    (R08) with hardware, offered load, cache state, and limitations. The practical
    sweep establishes real workload use, separately from performance targets.
@@ -6488,3 +6488,34 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   changed. Review covered real part/body evidence, scoped SIGKILL, unchanged lease,
   independent replacement, strict claims, bounded waits and physical cleanup.
   R02 retains its separate fully uploaded stale-completion gate.
+
+### R02l — Fully uploaded stale multipart completion after replacement (2026-10-18)
+
+- Submitted the same attempt-distinct 65 MiB workload to two strict independent
+  Linux VMs. Delayed the actual original sealed completion before acceptance,
+  requiring all nine parts, a completed exact backend version and verified artifact
+  first. Full-byte verification checks the original source size/hash; real stopped
+  exit-zero execution remains FINALIZING without an accepted completion/result.
+- Killed the original agent and preserved its natural lease. The other VM publishes
+  a generation-2 nine-part result with distinct attempt-derived bytes. Three exact
+  old completion replays use the real mTLS listener, enrolled leaf and original
+  session/generation; each is ALREADY_TERMINAL/LOST with no accepted manifest.
+  Accepted job/event/version snapshots remain identical across those RPCs, retaining
+  exactly two attempts and one accepted completion.
+- Restarted the old worker on its existing journal/quota filesystem and verified
+  physical container/workspace cleanup plus released capacity/new READY session.
+  The accepted manifest and two complete CLI downloads keep the replacement's
+  attempt/artifact/version/hash/length; the old exact version remains diagnostic
+  data. Cleanup history can advance legitimately after stale replay, so history
+  snapshots bracket the RPCs and canonical-result checks also bracket return.
+- Actual race gate passed in 37.65 seconds including natural expiry, with
+  68,157,477 accepted bytes. Tagged vet, format/diff checks and `make test lint smoke`
+  passed. Evidence: `.local/verification/multipart-stale{,-final-vet,-repository}.log`.
+  Review covered genuine completed multipart bytes, sealed identity, authentication,
+  natural fencing, independent execution, repeated stale rejection, immutable
+  acceptance and physical cleanup. No production behavior/protocol changed.
+- R02 is complete with this gate, R02k's actual mid-part interruption/retry,
+  submitted lost-reply recovery, configurable bounded plans and R03's scheduled
+  abandoned-upload cleanup. README, multipart guide and release checklist are
+  reconciled. Broader contracts/model/schema, measurements, Linux-controller
+  deployment and tutorial remain R06/R08/R09/R10; v0.1 remains active.

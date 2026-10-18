@@ -88,6 +88,8 @@ Workers collect and publish multipart outputs up to 8 GiB, with streamed verific
 and CLI downloads of the exact accepted version. Single-part uploads stay capped at
 64 MiB. Workers journal part checksums, ETags, and completion retries. A submitted
 65 MiB Linux job survives lost replies and returns a verified CLI download.
+Two-VM gates also recover from agent death mid-part and reject a fully uploaded
+old result after replacement, preserving accepted versions and physical cleanup.
 [Retention](docs/retention.md) has verified project policy, artifact tombstones,
 explicit expired-download responses, and exact-version deletion;
 replayable cleanup batches preserve other versions and registered datasets.
