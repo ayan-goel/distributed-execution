@@ -5534,3 +5534,10 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   volumes; correcting this bounded fixture is the next slice. Audit coverage
   remains open, including the unaudited local `project create` command.
   Evidence: `.local/verification/docker-restored-{runtime,schema,objectstore,objectstore-repro,objectstore-backend}.log`.
+
+### R07 — Evaluation workload selection (2026-10-17)
+
+- The user selected a small CPU machine-learning parameter sweep for the real
+  workload demo. Data/image pinning, execution through Dispatch, exported metrics,
+  live logs and exact-output retrieval remain to be implemented and verified.
+  This choice is scope agreement, not completed practical-evaluation evidence.
