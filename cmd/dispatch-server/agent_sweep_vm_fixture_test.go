@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"dispatch.local/dispatch/internal/api"
 	"dispatch.local/dispatch/internal/store"
 )
 
@@ -39,6 +40,11 @@ func (vm sweepVM) command(ctx context.Context, operation string, forwards ...str
 }
 
 func newIndependentSweepDaemonFixture(t *testing.T) *sweepDaemonFixture {
+	t.Helper()
+	return newIndependentSweepDaemonFixtureWithResolver(t, nil)
+}
+
+func newIndependentSweepDaemonFixtureWithResolver(t *testing.T, resolver api.ImageResolver) *sweepDaemonFixture {
 	t.Helper()
 	path := os.Getenv("DISPATCH_TEST_WORKER_VMS")
 	if path == "" {
@@ -71,7 +77,7 @@ func newIndependentSweepDaemonFixture(t *testing.T) *sweepDaemonFixture {
 		t.Fatal("VMs must have independent kernels/daemons and matching architectures")
 	}
 	t.Logf("independent VM identities: %v; %v", identities[0], identities[1])
-	fixture := newSweepDaemonFixture(t, hosts...)
+	fixture := newSweepDaemonFixtureWithResolver(t, resolver, hosts...)
 	fixture.labels["architecture"] = identities[0][3]
 	fixture.job.Spec.Placement.Labels["architecture"] = identities[0][3]
 	return fixture
@@ -125,9 +131,10 @@ func (vm sweepVM) start(t *testing.T, f *sweepDaemonFixture, worker store.Worker
 	if err != nil || storage.Hostname() != "127.0.0.1" || storage.Port() == "" {
 		t.Fatal("VM gate requires loopback object storage", err)
 	}
-	// Preserve the signed URL's loopback origin through SSH. No Docker TCP
-	// listener or unencrypted off-host object endpoint is exposed.
-	command := vm.command(f.ctx, "run "+root, endpoint, net.JoinHostPort("127.0.0.1", storage.Port()))
+	// Preserve signed storage and approved image origins through loopback SSH
+	// forwards. The fixture exposes neither Docker TCP nor off-host HTTP services.
+	forwards := append([]string{endpoint, net.JoinHostPort("127.0.0.1", storage.Port())}, f.forwards...)
+	command := vm.command(f.ctx, "run "+root, forwards...)
 	log := &lockedBuffer{}
 	command.Stdout, command.Stderr = log, log
 	if err := command.Start(); err != nil {

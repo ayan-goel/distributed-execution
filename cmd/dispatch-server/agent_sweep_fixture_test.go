@@ -40,9 +40,15 @@ type sweepDaemonFixture struct {
 	labels       map[string]string
 	env          func(string) string
 	vms          []sweepVM
+	forwards     []string
 }
 
 func newSweepDaemonFixture(t *testing.T, vms ...sweepVM) *sweepDaemonFixture {
+	t.Helper()
+	return newSweepDaemonFixtureWithResolver(t, nil, vms...)
+}
+
+func newSweepDaemonFixtureWithResolver(t *testing.T, resolver api.ImageResolver, vms ...sweepVM) *sweepDaemonFixture {
 	t.Helper()
 	if os.Getenv("DISPATCH_TEST_S3_ENDPOINT") == "" {
 		t.Skip("requires the combined PostgreSQL and object storage fixture")
@@ -96,7 +102,10 @@ func newSweepDaemonFixture(t *testing.T, vms ...sweepVM) *sweepDaemonFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	httpServer := httptest.NewServer(api.New(pool, fixtureImageResolver(image), objects))
+	if resolver == nil {
+		resolver = fixtureImageResolver(image)
+	}
+	httpServer := httptest.NewServer(api.New(pool, resolver, objects))
 	t.Cleanup(httpServer.Close)
 	env := func(key string) string {
 		return map[string]string{"DISPATCH_URL": httpServer.URL, "DISPATCH_TOKEN": token, "DISPATCH_DEV_INSECURE": "1"}[key]

@@ -1,7 +1,7 @@
 # CPU ML evaluation plan
 
-Status: local image/data/model fixture verified; Dispatch submission and the full
-sweep remain pending. This is R07 in the [release checklist](release-checklist.md),
+Status: local image/data/model fixture and one actual strict Linux Dispatch job
+verified; the full sweep remains pending. This is R07 in the [release checklist](release-checklist.md),
 following the user's choice of a small CPU machine-learning sweep. Container
 checks below are separate from end-to-end workload/deployment evidence.
 
@@ -69,14 +69,47 @@ CLIs, and repeated model predictions. The 20-tree/depth-8/seed-11 check achieved
 CSVs matched byte for byte. Fit/prediction times varied and remain observations.
 This is a local fixture result, not the completed distributed evaluation.
 
-Remaining delivery order:
+### Strict Linux single-job gate
 
-1. Register the data, then submit one job through the actual CLI/server to an
-   enrolled strict Linux worker. Verify final metrics, complete logs, and exact
-   downloaded predictions before expanding the workload.
-2. Submit the 27-child matrix. Export accepted metrics as JSON and CSV; verify
-   membership, parameter values and correspondence with accepted artifacts.
-   Download predictions through the CLI and check their recorded length/hash.
+Run against the two independent fixtures described in [independent workers](independent-workers.md):
+
+```sh
+sh scripts/test-cpu-ml-linux.sh "$PWD/.local/linux-worker/target/debug/dispatch-worker"
+```
+
+The wrapper publishes only the local example image to an owned loopback registry,
+then removes that registry. Admission resolves its actual digest; SSH forwards
+preserve loopback registry/storage origins on the VM. No per-job SSH is required.
+The regular CLI uploads the data, submits and waits for the job, reads logs, and
+downloads both accepted outputs. The fixture checks their exact version, size,
+SHA-256 and accepted attempt, numerical metric agreement, all prediction rows,
+strict scratch capabilities and released reservation. Existing independent-VM
+multipart/replay verification also passed with the shared fixture changes.
+
+Observed on 2026-10-17: Linux 6.12.111+deb13-cloud-arm64, Docker 26.1.5+dfsg1,
+one active worker in a two-vCPU/one-GiB VM, job limits one CPU/512 MiB memory/
+64 MiB strict scratch, deadlines 120/30/30 seconds, one attempt. The final race
+test passed in 8.18 seconds (fixture duration, not model latency). Evidence:
+
+| Identity or result | Recorded value |
+| --- | --- |
+| Image manifest SHA-256 | `57368af76e54a59dba6b7473cb59be270fafbb079df40fbe0d13d231fe81d452` |
+| Registered archive SHA-256 | `0b807788d7ad141ad8658e774a7dc63fc74d0b3efa4393ce4cb3960b62666afc` |
+| Source CSV SHA-256 | `fe96f500cc3811390ae2b79905ee29cd855e304238d309a77ad533842ec6294c` |
+| Job / accepted attempt | `716b36a7-5598-4000-ad70-d1f22296f53e` / `5092740a-47a7-4b15-8593-a94f21fa6e9f` |
+| Model / split | 20 trees, depth 8, seed 11; split seed 2026; 1,347 train / 450 validation |
+| Accuracy / macro F1 | 427/450 (94.89%) / 0.9486093961327631 |
+| Fit / prediction seconds | 0.023648100999935195 / 0.0009468809998907091 |
+| Prediction bytes / SHA-256 | 3,794 / `7cffb68cfacfb6db02c8fdf4da50b110300dc9093f9688e0170dae2cd3650b2d` |
+
+These ephemeral fixture identities document the observed run; a new invocation
+creates new job/object identities. Its complete log is retained locally at
+`.local/verification/cpu-ml-linux-job-final.log`. Timing is one observation,
+not a performance target measurement.
+
+Remaining: submit the 27-child matrix. Export accepted metrics as JSON and CSV;
+verify membership, parameter values and correspondence with accepted artifacts.
+Download predictions through the CLI and check their recorded length/hash.
 
 Each job will emit bounded `metrics.json` scalars for classification quality,
 training/prediction time, row counts, and model parameters, plus a predictions

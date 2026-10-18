@@ -22,11 +22,12 @@ already recorded here; historical slice statuses below are not a completion audi
 The full specification and ledger remain authoritative. Prioritize these gaps;
 expand existing tests only to resolve a named requirement or observed defect:
 
-1. Complete multipart output transfers (R02), reference-aware retention (R03),
-   and platform measurements (R04). Persistent local dependencies (R01) are verified.
+1. Preserve the verified local dependencies (R01), multipart transfer path (R02),
+   retention (R03) and platform measurements/audits (R04); R02's remaining
+   deployment fault coverage is tracked in R05.
 2. Close the named contract/fault gaps (R05/R06), including the strict agent's live
    enforcement-loss transition, without repeating already-established coverage.
-3. Complete an actual evaluation workload (R07; selection pending) and measured
+3. Complete the selected CPU ML evaluation workload (R07) and measured
    benchmarks (R08) with hardware, offered load, cache state, and limitations.
    The verified synthetic two-VM sweep does not establish practical research use.
 4. Finish release packaging/CI, backup and restore, operator documentation, and
@@ -5635,3 +5636,31 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   open, along with R05/R06/R08/R09/R10. Evidence:
   `.local/verification/cpu-ml-{base-image,wheels,dependencies,imports,workload-red,workload-green,image,packaged,packaged-final,image-identity}.log`
   and `.local/verification/v01-linux-fixture.log`.
+
+### R07b — Strict Linux CPU ML job (2026-10-17)
+
+- Added a real CLI/data/worker test and bounded loopback-registry wrapper. The
+  host exports the pinned example image and publishes it through the existing
+  registry library; production admission resolves its actual digest. Existing
+  fixtures retain their prior resolver unless explicitly overridden. SSH forwards
+  preserve approved loopback registry/storage origins without opening Docker TCP.
+- Actual dataset upload, queued submission, production mTLS worker service and
+  CLI wait completed on the strict ext4-quota Linux ARM64 worker. The accepted
+  manifest retained its pinned image and complete logs. CLI downloads verified
+  both output versions, accepted attempt, lengths and hashes; downloaded metrics
+  matched the accepted manifest. All 450 ordered prediction rows were checked;
+  the 20-tree/depth-8/seed-11 model again classified 427 correctly. Strict quota
+  capability, immutable registered-input binding and reservation release passed.
+- Final race-enabled run passed in 8.18 seconds; image/data/output identities,
+  model metrics, Linux/Docker versions and resource limits are recorded in the
+  [evaluation evidence](practical-evaluation.md). Tagged Go vet, formatting,
+  shell syntax and diff checks passed. The existing strict independent-VM
+  multipart/lost-reply test passed separately in 9.64 seconds with the default
+  fixture paths. No production code, protocol or Go/Rust dependencies changed.
+- Initial Docker Desktop push could not reach the host loopback registry;
+  host-side publication resolved the observed topology issue. The fixture owns
+  its ephemeral registry and cleans only that container. Review covered real
+  admission, private origins, resource/deadline bounds, cleanup and old helper
+  behavior. R07 still requires the full 27-child ML sweep and exports; other
+  release gaps remain open. Logs: `.local/verification/cpu-ml-linux-job-final.log`,
+  `cpu-ml-linux-vet.log` and `cpu-ml-fixture-legacy-vm.log` in the same directory.
