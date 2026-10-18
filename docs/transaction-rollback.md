@@ -530,6 +530,40 @@ review was skipped in this autonomous run. Evidence:
 and `r06-multipart-sequence-isolation-control.log` in the same directory. The prior
 native repository gate remains applicable because only integration tests changed.
 
+## Artifact verification and aliases
+
+`TestArtifactVerificationRollsBackEachWriteAndDeferredCommit` adds eight public
+`FinalizeUpload` cases: finalization intent INSERT/Commit, verified artifact
+INSERT/job sequence/event/Commit, and alias INSERT/Commit for an already verified
+upload. Each exact injected failure returns an empty result, captures the expected
+complete pending schema prefix and rolls back the correct transaction.
+
+Preflight failures preserve the original snapshot and never invoke the verifier.
+Second-stage failures preserve only the committed finalization intent; tentative
+artifact/history writes disappear. The intent hash independently encodes request,
+authority and object field order/tags. Recovery verifies the same exact object,
+binds the artifact to the committed finalization UUID/version, records one matching
+event and returns that artifact's DB-bounded verification time. It preserves every
+other row, including another verified log, active assignment and queued job.
+Verification itself does not accept a job or release capacity.
+
+An alias appends only its finalization request. It skips verification and preserves
+the existing artifact UUID/version/time, original finalization binding and event
+history. Exact replay changes no rows and skips the verifier. A changed version
+conflicts with an empty result, also without verification or stored mutation.
+Callbacks here model trusted verification sequencing; no actual bytes are read.
+
+All eight cases and the broader verification/version-contention/request-budget/
+takeover/multipart/upload race suites pass. Review prompted checking the conflict
+result as well as its error and snapshot. A production overlay returning artifact
+metadata alongside `ErrConflict` is rejected by that assertion; disabling the
+artifact INSERT fault fails for the expected missed-boundary reason. Reconciled
+fresh-context review found no remaining issues; cross-model review was skipped in
+this autonomous run. Tagged vet/lint pass. The prior native gate is reused because
+only integration tests changed. Evidence:
+`.local/verification/r06-artifact-verification-rollback-{initial,final,reviewed,control,vet-final,lint-final}.log`
+and `r06-artifact-conflict-result-control.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -554,7 +588,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Upload declaration and multipart binding | declaration, multipart identity, creation sequence/event, backend UPDATE, initialization sequence/event, commit | All 21 occurrences across single/multipart creation and new/existing-declaration binding explicitly faulted; exact complete prefixes, full rollback, independent hash/path/plan, authority/history preservation, recovery and replay/conflicts checked |
 | Multipart part grant | immutable checksum INSERT, commit | Both explicitly faulted with complete pending/rollback rows, preserved prior same/other-upload parts, exact recovery and inert/conflicting replay |
 | Multipart completion | prepared completion INSERT/commit; exact-version UPDATE, job sequence, stored event, commit | All six boundaries explicitly faulted through the public two-transaction operation; exact pending prefixes, retained prepared intent, complete rollback/recovery, immutable history/authority and callback-free accepted/conflicting replay checked |
-| Artifact verification | finalization intent INSERT/commit; verified artifact INSERT, job sequence/event, commit | Existing intent/storage/event failure and replay/race tests; full write/commit inventory still requires reconciliation |
+| Artifact verification | finalization intent INSERT/commit; verified artifact INSERT, job sequence/event, commit; verified alias INSERT/commit | All eight boundaries explicitly faulted; complete pending/rollback rows, retained intent, exact finalization/artifact/version/event recovery, unchanged authority/history and callback-free alias/replay/conflicts checked |
 | Result completion | completion/each artifact-reference INSERT, counters, attempt, reservation, job, completion event, conditional fail-fast writes, commit | Existing event/manifest/counter failure and ordering/replay/race tests; full write/commit inventory still requires reconciliation |
 
 Other core operations have named event/history/manifest rollback tests in the

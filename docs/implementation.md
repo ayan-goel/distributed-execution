@@ -7149,3 +7149,32 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Updated transaction/contract inventory. Artifact verification, result completion
   and conditional loss/fail-fast paths plus final evidence reconciliation keep
   R06 and the full v0.1 release active.
+
+### R06x — Artifact verification and verified-alias rollback (2026-10-18)
+
+- Added eight public `FinalizeUpload` fault cases: preflight intent INSERT/Commit,
+  verified artifact INSERT/job sequence/event/Commit and already-verified alias
+  INSERT/Commit. Complete pending schema prefixes are independently modeled;
+  first-stage errors restore baseline, later errors retain only committed intent,
+  and all failures expose no partial artifact.
+- Recovery checks independent authority/object request hash, exact committed
+  finalization UUID/version binding, artifact identity/time and matching event.
+  Other verified history, a live assignment, queued job, immutable fields and
+  authority remain strict. Alias creation adds only its request, preserves the
+  original artifact/binding/history and skips verification. Accepted/conflicting
+  replay also skips the verifier and changes no rows. This is a controlled
+  metadata/verifier-callback gate, not actual byte verification.
+- Review found conflicting replay discarded its result. It now requires an empty
+  result alongside ErrConflict and unchanged snapshot; an overlay deliberately
+  returning artifact metadata with that error is rejected. Reconciled review
+  found no remaining issues; cross-model review was skipped in this autonomous run.
+- Initial eight cases passed in 5.448 seconds. Verification/version contention/
+  request-budget/takeover/multipart/upload race regressions passed in 21.683
+  seconds. The strengthened eight-case gate passed in 4.894 seconds. Disabling
+  the artifact fault is rejected for the intended missed-boundary reason. Tagged
+  vet/lint pass; prior native repository evidence is reused because only tagged
+  integration tests changed. Evidence:
+  `.local/verification/r06-artifact-verification-rollback-{initial,final,reviewed,control,vet-final,lint-final}.log`
+  and `.local/verification/r06-artifact-conflict-result-control.log`.
+- Updated rollback/contract scope. Result completion, conditional loss/fail-fast
+  and final evidence reconciliation keep R06 and the full release active.
