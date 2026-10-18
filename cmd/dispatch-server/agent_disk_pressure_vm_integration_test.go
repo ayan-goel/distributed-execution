@@ -19,13 +19,22 @@ import (
 )
 
 func TestIndependentLinuxWorkerDiskPressureStopsAdmissionAndRecovers(t *testing.T) {
+	testIndependentLinuxWorkerAdmissionRecovery(t, "pressure-fill", "pressure-release", true, true)
+}
+
+func TestIndependentLinuxWorkerRejectsDisabledQuotaEnforcement(t *testing.T) {
+	testIndependentLinuxWorkerAdmissionRecovery(t, "quota-disable", "quota-restore", false, false)
+}
+
+func testIndependentLinuxWorkerAdmissionRecovery(t *testing.T, engage, release string, faultRuntimeHealthy, faultDiskPressure bool) {
+	t.Helper()
 	f := newIndependentSweepDaemonFixture(t)
 	f.vms = f.vms[:1]
 	f.job.Spec.Command, f.job.Spec.Args, f.job.Spec.Inputs, f.job.Spec.Outputs = []string{"true"}, nil, nil, nil
 	daemon := f.startWorkers(t, workerapi.NewService(f.pool, store.AcquisitionPolicy{}, f.objects))[0]
 	ctx, cancel := context.WithTimeout(f.ctx, 60*time.Second)
 	defer cancel()
-	waitHealth := func(pressure bool) string {
+	waitHealth := func(fault bool) string {
 		t.Helper()
 		for {
 			var session, state string
@@ -35,18 +44,24 @@ func TestIndependentLinuxWorkerDiskPressureStopsAdmissionAndRecovers(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			if session != "" && healthy && actual == pressure && quota && !soft && (pressure && state == "QUARANTINED" || !pressure && state == "READY") {
+			wantHealthy, wantPressure := !fault || faultRuntimeHealthy, fault && faultDiskPressure
+			if session != "" && healthy == wantHealthy && actual == wantPressure && quota && !soft && (fault && state == "QUARANTINED" || !fault && state == "READY") {
 				return session
 			}
 			if ctx.Err() != nil {
-				t.Fatal("strict worker did not report expected disk health", pressure, state, healthy, actual, daemon.logs())
+				t.Fatal("strict worker did not report expected admission health", engage, fault, state, healthy, actual, daemon.logs())
 			}
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
 	session := waitHealth(false)
-	if output, err := f.vms[0].command(ctx, "pressure-fill "+daemon.vmRoot).CombinedOutput(); err != nil {
-		t.Fatal("cannot create owned disk pressure", err, string(output))
+	if output, err := f.vms[0].command(ctx, engage+" "+daemon.vmRoot).CombinedOutput(); err != nil {
+		t.Fatal("cannot inject owned admission fault", err, string(output))
+	} else if engage == "quota-disable" {
+		var flags struct{ Accounting, Enforcement bool }
+		if err := json.Unmarshal(output, &flags); err != nil || !flags.Accounting || flags.Enforcement {
+			t.Fatal("quota fault did not disable enforcement while retaining accounting", err, string(output))
+		}
 	}
 	if waitHealth(true) != session {
 		t.Fatal("disk pressure changed worker session identity")
@@ -84,8 +99,8 @@ func TestIndependentLinuxWorkerDiskPressureStopsAdmissionAndRecovers(t *testing.
 		Scan(&state, &attempts, &reservations); err != nil || state != "QUEUED" || attempts != 0 || reservations != 0 {
 		t.Fatal("pressure consumed queued work or reservations", state, attempts, reservations, err)
 	}
-	if output, err := f.vms[0].command(ctx, "pressure-release "+daemon.vmRoot).CombinedOutput(); err != nil {
-		t.Fatal("cannot release owned pressure file", err, string(output))
+	if output, err := f.vms[0].command(ctx, release+" "+daemon.vmRoot).CombinedOutput(); err != nil {
+		t.Fatal("cannot restore owned admission health", err, string(output))
 	}
 	var completed store.JobRecord
 	if err := json.Unmarshal(f.runCLI(t, "wait", submitted.ID, "--timeout", "30s", "--poll-interval", "100ms", "--json"), &completed); err != nil || completed.State != "SUCCEEDED" || completed.AcceptedAttemptID == nil {
@@ -95,5 +110,5 @@ func TestIndependentLinuxWorkerDiskPressureStopsAdmissionAndRecovers(t *testing.
 	if err := f.pool.QueryRow(ctx, "SELECT a.worker_id::text,a.session_id::text FROM attempts a WHERE a.id=$1", *completed.AcceptedAttemptID).Scan(&worker, &current); err != nil || worker != daemon.workerID || current != session {
 		t.Fatal("disk recovery did not reuse its original strict session", worker, current, err)
 	}
-	t.Log("strict VM disk pressure quarantines admission; authenticated fresh acquisitions preserve queued work; releasing only the owned pressure file restores same-session execution")
+	t.Logf("strict VM fault=%s quarantines admission; authenticated fresh acquisitions preserve queued work; restoring health resumes same-session execution", engage)
 }

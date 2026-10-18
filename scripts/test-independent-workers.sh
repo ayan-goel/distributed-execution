@@ -32,6 +32,10 @@ for name in quota sweep-worker-2; do
         -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$root/known_hosts" \
         -P "$port" scripts/worker-vm-fixture.sh \
         "dispatch@127.0.0.1:/tmp/dispatch-worker-vm-fixture.sh"
+    scp -q -i "$root/id_ed25519" -o BatchMode=yes -o IdentitiesOnly=yes \
+        -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$root/known_hosts" \
+        -P "$port" scripts/quota-enforcement-fixture.py \
+        "dispatch@127.0.0.1:/tmp/dispatch-quota-enforcement-fixture.py"
 done
 export DISPATCH_TEST_WORKER_VMS="$hosts"
 export GOCACHE="$repo/.local/go-build" GOPATH="$repo/.local/go" GOTOOLCHAIN=local

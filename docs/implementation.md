@@ -5917,3 +5917,26 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   code/protocol changed. Logs: `.local/verification/linux-vm-disk-pressure-{red,green,vet}.log`.
   Full ENOSPC during log spooling/transfers and their explicit failure status remain
   open; this slice closes only low-space admission/recovery.
+
+### R05i.1 — Idle strict worker rejects actual quota enforcement loss (2026-10-18)
+
+- Generalized the verified idle-worker admission fixture for actual kernel quota
+  enforcement loss. Disables only project enforcement on the owned loop mount;
+  readback requires accounting enabled and enforcement disabled. The worker
+  reports unhealthy/QUARANTINED, retains strict mode without soft fallback and
+  rejects new authenticated assignments with no attempt/reservation created.
+  Restoring enforcement lets the queued job succeed in the same session.
+- Added a bounded ARM64 Linux syscall helper with loop/backing-file checks,
+  descriptor pinning, canonical/private mount scope, operation/ABI/privilege
+  restrictions, and separate accounting/enforcement readback. Kernel commands
+  were checked against official Linux source and the existing Rust libc constant.
+  The VM has no glibc quotactl_fd wrapper; using syscall 443 resolved that observed
+  tooling failure. No production worker or protocol code changed.
+- Actual idle race gate passed in 11.45 seconds. Disk-pressure regression passed
+  after fixture extraction; tagged vet, formatting, shell syntax and diff checks
+  passed. Four guard tests also pass, proving invalid targets never reach quota
+  mutation. Review covered ABI/structure layout, filesystem scope, flag semantics,
+  unchanged quota limits/accounting, and same-session recovery. Logs:
+  `.local/verification/linux-vm-quota-idle-{red,green,syscall,vet}.log` and
+  `.local/verification/quota-enforcement-guards.log`. Active-job stop and cleanup
+  after enforcement loss remain open in R05.

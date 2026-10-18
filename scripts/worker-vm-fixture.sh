@@ -87,6 +87,14 @@ case "$action" in
             sync -f "$root/fs"
         fi
         ;;
+    quota-status|quota-disable|quota-restore)
+        # Pin the disposable loop mount before issuing a filesystem-wide quota
+        # operation. Other filesystems and user/group quota types are excluded.
+        device=$(cat "$root/device")
+        test "$(findmnt -n -o SOURCE --mountpoint "$root/fs")" = "$device"
+        test "$(losetup -n -O BACK-FILE "$device")" = "$root/disk"
+        python3 /tmp/dispatch-quota-enforcement-fixture.py "$root/fs" "${action#quota-}"
+        ;;
     cleanup)
         # Failed inventory or removal retains the mount and allocator evidence.
         # Only the unpredictable enrolled identity in this fixture is a target.

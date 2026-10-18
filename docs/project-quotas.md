@@ -61,8 +61,9 @@ their quota records.
 Before registration, the agent verifies filesystem enforcement and Docker's quota
 profile, then advertises `scratch.quota`. Periodic health checks revalidate storage
 identity, counter health, enforcement, and the daemon profile. Observed loss of
-enforcement revokes readiness and requests termination of an active job; the live
-loss transition is code-reviewed but has not yet been exercised by a fault gate.
+enforcement revokes readiness and requests termination of an active job. The idle
+enforcement-loss admission gate below is verified; active-job termination and
+replacement cleanup remain a separate pending fault gate.
 
 ## Runtime enforcement profile
 
@@ -226,3 +227,37 @@ The race-enabled case passed on 2026-10-18 in 11.33 seconds. Evidence:
 `.local/verification/linux-vm-disk-pressure-green.log`. This proves low-space
 admission/recovery, not ENOSPC during active log spooling or artifact transfers;
 those remain open in R05.
+
+## Live enforcement loss while idle
+
+`TestIndependentLinuxWorkerRejectsDisabledQuotaEnforcement` uses the same strict
+worker/admission fixture but disables actual project-quota enforcement on its
+private loop mount. Kernel readback must show accounting still enabled and
+enforcement disabled. The worker reports unhealthy/QUARANTINED without switching
+to soft scratch; fresh authenticated acquisition requests preserve queued work
+with zero attempts/reservations. Restoring enforcement resumes successful execution
+in the original session, with no worker restart.
+
+The privileged helper accepts only an explicit ARM64 Linux fixture mount and
+project-quota operation. Shell checks pin the mounted loop device and backing
+file; Python pins a directory descriptor, rejects unmounted/unowned/aliased paths,
+and reads back both quota flags. Its syscall commands follow the Linux
+[quota dispatch](https://github.com/torvalds/linux/blob/v6.12/fs/quota/quota.c),
+[quota UAPI](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/quota.h),
+and [common syscall table](https://github.com/torvalds/linux/blob/master/scripts/syscall.tbl).
+The current Rust libc ARM64 constant independently confirms syscall 443. The
+fixture uses `syscall` because this VM's glibc has no `quotactl_fd` symbol.
+
+```sh
+python3 -B scripts/test-quota-enforcement-fixture.py
+DISPATCH_TEST_VM_RUN='^TestIndependentLinuxWorkerRejectsDisabledQuotaEnforcement$' \
+  sh scripts/test-independent-workers.sh .local/linux-worker/target/debug/dispatch-worker
+```
+
+The real race-enabled case passed on 2026-10-18 in 11.45 seconds; the refactored
+disk-pressure regression also passed. Four guard tests verify rejection before
+kernel quota access for unrelated paths, unsupported operations/platforms/ABIs,
+missing privilege, aliasing, unmounted directories and wrong ownership. Evidence:
+`.local/verification/linux-vm-quota-idle-syscall.log` and
+`.local/verification/quota-enforcement-guards.log`. This idle gate does not yet
+prove a running workload stops when enforcement disappears.
