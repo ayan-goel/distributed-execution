@@ -7067,3 +7067,22 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/r06-dataset-removal-utc-{red,green,repository}.log`.
 - Updated timestamp/contract scope. Existing immutable JSON is not migrated.
   Remaining transaction/evidence inventories keep R06 and the full release active.
+
+### R06u — Multipart checksum grant rollback (2026-10-18)
+
+- Added real INSERT and deferred-Commit faults for `PrepareMultipartPart`.
+  Complete pending schema rows must equal the baseline plus exactly the target
+  checksum row with DB-bounded creation time; errors return no grant and restore
+  every row. Prior target-upload part 1 and other-upload part 2 seed retained
+  history; recovery preserves both plus upload/backend identity and authority.
+- Same-part recovery, unchanged lease/phase bounds, fresh server clock, inert replay
+  and conflicting checksum rejection pass. Initial two-case gate passed in 2.603
+  seconds. Affected multipart/upload race regressions and repository test/lint/
+  smoke passed; disabling the insert fault via test-only overlay fails for the
+  intended missing-boundary reason. Fresh-context review found no substantive
+  issues; cross-model review was skipped in this autonomous run. Evidence:
+  `.local/verification/r06-part-rollback-{initial,final,control,repository}.log`.
+- Updated rollback/contract inventory. Production behavior did not change; this
+  metadata gate signs no capability or transfers storage bytes. Declaration,
+  backend binding, multipart completion/verification, result completion and loss
+  branches still require reconciliation; R06 and the entire release remain active.

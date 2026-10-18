@@ -422,8 +422,34 @@ cross-model review was skipped in this autonomous run.
 
 This covers approved live-session takeover with retryable standalone work.
 Natural-expiry, cancelled/exhausted/phase-timeout outcomes, sweep fail-fast writes
-and physical cleanup are separate paths. The wider server timestamp serialization
-audit and reaper's complete write inventory remain open.
+and physical cleanup are separate paths. The [timestamp audit](timestamps.md)
+records the subsequent serialization fixes; reaper's complete write inventory
+remains open.
+
+## Multipart part grants
+
+`TestMultipartPartRollsBackInsertAndDeferredCommit` faults the checksum INSERT and
+deferred Commit in the real `PrepareMultipartPart` transaction. Each exact
+injected error must return an empty result. Exception details capture every
+fixture table; the pending snapshot must equal the baseline plus exactly the
+target upload/part/hash row, with database-request-bounded creation time. Failure
+must then restore every stored row.
+
+The fixture already has part 1 on the target upload and part 2 on a different
+upload. Recovery adds only the target part 2, preserving both old rows, immutable
+upload/backend identity, leases, deadlines, reservations, job/event history and
+worker state. Its response returns the original upload and unchanged authority
+bounds with fresh DB-bounded server time. Exact replay is inert; a changed hash
+conflicts without mutation. Faults require the disposable test schema, and dynamic
+snapshot identifiers are quoted. No capability is signed and no storage bytes
+are transferred by this metadata gate.
+
+Evidence: `.local/verification/r06-part-rollback-{initial,final,control,repository}.log`.
+Multipart initialization/parts/completion and upload replay race regressions pass.
+A test-only overlay disabling the INSERT fault fails for the intended missed-
+boundary reason. Fresh-context review found no substantive issues; cross-model
+review was skipped in this autonomous run. This closes this transaction's two
+boundaries, not declaration, backend binding, multipart completion or verification.
 
 ## Remaining inventory
 
@@ -446,6 +472,7 @@ at every write. The next bounded gaps are visible in the current source:
 | Operator takeover approval | approval INSERT, worker audit INSERT, commit | All three boundaries explicitly faulted; pending complete authority rows, full rollback, unused approval/audit recovery and inert/conflicting replay checked. Executing replacement/fencing is separate |
 | Approved live-session takeover | each job's counters/attempt/reservation/state/event, old fence, used approval, fence audit, new session, worker, alias, registration audit, commit | All 20 occurrences in a two-job retryable standalone fixture explicitly faulted; complete pending/rollback rows, quarantine, retry timing, exact recovery and fenced/inert replay checked. Other outcome branches remain open |
 | Reaper and conditional loss outcomes | loss counters, attempt, reservation, job/event, conditional sweep fail-fast updates, worker readiness and commit | Classification/recovery tests exist and UTC retry-event regression passes; exact write/commit inventory across natural expiry and terminal/cancelled/sweep branches remains open |
+| Multipart part grant | immutable checksum INSERT, commit | Both explicitly faulted with complete pending/rollback rows, preserved prior same/other-upload parts, exact recovery and inert/conflicting replay |
 
 Other core operations have named event/history/manifest rollback tests in the
 [contract audit](contract-audit.md), but their exact write inventories also require

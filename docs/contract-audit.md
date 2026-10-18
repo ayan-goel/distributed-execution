@@ -92,7 +92,7 @@ provisioned verified certificate on each call, including live revocation.
 | `ReportPhase` | monotonic evidence-bound phase transitions, stable event ID and unchanged lease; current lifecycle/deadline tests and [26 write/commit rollback cases](transaction-rollback.md#phase-reports) |
 | `RenewLeases` | independent ordered per-item decisions; [five write/commit rollback cases](transaction-rollback.md#lease-renewal), current mixed-decision store test and [wire-boundary tests](../internal/workerapi/leases_test.go); service restart/replay verified over mTLS |
 | `CreateUpload` | immutable declaration, attempt-specific capability and live authority recheck; current declaration rollback plus recorded [upload gates](artifact-uploads.md) |
-| `GrantUploadPart` | immutable part size/hash binding, scoped multipart grant and replay; recorded [multipart gates](multipart-uploads.md) |
+| `GrantUploadPart` | immutable part size/hash binding, scoped multipart grant and replay; [checksum INSERT/commit rollback](transaction-rollback.md#multipart-part-grants), recorded [multipart gates](multipart-uploads.md) |
 | `FinalizeUpload` | exact immutable verified version, authority rechecked after storage I/O; current event-failure rollback plus recorded [verification gates](verified-artifacts.md) |
 | `RegisterLogSegment` | verified LOG owner/stream/range identity and contiguous sequence metadata; [catalog tests](../internal/store/log_segments_integration_test.go), [real RPC gate](../internal/workerapi/log_segments_integration_test.go) |
 | `CompleteAttempt` | atomic result/reservation/state acceptance, immutable digest replay and cancellation ordering; current rollback/order/replay tests and recorded [lost-reply server crash](server-process-recovery.md#crash-after-completion-commit-before-receipt) |
@@ -155,7 +155,10 @@ The following independently exercised paths extend that evidence:
    unused approval/audit recovery. [Approved live-session fencing](transaction-rollback.md#approved-takeover-fencing)
    passes 20 cases for two retryable standalone jobs, preserving complete pending
    prefixes, quarantined capacity, retry timing and old-session rejection.
-   Reaper/conditional loss outcomes, sweep fail-fast, upload/completion and the
+   [Multipart checksum grants](transaction-rollback.md#multipart-part-grants)
+   pass INSERT/commit faults with complete pending/rollback rows and preserved
+   same/other-upload history. Reaper/conditional loss outcomes, sweep fail-fast,
+   the remaining upload/completion paths and the
    remaining core-operation inventories still require reconciliation. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest
