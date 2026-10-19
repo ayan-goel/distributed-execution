@@ -7820,3 +7820,22 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Evidence: `.local/verification/r06-dataset-orphan-seed-{rollback-initial,cleanup-regressions,revision-control,fault-control,vet,lint}.log`.
   Dataset inventory pages/receipts, removed-dataset receipts, metadata compaction
   and final evidence reconciliation remain open under R06.
+
+### R06ax — Dataset orphan inventory page rollback (2026-10-18)
+
+- Added eight public cursor/new-version/deferred-commit faults across continuing
+  and finished pages. Fixture checks independently establish registered exclusion,
+  prior pending/confirmed receipts and bounded clocks. Complete schemas enforce
+  opaque markers, revision increments, immediate/60-second rescan timing and new
+  row fields. Batch INSERT faults observe complete statement writes. Errors restore
+  every row and expose no committed progress; recovery observes the committed page
+  before cancelled receipt I/O, and original/unseen stale responses change nothing.
+- All eight cases passed in 2.59 seconds (package 3.990 seconds). Incorrect rescan,
+  missing stale rejection and suppressed commit-fault overlays fail their intended
+  assertions. Tagged vet/lint pass. Fresh-context review found no substantive
+  contract failures; cross-model review was skipped in autonomous goal execution.
+  Affected dataset cleanup R06aw and native R06ak evidence are reused for this
+  test-only addition. Metadata callbacks establish no physical deletion/elapsed age.
+- Evidence: `.local/verification/r06-dataset-orphan-page-{rollback-initial,rescan-control,stale-control,fault-control,vet,lint}.log`.
+  Dataset/removed-dataset receipts, metadata compaction and final reconciliation
+  still keep R06 open, with remaining independent release gates unchanged.

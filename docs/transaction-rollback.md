@@ -1290,6 +1290,29 @@ fixture clocks prove metadata eligibility, not elapsed age or physical deletion.
 Evidence:
 `.local/verification/r06-dataset-orphan-seed-{rollback-initial,cleanup-regressions,revision-control,fault-control,vet,lint}.log`.
 
+## Dataset orphan cleanup inventory pages
+
+`TestDatasetOrphanCleanupPageRollsBackEachWriteAndDeferredCommit` faults cursor
+UPDATE, both newly inserted version occurrences and deferred commit across
+continuing/finished pages (eight cases). The fixture independently checks the
+registered protected version, prior pending/confirmed receipts and all prior
+creation/attempt/deletion clock bounds. Complete pending schemas require exact
+opaque markers, incremented revision, immediate/60-second rescan schedule and new
+version fields/clocks; batch INSERT AFTER faults observe the entire batch. Errors
+expose no committed scan/deletion progress and restore every row, including prior
+confirmed absence. Recovery observes the committed page before deliberately
+cancelling receipt I/O. Existing and unseen stale responses change no rows.
+
+All eight cases passed in 2.59 seconds (package 3.990 seconds). Incorrect rescan
+scheduling fails the bounded clock oracle; lost stale-response rejection changes
+the replay snapshot; suppressing commit failure unexpectedly reaches deletion.
+Fresh-context review found no substantive contract failures; cross-model review
+was skipped in autonomous goal execution. Tagged vet/lint pass; affected dataset
+cleanup evidence from R06aw and native R06ak evidence are reused for this test-only
+addition. Callback metadata establishes no physical deletion or elapsed age.
+Evidence:
+`.local/verification/r06-dataset-orphan-page-{rollback-initial,rescan-control,stale-control,fault-control,vet,lint}.log`.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1341,12 +1364,14 @@ at every write. The next bounded gaps are visible in the current source:
 
 | Dataset orphan cleanup scan seeding | scan INSERT, implicit commit | Both boundaries explicitly faulted through public reconciliation; independent full schemas, exact initial cursor/revision/clock, registered-version preservation, committed pre-I/O recovery and unchanged reseed snapshot checked |
 
+| Dataset orphan inventory pages | cursor UPDATE, each discovered version INSERT, commit | All eight continuing/finished page occurrences explicitly faulted; complete independent prefixes, protected and prior confirmed/pending version preservation, exact pre-I/O recovery and existing/unseen stale-response rejection checked |
+
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Dataset cleanup pages/deletion receipts; removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Dataset cleanup deletion receipts; removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains

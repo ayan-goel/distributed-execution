@@ -233,6 +233,9 @@ The following independently exercised paths extend that evidence:
    [Dataset scan seeding](transaction-rollback.md#dataset-orphan-cleanup-scan-seeding)
    passes INSERT/implicit-commit faults, independent complete schemas, registered
    version preservation and unchanged repeated pre-I/O seed recovery.
+   [Dataset inventory pages](transaction-rollback.md#dataset-orphan-cleanup-inventory-pages)
+   pass eight cursor/version/commit faults, complete independent schemas, exact
+   pre-I/O recovery, protected/prior receipt preservation and stale-response rejection.
    Remaining cleanup/compaction coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
