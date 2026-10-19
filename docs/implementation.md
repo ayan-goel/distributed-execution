@@ -7715,3 +7715,27 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Evidence: `.local/verification/r06-orphan-receipt-{rollback-initial,outcome-control,fault-control,vet,lint}.log`.
   Multipart/dataset cleanup seeds/pages/receipts, metadata expiry/compaction and
   final reconciliation still keep R06 and the full release open.
+
+### R06as — Job/sweep metadata expiry seal rollback (2026-10-18)
+
+- Added four public seal INSERT/deferred-Commit faults for standalone and two-child
+  sweep scopes. Complete independent pending schemas bind typed scope/project/
+  nullable job/sweep identities, minimum86,400-second retention after a 17-second
+  policy, latest-terminal-derived expiry and UTC DB-window creation. Exact errors
+  expose a zero DTO and restore every row, preserving prior seal/history and
+  unrelated active/queued authority. Exact recovery and cross-child replay pass.
+- Initial cases passed in 1.51 seconds. Review found prior default-policy authority
+  was not independently established and sibling ages relied on incidental clock
+  differences. Added exact prior90-day policy/terminal-derived expiry checks and
+  frozen row comparison after policy change; aged sweep children three/two days.
+  All four strengthened cases passed under `TZ=UTC` in 1.58 seconds. Fresh-context
+  review found no remaining substantive issues; cross-model review was skipped
+  autonomously. Fixture terminal clocks establish metadata eligibility, not actual
+  age, payload reclamation or byte deletion.
+- A recovered-scope identity overlay fails exact DTO comparison; suppressing the
+  commit fault fails for exposing accepted authority. Tagged vet/lint pass. Prior
+  affected metadata and full native R06ak evidence is reused for this test-only
+  addition. Evidence:
+  `.local/verification/r06-metadata-seal-{rollback-initial,rollback-reviewed,identity-control,fault-control,vet,lint}.log`.
+  Remaining multipart/dataset cleanup seeds/pages/receipts, removed-dataset receipts,
+  metadata compaction and final reconciliation still keep R06 and release open.

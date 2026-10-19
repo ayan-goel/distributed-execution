@@ -218,7 +218,10 @@ The following independently exercised paths extend that evidence:
    [Orphan deletion/attempt receipts](transaction-rollback.md#orphan-deletion-and-failed-attempt-receipts)
    pass twelve UPDATE/implicit-commit faults with confirmed/uncertain outcomes,
    current-only rollback, retained earlier commits and exact callback replay.
-   Remaining cleanup/metadata coverage and final
+   [Metadata expiry seals](transaction-rollback.md#job-and-sweep-metadata-expiry-seals)
+   pass four standalone/sweep INSERT/commit faults, independently frozen prior
+   policy, minimum retry horizon/latest-child expiry, exact UTC recovery and
+   immutable cross-child replay. Remaining cleanup/compaction coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest

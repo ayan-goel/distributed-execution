@@ -1163,6 +1163,34 @@ native evidence is reused for this test-only addition. Evidence:
 `.local/verification/r06-orphan-receipt-{rollback-initial,outcome-control,fault-control,vet,lint}.log`
 and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
 
+## Job and sweep metadata expiry seals
+
+`TestMetadataSealRollsBackInsertAndDeferredCommit` faults seal INSERT and deferred
+Commit for standalone and two-child sweep scopes (four cases). An independently
+verified prior seal has exact 90-day policy and terminal-derived expiry, then must
+survive a policy change to 17 seconds unchanged. Current targets use the 86,400-
+second minimum retry horizon. Sweep children are deliberately aged three and two
+days, making latest-child expiry independent of incidental clock differences.
+
+Complete independent pending schemas permit exactly the correctly typed scope
+seal, project/nullable job/sweep identities, effective policy, latest-terminal
+expiry and UTC DB-window creation. Exact errors return a zero DTO and restore
+every row, including the prior seal, history and unrelated active/queued authority.
+Recovery returns the exact UTC identity and clocks; replay through either sweep
+child preserves that seal and all stored rows. Explicit non-UTC decoding and UTC
+fault snapshots separate response representation from snapshot encoding.
+
+Initial cases passed in 1.51 seconds. Review prompted independent prior-policy
+validation and deliberately distinct child ages; all four strengthened cases pass
+in 1.58 seconds. A recovered-scope identity overlay fails the exact DTO check;
+disabling the commit fault exposes accepted authority and fails. Fresh-context
+review found no remaining substantive issues; cross-model review was skipped
+autonomously. Tagged vet/lint pass; prior affected metadata and native gates are
+reused for this test-only slice. Only disposable terminal clocks are changed; no
+actual age, payload reclamation or storage-byte deletion is claimed. Evidence:
+`.local/verification/r06-metadata-seal-{rollback-initial,rollback-reviewed,identity-control,fault-control,vet,lint}.log`
+and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1206,13 +1234,14 @@ at every write. The next bounded gaps are visible in the current source:
 | Orphan cleanup scan seeding | scan INSERT, each known-version INSERT, commit | All four occurrences explicitly faulted through the public reconciler; full pending/rollback schemas, protected/prior version preservation, committed seed visible before following cancelled I/O, inert reseeding checked |
 | Orphan cleanup inventory page | cursor UPDATE, each discovered version INSERT, commit | All eight occurrences for continuing/finished pages explicitly faulted; complete pending/rollback schemas, exact opaque cursor/revision/rescan recovery visible before cancelled next I/O, prior/protected data and existing/unseen stale-version preservation checked |
 | Orphan deletion/failed-attempt receipts | each last-attempt/deletion UPDATE, implicit commit | All twelve occurrences for confirmed/uncertain outcomes explicitly faulted; complete pending schemas, current-only rollback, exact partial counters, retained earlier commits, immutable callback identities/counts and inert completed replay checked |
+| Job/sweep metadata expiry seal | scope INSERT, commit | All four occurrences explicitly faulted; complete pending/rollback schemas, independently frozen prior policy, minimum horizon/latest-sibling expiry, exact typed UTC recovery, live-work preservation and inert cross-child replay checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Multipart/dataset cleanup scan seeding/pages and deletion/abort receipts; removed-dataset deletion receipts; metadata expiry/compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Multipart/dataset cleanup scan seeding/pages and deletion/abort receipts; removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains
