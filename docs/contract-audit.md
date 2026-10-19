@@ -236,6 +236,9 @@ The following independently exercised paths extend that evidence:
    [Dataset inventory pages](transaction-rollback.md#dataset-orphan-cleanup-inventory-pages)
    pass eight cursor/version/commit faults, complete independent schemas, exact
    pre-I/O recovery, protected/prior receipt preservation and stale-response rejection.
+   [Dataset deletion/attempt receipts](transaction-rollback.md#dataset-orphan-deletion-and-failed-attempt-receipts)
+   pass twelve UPDATE/implicit-commit faults, exact partial counters, current-only
+   rollback, earlier receipt/clock preservation and pending-only recovery.
    Remaining cleanup/compaction coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)

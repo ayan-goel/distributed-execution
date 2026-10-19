@@ -7839,3 +7839,21 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Evidence: `.local/verification/r06-dataset-orphan-page-{rollback-initial,rescan-control,stale-control,fault-control,vet,lint}.log`.
   Dataset/removed-dataset receipts, metadata compaction and final reconciliation
   still keep R06 open, with remaining independent release gates unchanged.
+
+### R06ay — Dataset orphan deletion receipt rollback (2026-10-18)
+
+- Added twelve public per-version UPDATE/implicit-commit faults for confirmed and
+  uncertain storage outcomes. Two new pending versions, a prior attempted pending
+  version and an acknowledged version expose partial progress. Complete independent
+  schemas check exact identities, bounded clocks, current-only rollback, earlier
+  commits and registered exclusion. Exact counters, pending-only recovery and
+  inert completed replay preserve earlier acknowledgements and attempt history.
+- All twelve cases passed in 3.95 seconds (package 5.288 seconds). Incorrect uncertain
+  acknowledgement and suppressed commit-fault overlays fail their intended checks.
+  Tagged vet/lint pass. Fresh-context review found no substantive contract failures;
+  cross-model review was skipped in autonomous goal execution. Affected dataset
+  cleanup R06aw and native R06ak evidence are reused for this test-only slice.
+  Metadata callbacks establish no physical deletion or reclaimed storage.
+- Evidence: `.local/verification/r06-dataset-orphan-receipt-{rollback-initial,confirm-control,fault-control,vet,lint}.log`.
+  Removed-dataset receipts, metadata compaction and final reconciliation still keep
+  R06 open; independent benchmark/release/tutorial requirements also remain.

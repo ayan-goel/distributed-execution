@@ -1313,6 +1313,28 @@ addition. Callback metadata establishes no physical deletion or elapsed age.
 Evidence:
 `.local/verification/r06-dataset-orphan-page-{rollback-initial,rescan-control,stale-control,fault-control,vet,lint}.log`.
 
+## Dataset orphan deletion and failed-attempt receipts
+
+`TestDatasetOrphanCleanupReceiptsRollBackEachWriteAndImplicitCommit` faults each
+of three ordered version receipt UPDATEs and implicit commits for confirmed and
+uncertain outcomes (twelve cases). Two new pending versions, one previously
+attempted pending version and a prior confirmed version establish partial progress.
+Complete independent pending schemas enforce exact identities, bounded attempt/
+deletion clocks and unchanged registered exclusion/history. Errors preserve prior
+receipt commits and exact counters; only the failed current receipt restores its
+original fields, including an existing attempt timestamp. Recovery retries pending
+exact versions once, preserves earlier clocks, and completed replay changes no rows
+and performs no storage callbacks.
+
+All twelve cases passed in 3.95 seconds (package 5.288 seconds). Incorrectly
+acknowledging uncertain deletion fails pending rows; suppressing the commit fault
+exposes incorrect partial counters. Fresh-context review found no substantive
+contract failures; cross-model review was skipped in autonomous goal execution.
+Tagged vet/lint pass; affected dataset cleanup R06aw and native R06ak evidence are
+reused for this test-only addition. Metadata callbacks establish no physical byte
+deletion. Evidence:
+`.local/verification/r06-dataset-orphan-receipt-{rollback-initial,confirm-control,fault-control,vet,lint}.log`.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1366,12 +1388,14 @@ at every write. The next bounded gaps are visible in the current source:
 
 | Dataset orphan inventory pages | cursor UPDATE, each discovered version INSERT, commit | All eight continuing/finished page occurrences explicitly faulted; complete independent prefixes, protected and prior confirmed/pending version preservation, exact pre-I/O recovery and existing/unseen stale-response rejection checked |
 
+| Dataset orphan deletion/failed-attempt receipts | each last-attempt/deletion UPDATE, implicit commit | All twelve confirmed/uncertain outcome occurrences explicitly faulted; complete schemas, current-only rollback, earlier receipt/clock preservation, exact partial counters, pending-only recovery and inert completed replay checked |
+
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Dataset cleanup deletion receipts; removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains
