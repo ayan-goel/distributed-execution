@@ -1269,6 +1269,27 @@ reused for this test-only addition. Metadata callbacks establish no physical abo
 or reclaimed storage. Evidence:
 `.local/verification/r06-multipart-receipt-{rollback-initial,confirm-control,fault-control,vet,lint}.log`.
 
+## Dataset orphan cleanup scan seeding
+
+`TestDatasetOrphanCleanupSeedRollsBackInsertAndImplicitCommit` faults the scan
+INSERT and its implicit commit through public reconciliation after fixture grant
+grace. Complete independent pending schemas require the exact upload identity,
+empty cursor, revision zero and DB-window due clock while preserving the registered
+dataset and frozen protected version. Both exact database errors expose no storage
+I/O or committed progress and restore every row. Recovery observes the committed
+seed inside listing before cancelling the next stage; repeated seeding preserves
+the entire schema without advancing discovery or changing cleanup authority.
+
+The two cases passed in 0.59 seconds; the full existing dataset orphan cleanup
+page/retry/rescan/cancellation/bounds/failure-rotation gate plus these cases passed
+in 2.832 seconds. Incorrect initial revision fails pending rows; suppressing the
+commit fault unexpectedly reaches listing. Fresh-context review found no actionable
+issues; cross-model review was skipped in autonomous goal execution. Tagged vet
+and lint pass; native R06ak evidence is reused for this test-only change. Backdated
+fixture clocks prove metadata eligibility, not elapsed age or physical deletion.
+Evidence:
+`.local/verification/r06-dataset-orphan-seed-{rollback-initial,cleanup-regressions,revision-control,fault-control,vet,lint}.log`.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1318,12 +1339,14 @@ at every write. The next bounded gaps are visible in the current source:
 
 | Multipart abort/failed-attempt receipts | each last-attempt/confirmation UPDATE, implicit commit | All twelve occurrences for confirmed/uncertain outcomes explicitly faulted; complete pending schemas, current-only rollback, retained earlier confirmations/clocks, exact partial counters, pending-only recovery and inert completed replay checked |
 
+| Dataset orphan cleanup scan seeding | scan INSERT, implicit commit | Both boundaries explicitly faulted through public reconciliation; independent full schemas, exact initial cursor/revision/clock, registered-version preservation, committed pre-I/O recovery and unchanged reseed snapshot checked |
+
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Dataset cleanup scan seeding/pages/deletion receipts; removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Dataset cleanup pages/deletion receipts; removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains

@@ -230,6 +230,9 @@ The following independently exercised paths extend that evidence:
    [Multipart abort/attempt receipts](transaction-rollback.md#multipart-abort-and-failed-attempt-receipts)
    pass twelve UPDATE/implicit-commit faults with exact partial counters, retained
    earlier confirmations/clocks, current-only rollback and pending-only recovery.
+   [Dataset scan seeding](transaction-rollback.md#dataset-orphan-cleanup-scan-seeding)
+   passes INSERT/implicit-commit faults, independent complete schemas, registered
+   version preservation and unchanged repeated pre-I/O seed recovery.
    Remaining cleanup/compaction coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
