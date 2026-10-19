@@ -1191,6 +1191,33 @@ actual age, payload reclamation or storage-byte deletion is claimed. Evidence:
 `.local/verification/r06-metadata-seal-{rollback-initial,rollback-reviewed,identity-control,fault-control,vet,lint}.log`
 and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
 
+## Multipart cleanup scan seeding
+
+`TestMultipartCleanupSeedRollsBackEachWriteAndDeferredCommit` faults scan INSERT
+and deferred Commit for unbound declarations, plus the bound-abort INSERT for
+bound declarations (five cases). Independent complete pending schemas permit an
+empty-marker/revision-zero due scan and, only after its write, the exact bound
+backend at revision one with null attempt/confirmation fields.
+
+Exact errors expose no cleanup progress or storage callbacks and restore every
+row. Recovery observes the complete committed seed inside listing, then deliberately
+cancels later I/O. Repeated seeding preserves scan clocks and pending aborts. A
+separate metadata-only confirmed receipt establishes acknowledged replay: both
+inside listing and after cancellation, its confirmation, revision, timestamps and
+all other rows must remain unchanged. No physical abort or uploaded bytes are
+claimed by these metadata fixtures.
+
+Initial five cases passed in 2.13 seconds. Review found pending-only replay could
+miss reopening confirmation; the strengthened acknowledged-row gate passes in
+2.15 seconds. An unconditional reseed upsert that clears confirmation is rejected
+at the acknowledged snapshot. A retargeted backend fails pending rows; suppressing
+the commit fault unexpectedly reaches listing and fails. Fresh-context review
+found no remaining substantive issues; cross-model review was skipped autonomously.
+Tagged vet/lint pass; prior affected multipart and native gates are reused for this
+test-only slice. Evidence:
+`.local/verification/r06-multipart-seed-{rollback-initial,rollback-reviewed,identity-control,fault-control,reopen-control,vet-final,lint-final}.log`
+and `r06-retention-utc-{regressions-final,repository}.log` in the same directory.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1235,13 +1262,14 @@ at every write. The next bounded gaps are visible in the current source:
 | Orphan cleanup inventory page | cursor UPDATE, each discovered version INSERT, commit | All eight occurrences for continuing/finished pages explicitly faulted; complete pending/rollback schemas, exact opaque cursor/revision/rescan recovery visible before cancelled next I/O, prior/protected data and existing/unseen stale-version preservation checked |
 | Orphan deletion/failed-attempt receipts | each last-attempt/deletion UPDATE, implicit commit | All twelve occurrences for confirmed/uncertain outcomes explicitly faulted; complete pending schemas, current-only rollback, exact partial counters, retained earlier commits, immutable callback identities/counts and inert completed replay checked |
 | Job/sweep metadata expiry seal | scope INSERT, commit | All four occurrences explicitly faulted; complete pending/rollback schemas, independently frozen prior policy, minimum horizon/latest-sibling expiry, exact typed UTC recovery, live-work preservation and inert cross-child replay checked |
+| Multipart cleanup scan seeding | scan INSERT, conditional bound-abort INSERT, commit | All five occurrences explicitly faulted; complete pending/rollback schemas, exact binding/initial revision, committed pre-I/O recovery and unchanged pending/acknowledged reseed snapshots checked |
 
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Multipart/dataset cleanup scan seeding/pages and deletion/abort receipts; removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Multipart inventory pages/abort receipts; dataset cleanup scan seeding/pages/deletion receipts; removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains

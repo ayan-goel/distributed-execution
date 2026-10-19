@@ -7739,3 +7739,24 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   `.local/verification/r06-metadata-seal-{rollback-initial,rollback-reviewed,identity-control,fault-control,vet,lint}.log`.
   Remaining multipart/dataset cleanup seeds/pages/receipts, removed-dataset receipts,
   metadata compaction and final reconciliation still keep R06 and release open.
+
+### R06at — Multipart cleanup seed rollback (2026-10-18)
+
+- Added five scan/conditional bound-abort/deferred-Commit faults through public
+  reconciliation. Complete independent pending schemas enforce exact bound/null
+  backend, revision-zero due scan and conditional revision-one pending abort.
+  Exact errors expose no storage callback/progress and restore every row. Recovery
+  validates committed seed rows inside listing before cancelling later I/O.
+- Initial cases passed in 2.13 seconds. Review found pending-only reseeding could
+  miss reopening an acknowledged abort. Added a separate metadata-only confirmation
+  fixture and exact full-schema assertions inside listing and after cancellation.
+  All five strengthened cases passed in 2.15 seconds. Reopening confirmation via
+  unconditional reseed upsert fails that snapshot; retargeting the backend fails
+  pending rows and suppressing the commit fault unexpectedly reaches listing.
+- Tagged vet/lint pass. Prior affected multipart/native R06ak evidence is reused
+  for this integration-test-only slice. Fresh-context review found no remaining
+  substantive issues; cross-model review was skipped autonomously. Metadata-only
+  acknowledgements establish no physical abort, byte deletion or actual age.
+  Evidence: `.local/verification/r06-multipart-seed-{rollback-initial,rollback-reviewed,identity-control,fault-control,reopen-control,vet-final,lint-final}.log`.
+  Remaining multipart pages/receipts, dataset cleanup, metadata compaction and final
+  reconciliation still keep R06 and the complete release open.

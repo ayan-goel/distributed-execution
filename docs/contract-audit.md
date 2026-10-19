@@ -221,7 +221,9 @@ The following independently exercised paths extend that evidence:
    [Metadata expiry seals](transaction-rollback.md#job-and-sweep-metadata-expiry-seals)
    pass four standalone/sweep INSERT/commit faults, independently frozen prior
    policy, minimum retry horizon/latest-child expiry, exact UTC recovery and
-   immutable cross-child replay. Remaining cleanup/compaction coverage and final
+   immutable cross-child replay. [Multipart scan seeding](transaction-rollback.md#multipart-cleanup-scan-seeding)
+   passes five scan/bound-abort/commit faults, exact pre-I/O committed recovery
+   and unchanged pending/acknowledged reseed snapshots. Remaining cleanup/compaction coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest
