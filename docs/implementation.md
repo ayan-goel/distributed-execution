@@ -7877,3 +7877,25 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Docker has zero containers/volumes/build cache and the host retains about20 GiB
   free. Metadata compaction and final R06 evidence reconciliation remain; independent
   benchmark/release/tutorial requirements are still open.
+
+### R06ba — Canonical standalone metadata compaction rollback (2026-10-18)
+
+- Added fifteen public accepted-manifest/job-payload/event/log-range/job-receipt/
+  scope-receipt/deferred-commit faults, including every one of nine event DELETE
+  occurrences. Complete independent statement-prefix schemas and bounded receipt
+  clocks enforce full rollback, empty error DTOs and preservation of immutable
+  result/cleanup authority, prior compacted scope and unrelated queued work.
+  Recovery requires exact12-row accounting and scope completion; compaction and
+  worker completion replay preserve the entire committed schema.
+- Initial build caught an unused test import; removed it and sorted event identity
+  inventories independently. All fifteen cases passed in 7.87 seconds; the complete
+  metadata functional/migration/concurrency/read/seal plus rollback gate passed in
+  15.989 seconds (canonical cases 6.51 seconds). Incorrect accounting and suppressed
+  commit-fault overlays fail intended assertions. Tagged vet/lint pass; native
+  R06ak evidence is reused. Fresh-context review found no substantive issues within
+  this profile; cross-model review was skipped in autonomous goal execution.
+- Evidence: `.local/verification/r06-metadata-canonical-{rollback-initial,rollback-working,regressions,count-control,fault-control,vet,lint}.log`.
+  This test-only slice establishes metadata semantics, not physical deletion/real
+  age. Historical manifests, queue blockers, input release, partial batch rollback,
+  sweep completion and final R06 reconciliation remain; independent release gates
+  are unchanged.

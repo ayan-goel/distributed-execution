@@ -1359,6 +1359,35 @@ addition. Docker ends with zero containers/volumes/build cache and about20 GiB f
 on the host. Evidence:
 `.local/verification/r06-dataset-cleanup-{rollback-initial,rollback-regressions,clock-control,fault-control,vet,lint}.log`.
 
+## Canonical standalone metadata compaction
+
+`TestMetadataCanonicalCompactionRollsBackEachWriteAndDeferredCommit` faults the
+accepted completion manifest, job payload, every one of nine event DELETE
+occurrences, log range, job/scope receipt INSERTs and deferred commit (fifteen
+cases). PostgreSQL AFTER DELETE faults see the full batch. Complete independent
+pending schemas allow only the exact statement prefix: empty canonical copies,
+removed target events, cleared range/gaps and typed receipts with DB-window clocks.
+Errors expose a zero result and restore every row, preserving immutable digest/
+identity/cleanup authority, a prior compacted scope and unrelated queued work.
+Recovery requires exactly12 reclaimed payload rows and both completion flags;
+completed compaction and worker completion replay change no rows or authority.
+
+An unused test import failed the first build and was removed; event inventories
+are explicitly sorted across fixtures. The fifteen cases passed in 7.87 seconds;
+the full metadata functional/migration/concurrency/read/seal plus rollback gate
+passed in 15.989 seconds (canonical cases 6.51 seconds). Incorrect accounting fails
+the exact recovered DTO; suppressing commit failure exposes uncommitted progress.
+Fresh-context review found no substantive issues within this profile; cross-model
+review was skipped in autonomous goal execution. Tagged vet/lint pass; native
+R06ak evidence is reused for this test-only addition. Fixture storage receipts and
+backdated clocks establish metadata semantics, not physical deletion or real age.
+Evidence:
+`.local/verification/r06-metadata-canonical-{rollback-initial,rollback-working,regressions,count-control,fault-control,vet,lint}.log`.
+
+Historical noncanonical manifest/queue-blocker/input payload writes, partial bounded
+batch rollback and sweep completion profiles still require explicit reconciliation.
+Existing functional evidence for those branches is not a claim of per-write faults.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1416,12 +1445,14 @@ at every write. The next bounded gaps are visible in the current source:
 
 | Removed-dataset deletion receipts | each deletion UPDATE, implicit commit | All four occurrences explicitly faulted; complete independent pending schemas, exact partial counters, current-only rollback, prior confirmed/unremoved dataset preservation, pending-only recovery and inert completed replay checked |
 
+| Canonical standalone metadata compaction | accepted manifest/job payload UPDATEs, each event DELETE, log-range UPDATE, job/scope receipts, commit | All fifteen occurrences explicitly faulted; exact independent statement prefixes, full rollback, prior/live preservation, exact scope/count recovery and immutable completed/worker replay checked |
+
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Remaining metadata compaction: historical manifests, queue blockers, input release, partial bounded batches and sweep completion. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains
