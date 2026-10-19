@@ -223,7 +223,11 @@ The following independently exercised paths extend that evidence:
    policy, minimum retry horizon/latest-child expiry, exact UTC recovery and
    immutable cross-child replay. [Multipart scan seeding](transaction-rollback.md#multipart-cleanup-scan-seeding)
    passes five scan/bound-abort/commit faults, exact pre-I/O committed recovery
-   and unchanged pending/acknowledged reseed snapshots. Remaining cleanup/compaction coverage and final
+   and unchanged pending/acknowledged reseed snapshots.
+   [Multipart inventory pages](transaction-rollback.md#multipart-cleanup-inventory-pages)
+   pass twelve cursor/new-backend/rediscovery/commit faults, exact independent
+   prefixes, pre-I/O committed recovery and original/unseen stale-replay protection.
+   Remaining cleanup/compaction coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest

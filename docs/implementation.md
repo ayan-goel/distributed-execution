@@ -7760,3 +7760,26 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Evidence: `.local/verification/r06-multipart-seed-{rollback-initial,rollback-reviewed,identity-control,fault-control,reopen-control,vet-final,lint-final}.log`.
   Remaining multipart pages/receipts, dataset cleanup, metadata compaction and final
   reconciliation still keep R06 and the complete release open.
+
+### R06au — Multipart cleanup inventory page rollback (2026-10-18)
+
+- Added twelve public cursor/new-backend/rediscovery/deferred-Commit faults across
+  continuing/finished pages. Ordered single-statement prefixes preserve existing
+  attempt history while creating revision-one rows or reopening incremented
+  revisions. Confirmed and pending fixtures are independently checked; review
+  prompted DB-clock bounds for all prior attempt/confirmation timestamps.
+- Complete independent pending/rollback schemas bind exact opaque markers,
+  revision and immediate/60-second rescan scheduling. Errors expose no committed
+  scan/abort progress. Recovery sees the full committed page inside the next
+  callback before deliberately cancelling receipt I/O. Partial counters and
+  receipt preservation pass. Original/unseen stale pages cannot change state.
+  Metadata callbacks establish no actual age, physical abort or byte deletion.
+- Reviewed page cases passed in 4.53 seconds; the complete existing multipart
+  cleanup functional/race/migration plus new seed/page gate passed in 9.415 seconds.
+  Lost rediscovery revisions fail pending rows; lost stale rejection fails replay;
+  suppressing the commit fault unexpectedly reaches abort. Tagged vet/lint pass;
+  native R06ak evidence is reused for this test-only addition. Fresh-context review
+  found no remaining substantive issues; cross-model review was skipped autonomously.
+  Evidence: `.local/verification/r06-multipart-page-{rollback-initial,rollback-reviewed-regressions,revision-control,stale-control,fault-control,vet-final,lint-final}.log`.
+  Multipart receipts, dataset cleanup, metadata compaction and final reconciliation
+  still keep R06 and the full release open.
