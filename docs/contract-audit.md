@@ -227,6 +227,9 @@ The following independently exercised paths extend that evidence:
    [Multipart inventory pages](transaction-rollback.md#multipart-cleanup-inventory-pages)
    pass twelve cursor/new-backend/rediscovery/commit faults, exact independent
    prefixes, pre-I/O committed recovery and original/unseen stale-replay protection.
+   [Multipart abort/attempt receipts](transaction-rollback.md#multipart-abort-and-failed-attempt-receipts)
+   pass twelve UPDATE/implicit-commit faults with exact partial counters, retained
+   earlier confirmations/clocks, current-only rollback and pending-only recovery.
    Remaining cleanup/compaction coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)

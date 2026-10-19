@@ -7783,3 +7783,22 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
   Evidence: `.local/verification/r06-multipart-page-{rollback-initial,rollback-reviewed-regressions,revision-control,stale-control,fault-control,vet-final,lint-final}.log`.
   Multipart receipts, dataset cleanup, metadata compaction and final reconciliation
   still keep R06 and the full release open.
+
+### R06av — Multipart abort receipt rollback (2026-10-18)
+
+- Added twelve public per-backend UPDATE/implicit-commit faults for confirmed and
+  uncertain storage outcomes. Two new pending identities, a previously attempted
+  pending identity and an acknowledged bound backend make partial recovery visible.
+  Complete independent schemas constrain exact identities, revisions, bounded
+  clocks, earlier receipt commits and current-only rollback. Exact counters,
+  pending-only retry, prior confirmation preservation and inert repeat pass.
+- All twelve cases passed in 4.91 seconds (package 6.329 seconds). An overlay that
+  acknowledges an uncertain abort fails pending rows; suppressing the commit fault
+  exposes incorrect partial progress. Tagged vet/lint pass. Fresh-context review
+  found no substantive issues; cross-model review was skipped in autonomous goal
+  execution. Existing complete multipart cleanup gate from R06au and native R06ak
+  evidence are reused; this slice changes integration tests only. Callback metadata
+  does not establish physical abort or freed bytes.
+- Evidence: `.local/verification/r06-multipart-receipt-{rollback-initial,confirm-control,fault-control,vet,lint}.log`.
+  Dataset cleanup, metadata compaction and final reconciliation still keep R06
+  open; benchmarks, release/deployment/recovery and tutorial validation also remain.

@@ -1246,6 +1246,29 @@ was skipped autonomously. Tagged vet/lint pass; native R06ak evidence is reused
 for this test-only slice. Evidence:
 `.local/verification/r06-multipart-page-{rollback-initial,rollback-reviewed-regressions,revision-control,stale-control,fault-control,vet-final,lint-final}.log`.
 
+## Multipart abort and failed-attempt receipts
+
+`TestMultipartCleanupReceiptsRollBackEachWriteAndImplicitCommit` faults each of
+three ordered backend receipt UPDATEs, immediately and at implicit commit, for
+confirmed and uncertain outcomes (twelve cases). Public reconciliation uses two
+new pending identities, one previously attempted pending identity and a prior
+confirmed bound backend. Complete independent pending schemas constrain exact
+key/backend identities, unchanged revisions and DB-window attempt/confirmation
+clocks. Errors preserve exact partial counters and earlier committed receipts;
+only the failed current receipt restores its original fields, including its prior
+attempt clock. Recovery retries pending identities, preserves prior confirmations
+and completed receipt clocks, and completed replay performs no I/O or writes.
+
+All twelve cases passed in 4.91 seconds (package 6.329 seconds). Incorrectly
+confirming an uncertain abort fails the pending-row oracle; suppressing the commit
+fault exposes incorrect partial counters. Fresh-context review found no substantive
+issues; cross-model review was skipped in autonomous goal execution. Tagged vet
+and lint pass. Existing multipart functional/rediscovery-race/migration evidence
+is `r06-multipart-page-rollback-reviewed-regressions.log`; native R06ak evidence is
+reused for this test-only addition. Metadata callbacks establish no physical abort
+or reclaimed storage. Evidence:
+`.local/verification/r06-multipart-receipt-{rollback-initial,confirm-control,fault-control,vet,lint}.log`.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1293,12 +1316,14 @@ at every write. The next bounded gaps are visible in the current source:
 | Multipart cleanup scan seeding | scan INSERT, conditional bound-abort INSERT, commit | All five occurrences explicitly faulted; complete pending/rollback schemas, exact binding/initial revision, committed pre-I/O recovery and unchanged pending/acknowledged reseed snapshots checked |
 | Multipart cleanup inventory page | cursor UPDATE, each new INSERT/rediscovery UPDATE, commit | All twelve occurrences for continuing/finished pages explicitly faulted; complete independent statement prefixes, new/reopened pending revisions, retained prior attempt clocks, exact pre-I/O committed recovery and original/unseen stale-replay protection checked |
 
+| Multipart abort/failed-attempt receipts | each last-attempt/confirmation UPDATE, implicit commit | All twelve occurrences for confirmed/uncertain outcomes explicitly faulted; complete pending schemas, current-only rollback, retained earlier confirmations/clocks, exact partial counters, pending-only recovery and inert completed replay checked |
+
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Multipart abort receipts; dataset cleanup scan seeding/pages/deletion receipts; removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Dataset cleanup scan seeding/pages/deletion receipts; removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains
