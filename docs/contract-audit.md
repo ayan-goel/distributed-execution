@@ -239,7 +239,10 @@ The following independently exercised paths extend that evidence:
    [Dataset deletion/attempt receipts](transaction-rollback.md#dataset-orphan-deletion-and-failed-attempt-receipts)
    pass twelve UPDATE/implicit-commit faults, exact partial counters, current-only
    rollback, earlier receipt/clock preservation and pending-only recovery.
-   Remaining cleanup/compaction coverage and final
+   [Removed-dataset receipts](transaction-rollback.md#removed-dataset-deletion-receipts)
+   pass four UPDATE/implicit-commit faults, exact partial counters, independent
+   complete schemas, prior/unremoved preservation and pending-only recovery.
+   Remaining compaction coverage and final
    evidence reconciliation remain open. The fencing
    UTC fix has a deterministic non-UTC decoder regression. The [timestamp audit](timestamps.md)
    additionally verifies phase/completion events, current/historical manifest

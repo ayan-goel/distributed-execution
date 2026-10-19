@@ -7857,3 +7857,23 @@ This recorded gap is resolved by D17l/D17m below; the live sweep gate remains op
 - Evidence: `.local/verification/r06-dataset-orphan-receipt-{rollback-initial,confirm-control,fault-control,vet,lint}.log`.
   Removed-dataset receipts, metadata compaction and final reconciliation still keep
   R06 open; independent benchmark/release/tutorial requirements also remain.
+
+### R06az — Removed-dataset deletion receipt rollback (2026-10-18)
+
+- Added four ordered receipt UPDATE/implicit-commit faults through public cleanup.
+  Exact independent registered key/version callbacks, a prior confirmed removal
+  and an unremoved dataset constrain scope. Complete pending schemas, bounded
+  deletion clocks, exact partial counters and current-only rollback preserve earlier
+  commits; recovery retries only unacknowledged records and completed replay is inert.
+- Initial fixture run caught a test-query column typo before receipt verification;
+  corrected `artifact_id` to `dataset_id`. All four cases passed in 1.10 seconds;
+  both complete dataset cleanup domains, including concurrent/cancellation behavior,
+  pages/retries/rescans and new rollback cases, passed in 11.018 seconds. Incorrect
+  clock/suppressed commit-fault overlays fail their intended checks. Tagged vet/lint
+  pass; native R06ak evidence is reused. Fresh-context review found no substantive
+  contract violations; cross-model review was skipped in autonomous goal execution.
+  Metadata callbacks claim no physical deletion; backdated clocks claim no real age.
+- Evidence: `.local/verification/r06-dataset-cleanup-{rollback-initial,rollback-regressions,clock-control,fault-control,vet,lint}.log`.
+  Docker has zero containers/volumes/build cache and the host retains about20 GiB
+  free. Metadata compaction and final R06 evidence reconciliation remain; independent
+  benchmark/release/tutorial requirements are still open.

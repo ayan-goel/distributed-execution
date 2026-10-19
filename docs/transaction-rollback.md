@@ -1335,6 +1335,30 @@ reused for this test-only addition. Metadata callbacks establish no physical byt
 deletion. Evidence:
 `.local/verification/r06-dataset-orphan-receipt-{rollback-initial,confirm-control,fault-control,vet,lint}.log`.
 
+## Removed-dataset deletion receipts
+
+`TestDatasetCleanupRollsBackEachReceiptAndImplicitCommit` faults both ordered
+removed-dataset receipt UPDATEs and their implicit commits (four cases). Separate
+registered versions/keys, an unremoved dataset and a prior confirmed removal constrain
+scope. Complete independent pending schemas permit only bounded deletion clocks;
+errors preserve exact partial counters and earlier committed receipts while the
+failed current receipt returns to its original pending state. Recovery retries only
+unacknowledged identities, preserves earlier receipt clocks, and completed replay
+performs no I/O or writes. Storage callbacks establish confirmed-absence metadata,
+not actual byte deletion; fixture clocks establish grace eligibility, not real age.
+
+An initial test-only query typo (`artifact_id` instead of `dataset_id`) failed
+before receipt verification and was corrected. All four cases then passed in
+1.10 seconds; both complete dataset cleanup domains, including concurrent replay,
+cancellation, pages/retries/rescans and all new rollback cases, passed in 11.018
+seconds. Incorrect acknowledgement clocks fail bounded timestamps; suppressing the
+commit fault exposes incorrect partial counters. Fresh-context review found no
+substantive contract violations; cross-model review was skipped in autonomous goal
+execution. Tagged vet/lint pass; native R06ak evidence is reused for this test-only
+addition. Docker ends with zero containers/volumes/build cache and about20 GiB free
+on the host. Evidence:
+`.local/verification/r06-dataset-cleanup-{rollback-initial,rollback-regressions,clock-control,fault-control,vet,lint}.log`.
+
 ## Remaining inventory
 
 The inventory distinguishes a last-stage rollback test from deliberate failure
@@ -1390,12 +1414,14 @@ at every write. The next bounded gaps are visible in the current source:
 
 | Dataset orphan deletion/failed-attempt receipts | each last-attempt/deletion UPDATE, implicit commit | All twelve confirmed/uncertain outcome occurrences explicitly faulted; complete schemas, current-only rollback, earlier receipt/clock preservation, exact partial counters, pending-only recovery and inert completed replay checked |
 
+| Removed-dataset deletion receipts | each deletion UPDATE, implicit commit | All four occurrences explicitly faulted; complete independent pending schemas, exact partial counters, current-only rollback, prior confirmed/unremoved dataset preservation, pending-only recovery and inert completed replay checked |
+
 Other durable operations still need their existing assertions reconciled against
 all writes and commit, rather than inferred from a final audit/event failure:
 
 | Operation group | Source and remaining inventory |
 | --- | --- |
-| Retention and cleanup | Removed-dataset deletion receipts; metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
+| Retention and cleanup | Metadata compaction. Inventory each transaction and reuse existing failure evidence only where it reaches that boundary |
 
 These completed gates do not close the entire §21.2 or R06 requirement. The list
 above makes the next reconciliation work concrete; runtime/storage evidence remains
