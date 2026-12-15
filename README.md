@@ -1,157 +1,100 @@
 # Dispatch
 
-A distributed batch execution platform for running containerized jobs across a
-shared pool of Linux machines.
+Dispatch runs containerized batch jobs across a pool of Linux machines, CPU or
+GPU. Submit a job or a parameter sweep once; Dispatch queues it, places it on a
+worker with room, retries it if a machine dies, and keeps the logs and verified
+outputs tied to the exact job configuration.
 
-Dispatch is built for researchers and engineers running experiment sweeps,
-simulations, data preprocessing, or backtests. Its goal is to replace manual SSH
-sessions, machine selection, retry scripts, and scattered output folders with one
-place to submit work and collect results.
+It is built for research workloads: experiment sweeps, simulations, data
+preprocessing and backtests, without SSH sessions, hand-picked machines or retry
+scripts.
 
-**Stack:** Go · Rust · gRPC · PostgreSQL · Docker · S3-compatible object storage
-
-## How it works
-
-The planned v0.1 workflow:
-
-1. **Submit a job** with a container image, command, inputs, and resource requirements.
-   The [Job schema](schema/job.schema.json) supplies editor validation; `dispatch validate`
-   checks the full local contract before submission.
-2. **Run it on an available machine.** Dispatch queues the work and assigns it to a
-   worker with enough CPU, memory, and scratch space.
-3. **Track progress and collect results.** Inspect logs and attempt history, retry
-   eligible failures, and download outputs tied to the original job configuration.
-
-For example, a parameter sweep can turn 3 algorithms × 3 learning rates × 3 seeds
-into 27 jobs distributed across your machines.
-The [sweep schemas](docs/contracts.md#published-sweep-schemas) distinguish CLI template
-files from embedded server submissions; `dispatch sweep validate` checks local sweeps.
-
-## Project status
-
-**v0.1 is in development and targets CPU workloads.** GPU support is planned for v0.2.
-An integration test now runs CLI submission through the real worker daemon and
-Docker, then verifies the output with a CLI download. A second integration test
-verifies worker-loss retry across two worker identities. Running-job cancellation
-is also verified through worker stop, durable acknowledgement, cleanup, and
-subsequent admission. Cancellations before launch and during finalization are
-also covered. The worker captures bounded logs while jobs run and publishes
-sealed segments during execution for `dispatch logs --follow`; missing data is
-reported as incomplete. The CLI can register immutable datasets from a local
-directory. Dataset-backed jobs now pin project-owned registrations at submission,
-refresh signed download grants, and mount verified cache contents read-only.
-The real worker and Docker integration test reads an uploaded dataset and
-publishes its output. Sweeps now support CLI and HTTP submission, concurrency
-limits, cancellation after permanent failure, CLI/HTTP progress inspection, and
-CSV/JSON result export. A [27-job recovery gate](docs/independent-workers.md) runs
-across two independent Linux VMs with strict scratch quotas. Killing one agent
-produces one lost attempt and a successful replacement after natural lease expiry.
-A separate two-VM gate rejects a real delayed completion and downloads the
-replacement's distinct output bytes. Local tests cover both fail-fast policies.
-`dispatch sweep retry` creates fresh linked jobs only for
-failed/cancelled children while keeping successful results and the original history.
-A local dataset-backed test verifies those retry jobs execute and publish outputs
-across the remaining workers after a worker loss.
-The scheduler now rotates among eligible projects with a durable database cursor;
-jobs accept priorities from 0–3 and gain one level per 10 eligible waiting minutes.
-The scheduler records bounded per-job blocker history, visible through job status
-and `dispatch jobs get` with worker context and timestamps.
-`dispatch jobs list` finds project-owned jobs by state and metadata labels, with
-bounded cursor pagination and JSON output.
-`dispatch wait` waits for a terminal job outcome with script-friendly exit codes
-and an optional timeout; timeout cancellation requires an explicit flag.
-`dispatch attempts list` exposes ordered execution history and pending cleanup.
-The HTTP API also serves bounded, resumable pages of durable job events.
-`dispatch workers list` shows authorized hosts, recorded health, and occupied/free
-capacity, including reservations awaiting cleanup.
-Workers now pull missing pinned image digests under the assignment's startup
-deadline before staging inputs; cached images are reused.
-The server fences expired startup, execution, and finalization phases with explicit
-timeout reasons and preserves uncertain capacity until cleanup is confirmed.
-Rejected Docker starts report runtime failure after verified container removal.
-A local control-disconnection test verifies workers stop Docker jobs before lease
-expiry and reconcile cleanup before reusing capacity.
-`dispatch workers drain` lets authorized operators stop new assignments for
-maintenance while existing attempts finish.
-Declared metric outputs are collected into source-bound completion reports.
-The default Linux worker now uses [ext4 project quotas](docs/project-quotas.md).
-A submitted job on a dedicated VM hit its 64 MiB limit, then completed with
-verified logs, output download, and cleanup. Filesystem ownership and durable IDs
-also pass restart checks. The [fault matrix](docs/release-checklist.md#required-fault-matrix)
-and a [27-job CPU ML evaluation](docs/practical-evaluation.md) are verified on strict
-Linux workers, including recovery from actual server-process crashes. Contract
-audits, benchmarks, packaging/deployment and tutorial release gates remain. See the
-[implementation ledger](docs/implementation.md) for verified progress and remaining work.
-The [release checklist](docs/release-checklist.md) tracks the finite remaining
-implementation, fault, benchmark, and packaging deliverables.
-The [multipart implementation](docs/multipart-uploads.md) includes verified
-storage operations, recovery after lost completion replies, and durable part plans
-and completion versions. Part retries bind immutable hashes; multipart verification
-requires the stored exact version.
-Workers collect and publish multipart outputs up to 8 GiB, with streamed verification
-and CLI downloads of the exact accepted version. Single-part uploads stay capped at
-64 MiB. Workers journal part checksums, ETags, and completion retries. A submitted
-65 MiB Linux job survives lost replies and returns a verified CLI download.
-Two-VM gates also recover from agent death mid-part and reject a fully uploaded
-old result after replacement, preserving accepted versions and physical cleanup.
-[Retention](docs/retention.md) has verified project policy, artifact tombstones,
-explicit expired-download responses, and exact-version deletion;
-replayable cleanup batches preserve other versions and registered datasets.
-The server schedules expired artifacts, abandoned multipart uploads, and
-unverified completed-upload versions for cleanup when storage is configured,
-with durable retries and rescans for late uploads. Verified versions stay protected
-until their normal artifact retention expires.
-Operators can
-[inspect and replace project retention policies](docs/running.md#project-retention).
-Operators can record idempotent removal of unreferenced datasets; admission and
-upload replays reject removed registrations. The server reclaims their registered
-exact versions after a grant grace period, with durable retries across restart.
-The server also reclaims abandoned dataset uploads and extra versions on old
-dataset keys, preserving registered content and fresh uploads. Durable inventory
-and retries survive restart. [Job metadata retention](docs/job-metadata-retention.md)
-supports frozen eligibility, expired read/replay responses, and bounded payload
-compaction. The server schedules metadata cleanup after artifact deletion is
-acknowledged, retaining recovery identities and protecting live retries.
-An optional loopback [Prometheus endpoint](docs/platform-metrics.md) exposes
-server runtime/process metrics and durable queue, attempt, reservation, and worker
-health counts, durable attempt/retry/lease-expiry totals, stale worker rejection
-counters, cleanup backlog, retained log-gap/completeness evidence, and acquisition,
-lease-renewal, and per-attempt queue-wait histograms. An optional
-[worker endpoint](docs/worker-metrics.md) measures transfer payload throughput
-and actual Linux host CPU/memory usage separately from scheduler reservations.
-API request limits and transactional [audit records](docs/security.md) cover
-supported operator actions.
-[Generated lifecycle tests](docs/lifecycle-model.md) compare 32 reproducible command
-traces with real PostgreSQL state, including fencing, cancellation and replay.
-Remaining deployment and release gates are tracked in the
-[release checklist](docs/release-checklist.md).
-The [CPU ML evaluation](docs/practical-evaluation.md) completes a 27-job sweep on
-two independent Linux workers, with registered data, complete training logs,
-matching JSON/CSV exports and 54 verified output downloads.
-
-## Development
-
-Requires Go 1.27.1, Rust 1.88.0, and protoc 34.1. Integration tests also require Docker.
-
-```sh
-make build
-make test lint smoke
-make integration
-make generate-check
+```mermaid
+flowchart LR
+    cli["dispatch CLI<br/>HTTP API"] -->|submit, inspect, download| server
+    subgraph control["Control plane"]
+        server["dispatch-server<br/>(Go)"] --> pg[("PostgreSQL<br/>queue, leases, history")]
+        server --> s3[("S3 bucket<br/>versioned outputs, logs, datasets")]
+    end
+    server <-->|"gRPC + mTLS<br/>register, acquire, renew, complete"| w1["dispatch-worker<br/>(Rust)"]
+    server <--> w2["dispatch-worker<br/>(Rust)"]
+    w1 --> d1["Docker<br/>CPU jobs"]
+    w2 --> d2["Docker + NVIDIA toolkit<br/>GPU jobs"]
+    w1 & w2 -->|signed uploads| s3
 ```
 
-For persistent local PostgreSQL and versioned S3 storage, run `make dev-up`, then
-load `. .local/dev/env`. `make dev-down` stops the stack and preserves its data.
-See [local development](docs/development.md) for setup and worker requirements.
+## Features
 
-## Documentation
+- **Jobs and sweeps**: YAML/JSON specs with a published [JSON Schema](schema/job.schema.json);
+  sweeps expand to up to 1,000 jobs with concurrency limits, fail-fast and CSV/JSON
+  result export.
+- **Durable scheduling**: every assignment, lease and completion is a PostgreSQL
+  transaction. Lost workers are fenced and their jobs retried; stale results are rejected.
+- **GPU execution**: whole NVIDIA devices with model, memory and compute-capability
+  selectors, per-project GPU quotas, and per-attempt device isolation. See [GPU execution](docs/guides/gpu.md).
+- **Resource enforcement**: CPU, memory, PID limits and ext4 project quotas for scratch;
+  read-only root, no network, no capabilities.
+- **Data and results**: immutable datasets, multipart outputs up to 8 GiB, exact-version
+  downloads, live logs and retention policies.
+- **Operations**: Prometheus metrics, audited operator commands, worker drain,
+  release archives, and backup/restore scripts.
 
-- [Project specification](Dispatch_Project_Spec.md) — scope, architecture, and roadmap
-- [Operator guide](docs/running.md) — configure and run the current components
-- [Object storage](docs/object-storage.md) — versioned storage and local development setup
+## Quickstart
+
+Requires Linux or macOS with Docker, Go 1.27.1, Rust 1.88.0 and protoc 34.1.
+
+```sh
+make demo
+```
+
+This starts PostgreSQL and versioned S3 storage in Docker, the control plane, and
+one development worker, then runs [examples/cpu/job.yaml](examples/cpu/job.yaml)
+through submission, logs and a verified download (about 15 seconds once images
+are cached). To drive it yourself:
+
+```sh
+bin/dispatch validate examples/cpu/job.yaml
+bin/dispatch submit examples/cpu/job.yaml --idempotency-key first-run
+bin/dispatch wait JOB_ID && bin/dispatch artifacts download JOB_ID result --output result.json
+```
+
+See [running Dispatch](docs/guides/running.md) for the full CLI and
+[deployment](docs/guides/deployment.md) for production setup.
+
+## Architecture
+
+| Component | Language | Role |
+| --- | --- | --- |
+| `dispatch` | Go | CLI: validate, submit, wait, logs, downloads, sweeps, workers |
+| `dispatch-server` | Go | HTTP API, worker gRPC service, scheduler, lease reaper, retention |
+| `dispatch-worker` | Rust | Registers a host, pulls work, runs Docker, uploads outputs, journals every step |
+| PostgreSQL | | Source of truth for jobs, attempts, reservations and leases |
+| S3-compatible storage | | Datasets, outputs and logs, referenced by exact object version |
+
+Workers pull work; the server never pushes. An assignment reserves CPU, memory,
+scratch and specific GPU devices in one transaction and grants a time-bounded
+lease. The worker renews it while the container runs and stops the container if
+it cannot. More in the [specification](docs/spec.md) and [design notes](docs/README.md#design-notes).
+
+Repository layout: `cmd/` binaries, `internal/` Go packages, `rust/` worker and
+protocol crates, `proto/` the worker wire contract, `migrations/` schema,
+`schema/` published JSON Schemas, `examples/` runnable jobs, `scripts/` test and
+release tooling, `docs/` [documentation](docs/README.md).
+
+## Tests
+
+```sh
+make test lint smoke      # unit tests, Go/Rust lint, binary smoke checks (~1 min)
+make integration          # Docker-backed integration suites, serial (~14 min on 32 vCPUs)
+make integration-parallel # the same, sharded with isolated fixtures
+make generate-check       # generated Go/Rust protocol bindings are current
+make bench                # control-plane benchmark, see docs/verification/benchmarks.md
+```
+
+CI runs the integration suites as parallel shards; see
+[.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 ## License
 
-Copyright 2026 Ayan Goel. Licensed under [Apache 2.0](LICENSE).
-Third-party dependencies and datasets retain their own licenses; the digits
-example exports its dataset attribution and CC BY 4.0 notice in `source.json`.
+Copyright 2026 Ayan Goel. Licensed under [Apache 2.0](LICENSE). The digits example
+exports its dataset attribution and CC BY 4.0 notice in `source.json`.

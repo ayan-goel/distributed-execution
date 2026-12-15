@@ -76,7 +76,7 @@ func newIndependentSweepDaemonFixtureWithResolver(t *testing.T, resolver api.Ima
 	t.Helper()
 	path := os.Getenv("DISPATCH_TEST_WORKER_VMS")
 	if path == "" {
-		t.Skip("requires two dedicated Linux VMs; see docs/independent-workers.md")
+		t.Skip("requires two dedicated Linux VMs; see docs/verification/independent-workers.md")
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
