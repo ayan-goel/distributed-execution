@@ -1,6 +1,7 @@
 //! Docker operations bound to an immutable attempt; the supervisor owns journaling and leases.
 use crate::{
     execution::ExecutionSpec,
+    gpu::GpuIsolation,
     lease::AuthorityWindow,
     log_capture::{LogQueue, QUEUE_CHUNKS},
     log_live::{collect_capture_shared, new_shared, LiveLogError, RunningCapture},
@@ -320,6 +321,7 @@ pub struct DockerRuntime {
     docker: Docker,
     start_gate: tokio::sync::Mutex<()>,
     capture_logs: bool,
+    gpu_isolation: GpuIsolation,
 }
 impl DockerRuntime {
     pub async fn check_quota_support(&self) -> Result<(), RuntimeError> {
@@ -398,7 +400,31 @@ impl DockerRuntime {
             docker,
             start_gate: tokio::sync::Mutex::new(()),
             capture_logs: false,
+            gpu_isolation: GpuIsolation::Nvidia,
         })
+    }
+
+    pub fn set_gpu_isolation(&mut self, isolation: GpuIsolation) {
+        self.gpu_isolation = isolation;
+    }
+
+    /// GPU hosts must expose the NVIDIA runtime before registering devices;
+    /// otherwise every GPU assignment would fail at container creation.
+    /// Source: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html
+    pub async fn check_gpu_support(&self) -> Result<(), RuntimeError> {
+        if self.gpu_isolation == GpuIsolation::DevelopmentEnv {
+            return Ok(());
+        }
+        let info = bounded(RPC_TIMEOUT, self.docker.info()).await?;
+        if info
+            .runtimes
+            .as_ref()
+            .is_some_and(|runtimes| runtimes.contains_key("nvidia"))
+        {
+            Ok(())
+        } else {
+            Err(RuntimeError::Unsupported)
+        }
     }
 
     async fn checked(
@@ -513,7 +539,7 @@ impl Runtime for DockerRuntime {
             }
             self.check_quota_support().await?;
         }
-        let expected = config::build(identity, spec, workspace)?;
+        let expected = config::build(identity, spec, workspace, self.gpu_isolation)?;
         let name = format!("dispatch-{}", identity.attempt_id);
         let image = bounded(
             remaining(authority)?,

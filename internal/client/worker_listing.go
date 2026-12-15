@@ -22,6 +22,32 @@ type WorkerCapacity struct {
 	MemoryMiB  int64 `json:"memoryMiB"`
 	ScratchMiB int64 `json:"scratchMiB"`
 	Slots      int64 `json:"slots"`
+	GPUs       int64 `json:"gpus,omitempty"`
+}
+
+type WorkerGPU struct {
+	UUID              string `json:"uuid"`
+	Index             int    `json:"index"`
+	Model             string `json:"model"`
+	MemoryMiB         int64  `json:"memoryMiB"`
+	ComputeCapability int64  `json:"computeCapability"`
+	Reserved          bool   `json:"reserved"`
+}
+
+// withOptionalKeys adds decoder destinations only for keys the server sent.
+// GPU fields are omitted for CPU-only hosts, and the strict decoder otherwise
+// requires every listed key to be present exactly once.
+func withOptionalKeys(raw []byte, fields map[string]any, optional map[string]any) map[string]any {
+	var present map[string]json.RawMessage
+	if json.Unmarshal(raw, &present) != nil {
+		return fields
+	}
+	for key, destination := range optional {
+		if _, ok := present[key]; ok {
+			fields[key] = destination
+		}
+	}
+	return fields
 }
 
 type WorkerSummary struct {
@@ -37,6 +63,7 @@ type WorkerSummary struct {
 	Capacity               WorkerCapacity    `json:"capacity"`
 	Reserved               WorkerCapacity    `json:"reserved"`
 	Available              WorkerCapacity    `json:"available"`
+	GPUDevices             []WorkerGPU       `json:"gpuDevices,omitempty"`
 }
 
 type WorkerPage struct {
@@ -65,8 +92,9 @@ func (c *Client) ListWorkers(ctx context.Context, options WorkerListOptions) (Wo
 
 func decodeWorkerCapacity(raw []byte) (WorkerCapacity, error) {
 	var capacity WorkerCapacity
-	err := requiredDiagnosticObject(raw, map[string]any{"cpuMillis": &capacity.CPUMillis, "memoryMiB": &capacity.MemoryMiB, "scratchMiB": &capacity.ScratchMiB, "slots": &capacity.Slots})
-	if err != nil || capacity.CPUMillis < 0 || capacity.MemoryMiB < 0 || capacity.ScratchMiB < 0 || capacity.Slots < 0 {
+	fields := withOptionalKeys(raw, map[string]any{"cpuMillis": &capacity.CPUMillis, "memoryMiB": &capacity.MemoryMiB, "scratchMiB": &capacity.ScratchMiB, "slots": &capacity.Slots}, map[string]any{"gpus": &capacity.GPUs})
+	err := requiredDiagnosticObject(raw, fields)
+	if err != nil || capacity.CPUMillis < 0 || capacity.MemoryMiB < 0 || capacity.ScratchMiB < 0 || capacity.Slots < 0 || capacity.GPUs < 0 || capacity.GPUs > 64 {
 		return WorkerCapacity{}, errors.New("invalid worker capacity")
 	}
 	return capacity, nil
@@ -87,12 +115,12 @@ func decodeWorkerPage(body []byte, options WorkerListOptions) (WorkerPage, error
 	for i, raw := range rows {
 		worker := &page.Workers[i]
 		var labels, capacity, reserved, available json.RawMessage
-		if requiredNullableDiagnosticObject(raw, map[string]any{
+		if requiredNullableDiagnosticObject(raw, withOptionalKeys(raw, map[string]any{
 			"id": &worker.ID, "name": &worker.Name, "state": &worker.State, "labels": &labels,
 			"drainRequested": &worker.DrainRequested, "runtimeHealthy": &worker.RuntimeHealthy,
 			"reconciliationComplete": &worker.ReconciliationComplete, "diskPressure": &worker.DiskPressure,
 			"lastHeartbeatAt": &worker.LastHeartbeatAt, "capacity": &capacity, "reserved": &reserved, "available": &available,
-		}, "lastHeartbeatAt") != nil || !downloadUUID(worker.ID) || !artifactName.MatchString(worker.Name) || !validWorkerState(worker.State) || i > 0 && worker.ID <= page.Workers[i-1].ID {
+		}, map[string]any{"gpuDevices": &worker.GPUDevices}), "lastHeartbeatAt") != nil || !downloadUUID(worker.ID) || !artifactName.MatchString(worker.Name) || !validWorkerState(worker.State) || i > 0 && worker.ID <= page.Workers[i-1].ID {
 			return WorkerPage{}, invalid
 		}
 		if worker.LastHeartbeatAt != nil {
@@ -136,7 +164,22 @@ func decodeWorkerPage(body []byte, options WorkerListOptions) (WorkerPage, error
 		}
 		// Reservations may exceed reduced claims. Reject inconsistent free values
 		// without discarding that evidence or inferring current schedulability.
-		if worker.Available != (WorkerCapacity{CPUMillis: max(0, c.CPUMillis-r.CPUMillis), MemoryMiB: max(0, c.MemoryMiB-r.MemoryMiB), ScratchMiB: max(0, c.ScratchMiB-r.ScratchMiB), Slots: max(0, c.Slots-r.Slots)}) {
+		if worker.Available != (WorkerCapacity{CPUMillis: max(0, c.CPUMillis-r.CPUMillis), MemoryMiB: max(0, c.MemoryMiB-r.MemoryMiB), ScratchMiB: max(0, c.ScratchMiB-r.ScratchMiB), Slots: max(0, c.Slots-r.Slots), GPUs: c.GPUs - r.GPUs}) {
+			return WorkerPage{}, invalid
+		}
+		// Device counts are derived from the listed devices; a mismatch means a
+		// corrupted or inconsistent response rather than a reportable state.
+		var devices, held int64
+		for _, d := range worker.GPUDevices {
+			if d.UUID == "" || len(d.UUID) > 72 || d.Model == "" || len(d.Model) > 128 || d.MemoryMiB < 1 {
+				return WorkerPage{}, invalid
+			}
+			devices++
+			if d.Reserved {
+				held++
+			}
+		}
+		if devices != c.GPUs || held != r.GPUs || r.GPUs > c.GPUs {
 			return WorkerPage{}, invalid
 		}
 	}

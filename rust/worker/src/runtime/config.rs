@@ -4,6 +4,7 @@ pub(super) fn build(
     identity: &AttemptAuthority,
     execution: &ExecutionSpec,
     workspace: &PreparedWorkspace,
+    isolation: GpuIsolation,
 ) -> Result<ContainerCreateBody, RuntimeError> {
     if identity.generation == 0
         || identity.generation > i64::MAX as u64
@@ -50,6 +51,19 @@ pub(super) fn build(
         format!("DISPATCH_SESSION_ID={}", identity.session_id),
         format!("DISPATCH_GENERATION={}", identity.generation),
     ]);
+    env.extend(crate::gpu::visibility_env(execution.gpu_devices()));
+    // Only the NVIDIA driver path requests devices from Docker. Development
+    // isolation sets visibility variables alone so hardware-free hosts can run
+    // the assignment path; the strict agent profile refuses that mode.
+    let device_requests = match (execution.gpu_devices().is_empty(), isolation) {
+        (true, _) | (false, GpuIsolation::DevelopmentEnv) => None,
+        (false, GpuIsolation::Nvidia) => Some(vec![DeviceRequest {
+            driver: Some("nvidia".into()),
+            device_ids: Some(execution.gpu_devices().to_vec()),
+            capabilities: Some(vec![vec!["gpu".into()]]),
+            ..Default::default()
+        }]),
+    };
     let mut mounts: Vec<_> = ["inputs", "outputs", "scratch"]
         .iter()
         .map(|name| Mount {
@@ -121,6 +135,7 @@ pub(super) fn build(
                 maximum_retry_count: Some(0),
             }),
             mounts: Some(mounts),
+            device_requests,
             tmpfs: Some(HashMap::from([(
                 "/tmp".into(),
                 format!("rw,nosuid,nodev,noexec,size={temporary},mode=1777"),
@@ -192,7 +207,7 @@ pub(super) fn verify(
         || h.volumes_from.as_ref().is_some_and(|v| !v.is_empty())
         || h.cap_add.as_ref().is_some_and(|v| !v.is_empty())
         || h.devices.as_ref().is_some_and(|v| !v.is_empty())
-        || h.device_requests.as_ref().is_some_and(|v| !v.is_empty())
+        || !same_device_requests(h.device_requests.as_deref(), e.device_requests.as_deref())
         || h.pid_mode.as_deref().is_some_and(|v| !v.is_empty())
         // A host override disables the daemon remapping required by strict
         // quotas; only Docker's default namespace policy is allowed.
@@ -218,6 +233,24 @@ pub(super) fn verify(
         return Err(RuntimeError::Identity);
     }
     Ok(())
+}
+
+/// Compares the fields this agent sets. Docker echoes defaults (count, empty
+/// options) on inspect, so a structural equality check would reject our own
+/// container; any extra device, driver or capability is still a mismatch.
+fn same_device_requests(
+    actual: Option<&[DeviceRequest]>,
+    expected: Option<&[DeviceRequest]>,
+) -> bool {
+    let actual = actual.unwrap_or_default();
+    let expected = expected.unwrap_or_default();
+    actual.len() == expected.len()
+        && actual.iter().zip(expected).all(|(a, e)| {
+            a.driver == e.driver
+                && a.device_ids == e.device_ids
+                && a.capabilities == e.capabilities
+                && a.count.unwrap_or(0) == 0
+        })
 }
 
 pub(super) fn verify_identity(
@@ -323,10 +356,10 @@ mod input_tests {
             generation: 1,
         };
         let mut workspace = PreparedWorkspace::soft_development(&work).unwrap();
-        assert!(build(&identity, &execution, &workspace).is_err());
+        assert!(build(&identity, &execution, &workspace, GpuIsolation::Nvidia).is_err());
         assert!(workspace.bind_input("/inputs/data", &source).is_ok());
         assert!(work.join("inputs/data").is_dir());
-        let config = build(&identity, &execution, &workspace).unwrap();
+        let config = build(&identity, &execution, &workspace, GpuIsolation::Nvidia).unwrap();
         let image_id = format!("sha256:{}", "b".repeat(64));
         let mut actual = ContainerInspectResponse {
             image: Some(image_id.clone()),
@@ -356,6 +389,250 @@ mod input_tests {
         assert!(another.bind_input("/inputs/data", &alias).is_err());
         fs::remove_file(alias).unwrap();
         fs::set_permissions(&source, fs::Permissions::from_mode(0o700)).unwrap();
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod gpu_tests {
+    use super::*;
+    use crate::execution::SpecError;
+    use dispatch_protocol::v1::{Assignment, Resources};
+    use ring::digest::{digest, SHA256};
+    use std::{fs, os::unix::fs::DirBuilderExt};
+
+    const DEVICES: [&str; 2] = [
+        "GPU-11111111-2222-3333-4444-555555555555",
+        "GPU-66666666-7777-8888-9999-000000000000",
+    ];
+
+    fn assignment(gpu: Option<serde_json::Value>, devices: &[&str]) -> Assignment {
+        let image = format!("example.org/test@sha256:{}", "a".repeat(64));
+        let mut resources = serde_json::json!({"cpuMillis":1000,"memoryMiB":128,"scratchMiB":64});
+        if let Some(gpu) = gpu {
+            resources["gpu"] = gpu;
+        }
+        let raw = serde_json::to_vec(&serde_json::json!({
+            "apiVersion":"dispatch.dev/v1alpha1", "kind":"Job", "metadata":{"name":"test", "project":"research"},
+            "spec":{"image":image,"command":["true"],"resources":resources,
+            "placement":{},"network":"disabled",
+            "timeouts":{"startupSeconds":30,"executionSeconds":30,"finalizationSeconds":30},
+            "retry":{"maxAttempts":1,"initialBackoffSeconds":1,"maxBackoffSeconds":1},"terminationGraceSeconds":1}
+        }))
+        .unwrap();
+        Assignment {
+            image_digest: image,
+            argv: vec!["true".into()],
+            resources: Some(Resources {
+                cpu_millis: 1000,
+                memory_bytes: 128 << 20,
+                scratch_bytes: 64 << 20,
+            }),
+            spec_sha256: digest(&SHA256, &raw)
+                .as_ref()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect(),
+            canonical_job_spec_json: raw,
+            gpu_device_uuids: devices.iter().map(|d| d.to_string()).collect(),
+            ..Default::default()
+        }
+    }
+
+    fn workspace() -> (std::path::PathBuf, PreparedWorkspace) {
+        let root = std::env::temp_dir().join(format!(
+            "dispatch-runtime-gpu-{}",
+            crate::journal::new_uuid().unwrap()
+        ));
+        fs::DirBuilder::new().mode(0o700).create(&root).unwrap();
+        let root = root.canonicalize().unwrap();
+        for name in ["inputs", "outputs", "scratch"] {
+            fs::create_dir(root.join(name)).unwrap();
+        }
+        let workspace = PreparedWorkspace::soft_development(&root).unwrap();
+        (root, workspace)
+    }
+
+    fn identity() -> AttemptAuthority {
+        AttemptAuthority {
+            worker_id: "00000000-0000-0000-0000-000000000001".into(),
+            session_id: "00000000-0000-0000-0000-000000000002".into(),
+            job_id: "00000000-0000-0000-0000-000000000003".into(),
+            attempt_id: "00000000-0000-0000-0000-000000000004".into(),
+            generation: 1,
+        }
+    }
+
+    #[test]
+    fn assignment_device_list_must_match_the_request() {
+        let gpu = Some(serde_json::json!({"count":2,"models":["NVIDIA L4"]}));
+        assert!(ExecutionSpec::from_assignment(&assignment(gpu.clone(), &DEVICES)).is_ok());
+        for devices in [
+            &DEVICES[..1],
+            &[DEVICES[1], DEVICES[0]][..],
+            &[DEVICES[0], DEVICES[0]][..],
+            &[DEVICES[0], "not-a-gpu"][..],
+        ] {
+            assert_eq!(
+                ExecutionSpec::from_assignment(&assignment(gpu.clone(), devices)).unwrap_err(),
+                SpecError::WireMismatch,
+                "{devices:?}"
+            );
+        }
+        // A CPU job carrying devices, or an unbounded request, fails closed.
+        assert!(ExecutionSpec::from_assignment(&assignment(None, &DEVICES[..1])).is_err());
+        assert!(ExecutionSpec::from_assignment(&assignment(
+            Some(serde_json::json!({"count":17})),
+            &[]
+        ))
+        .is_err());
+        assert!(ExecutionSpec::from_assignment(&assignment(
+            Some(serde_json::json!({"count":1,"fraction":0.5})),
+            &DEVICES[..1]
+        ))
+        .is_err());
+    }
+
+    #[test]
+    fn jobs_cannot_set_device_visibility() {
+        for key in [
+            "NVIDIA_VISIBLE_DEVICES",
+            "NVIDIA_DRIVER_CAPABILITIES",
+            "CUDA_VISIBLE_DEVICES",
+        ] {
+            let mut wire = assignment(None, &[]);
+            let mut document: serde_json::Value =
+                serde_json::from_slice(&wire.canonical_job_spec_json).unwrap();
+            document["spec"]["env"] = serde_json::json!({ key: "all" });
+            wire.canonical_job_spec_json = serde_json::to_vec(&document).unwrap();
+            wire.spec_sha256 = digest(&SHA256, &wire.canonical_job_spec_json)
+                .as_ref()
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            assert_eq!(
+                ExecutionSpec::from_assignment(&wire).unwrap_err(),
+                SpecError::Document,
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn nvidia_isolation_requests_exactly_the_assigned_devices() {
+        let (root, workspace) = workspace();
+        let execution = ExecutionSpec::from_assignment(&assignment(
+            Some(serde_json::json!({"count":2})),
+            &DEVICES,
+        ))
+        .unwrap();
+        let config = build(&identity(), &execution, &workspace, GpuIsolation::Nvidia).unwrap();
+        let requests = config
+            .host_config
+            .as_ref()
+            .unwrap()
+            .device_requests
+            .clone()
+            .unwrap();
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].driver.as_deref(), Some("nvidia"));
+        assert_eq!(
+            requests[0].device_ids,
+            Some(DEVICES.map(String::from).to_vec())
+        );
+        assert_eq!(requests[0].count, None, "count would request any devices");
+        let env = config.env.clone().unwrap();
+        let list = DEVICES.join(",");
+        assert!(env.contains(&format!("CUDA_VISIBLE_DEVICES={list}")));
+        assert!(env.contains(&format!("NVIDIA_VISIBLE_DEVICES={list}")));
+        // Inspect echoes Docker's defaults; our own container still verifies,
+        // while an extra device or an "all devices" count is rejected.
+        let image_id = format!("sha256:{}", "b".repeat(64));
+        let mut actual = ContainerInspectResponse {
+            image: Some(image_id.clone()),
+            config: Some(serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap()),
+            host_config: config.host_config.clone(),
+            ..Default::default()
+        };
+        actual
+            .host_config
+            .as_mut()
+            .unwrap()
+            .device_requests
+            .as_mut()
+            .unwrap()[0]
+            .count = Some(0);
+        assert!(verify(&actual, &config, &image_id).is_ok());
+        let host = actual.host_config.as_mut().unwrap();
+        host.device_requests.as_mut().unwrap()[0].count = Some(-1);
+        assert_eq!(
+            verify(&actual, &config, &image_id),
+            Err(RuntimeError::Identity)
+        );
+        let host = actual.host_config.as_mut().unwrap();
+        host.device_requests.as_mut().unwrap()[0].count = Some(0);
+        host.device_requests.as_mut().unwrap()[0]
+            .device_ids
+            .as_mut()
+            .unwrap()
+            .push("GPU-99999999-9999-9999-9999-999999999999".into());
+        assert_eq!(
+            verify(&actual, &config, &image_id),
+            Err(RuntimeError::Identity)
+        );
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn cpu_and_development_attempts_request_no_devices() {
+        let (root, workspace) = workspace();
+        let cpu = ExecutionSpec::from_assignment(&assignment(None, &[])).unwrap();
+        let config = build(&identity(), &cpu, &workspace, GpuIsolation::Nvidia).unwrap();
+        assert!(config
+            .host_config
+            .as_ref()
+            .unwrap()
+            .device_requests
+            .is_none());
+        // CPU work on a GPU host must not inherit an image's NVIDIA_VISIBLE_DEVICES=all.
+        assert!(config
+            .env
+            .as_ref()
+            .unwrap()
+            .contains(&"NVIDIA_VISIBLE_DEVICES=void".to_string()));
+        let image_id = format!("sha256:{}", "b".repeat(64));
+        let mut actual = ContainerInspectResponse {
+            image: Some(image_id.clone()),
+            config: Some(serde_json::from_value(serde_json::to_value(&config).unwrap()).unwrap()),
+            host_config: config.host_config.clone(),
+            ..Default::default()
+        };
+        actual.host_config.as_mut().unwrap().device_requests = Some(vec![DeviceRequest {
+            driver: Some("nvidia".into()),
+            count: Some(-1),
+            ..Default::default()
+        }]);
+        assert_eq!(
+            verify(&actual, &config, &image_id),
+            Err(RuntimeError::Identity)
+        );
+        let gpu = ExecutionSpec::from_assignment(&assignment(
+            Some(serde_json::json!({"count":1})),
+            &DEVICES[..1],
+        ))
+        .unwrap();
+        let development =
+            build(&identity(), &gpu, &workspace, GpuIsolation::DevelopmentEnv).unwrap();
+        assert!(development
+            .host_config
+            .as_ref()
+            .unwrap()
+            .device_requests
+            .is_none());
+        assert!(development
+            .env
+            .unwrap()
+            .contains(&format!("CUDA_VISIBLE_DEVICES={}", DEVICES[0])));
         fs::remove_dir_all(root).unwrap();
     }
 }

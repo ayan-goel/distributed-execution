@@ -27,11 +27,13 @@ const effectivePrioritySQL = `LEAST(3, j.priority + LEAST(3,
 type AcquisitionRequest struct{ SessionID, RequestID string }
 type AcquisitionPolicy struct{ AllowSoftScratch bool }
 type WorkAssignment struct {
-	Authority                                 AttemptAuthority
-	Job                                       spec.Job
-	Inputs                                    []JobInputBinding
-	CanonicalSpec                             []byte
-	SpecHash                                  string
+	Authority     AttemptAuthority
+	Job           spec.Job
+	Inputs        []JobInputBinding
+	CanonicalSpec []byte
+	SpecHash      string
+	// Reserved device UUIDs, sorted; empty for CPU-only attempts.
+	GPUDeviceUUIDs                            []string
 	LeaseExpiresAt, PhaseDeadline, ServerTime time.Time
 }
 type AcquisitionResult struct {
@@ -49,6 +51,7 @@ type acquisitionWorker struct {
 	free                                     spec.Resources
 	slots                                    int64
 	labels, capabilities                     []byte
+	freeGPUs                                 []GPUDevice
 }
 
 func readAcquisitionWorker(ctx context.Context, tx pgx.Tx, id WorkerIdentity, session string, lock bool) (w acquisitionWorker, err error) {
@@ -63,6 +66,9 @@ func readAcquisitionWorker(ctx context.Context, tx pgx.Tx, id WorkerIdentity, se
 	err = tx.QueryRow(ctx, query, id.WorkerID, session).Scan(&w.current, &w.session, &w.fenced, &w.heartbeat, &w.state, &w.healthy, &w.reconciled, &w.diskPressure, &w.drain, &w.free.CPUMillis, &w.free.MemoryMiB, &w.free.ScratchMiB, &w.slots, &w.labels, &w.capabilities)
 	if err == nil && (w.current == nil || w.session == nil || *w.current != session || w.fenced != nil) {
 		err = ErrFenced
+	}
+	if err == nil {
+		w.freeGPUs, err = freeWorkerGPUs(ctx, tx, id.WorkerID)
 	}
 	return
 }
@@ -179,6 +185,7 @@ func AcquireWork(ctx context.Context, pool *pgxpool.Pool, identity WorkerIdentit
 	if err != nil {
 		return AcquisitionResult{}, err
 	}
+	var gpus []string
 	if jobID != "" {
 		var cpuQuota, memoryQuota, slotQuota int64
 		var enabled bool
@@ -191,6 +198,15 @@ func AcquireWork(ctx context.Context, pool *pgxpool.Pool, identity WorkerIdentit
 		}
 		if !enabled || job.Spec.Resources.CPUMillis > cpuQuota-usedCPU || job.Spec.Resources.MemoryMiB > memoryQuota-usedMemory || usedSlots >= slotQuota {
 			reason = "PROJECT_QUOTA"
+		}
+		if need := job.Spec.Resources.GPUCount(); need > 0 {
+			headroom, err := projectGPUHeadroom(ctx, tx, projectID)
+			if err != nil {
+				return AcquisitionResult{}, err
+			}
+			if need > headroom {
+				reason = "PROJECT_QUOTA"
+			}
 		}
 		if sweepID != nil {
 			var maxConcurrent, active int64
@@ -208,6 +224,14 @@ func AcquireWork(ctx context.Context, pool *pgxpool.Pool, identity WorkerIdentit
 		}
 		if job.Spec.Resources.CPUMillis > w.free.CPUMillis || job.Spec.Resources.MemoryMiB > w.free.MemoryMiB || job.Spec.Resources.ScratchMiB > w.free.ScratchMiB || w.slots < 1 {
 			reason = "NO_RESOURCE_FIT"
+		}
+		// Recompute device choice from the locked inventory. The ranking query ran
+		// before the worker lock, so its free-device view may already be stale.
+		if job.Spec.Resources.GPUCount() > 0 {
+			gpus = chooseGPUs(job.Spec.Resources.GPU, w.freeGPUs)
+			if gpus == nil {
+				reason = "NO_RESOURCE_FIT"
+			}
 		}
 		var labels map[string]string
 		if json.Unmarshal(w.labels, &labels) != nil {
@@ -264,6 +288,14 @@ func AcquireWork(ctx context.Context, pool *pgxpool.Pool, identity WorkerIdentit
 		if _, err = tx.Exec(ctx, "INSERT INTO reservations(attempt_id,worker_id,cpu_millis,memory_mib,scratch_mib) VALUES($1,$2,$3,$4,$5)", id, identity.WorkerID, resources.CPUMillis, resources.MemoryMiB, resources.ScratchMiB); err != nil {
 			return AcquisitionResult{}, err
 		}
+		// Devices commit with the reservation they belong to. A rollback leaves
+		// no device held, and the exclusivity trigger rejects a double grant.
+		for _, device := range gpus {
+			if _, err = tx.Exec(ctx, "INSERT INTO reservation_gpus(attempt_id,worker_id,gpu_uuid) VALUES($1,$2,$3)", id, identity.WorkerID, device); err != nil {
+				return AcquisitionResult{}, err
+			}
+		}
+		assignment.GPUDeviceUUIDs = gpus
 		var sequence int64
 		if err = tx.QueryRow(ctx, "UPDATE jobs SET state='ACTIVE',current_attempt_id=$2,attempt_counter=$3,event_sequence=event_sequence+1 WHERE id=$1 RETURNING event_sequence", jobID, id, counter+1).Scan(&sequence); err != nil {
 			return AcquisitionResult{}, err
@@ -343,6 +375,14 @@ func replayAssignment(ctx context.Context, tx pgx.Tx, identity WorkerIdentity, s
 	assignment.Inputs, err = loadJobInputs(ctx, tx, projectID, assignment.Authority.JobID, assignment.Job.Spec.Inputs)
 	if err != nil {
 		return AcquisitionResult{}, err
+	}
+	// Replay returns the committed devices, never a fresh choice, so a retried
+	// acquisition or recovery scan cannot move a running job to other GPUs.
+	if assignment.GPUDeviceUUIDs, err = attemptGPUs(ctx, tx, attemptID); err != nil {
+		return AcquisitionResult{}, err
+	}
+	if int64(len(assignment.GPUDeviceUUIDs)) != assignment.Job.Spec.Resources.GPUCount() {
+		return AcquisitionResult{}, ErrInvalid
 	}
 	return AcquisitionResult{Assignment: &assignment}, nil
 }

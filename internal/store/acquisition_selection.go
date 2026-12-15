@@ -26,11 +26,24 @@ type acquisitionSelection struct {
 
 func selectAcquisitionCandidate(ctx context.Context, tx pgx.Tx, workerID string, w acquisitionWorker, cursor *string) (selection acquisitionSelection, err error) {
 	var body []byte
+	// Encode an empty inventory as [] rather than null: jsonb_to_recordset
+	// rejects a JSON null, and CPU-only hosts must still rank CPU jobs.
+	free := w.freeGPUs
+	if free == nil {
+		free = []GPUDevice{}
+	}
+	freeGPUs, err := json.Marshal(free)
+	if err != nil {
+		return selection, err
+	}
 	// Winner eligibility and project rotation are unchanged. Disabled/backoff jobs
 	// enter only the diagnostic pool; observing them cannot make them assignable.
 	err = tx.QueryRow(ctx, `WITH queue_clock AS MATERIALIZED (SELECT clock_timestamp() AS now), usage AS (
         SELECT j.project_id,sum(r.cpu_millis) cpu,sum(r.memory_mib) memory,count(*) slots
         FROM attempts a JOIN jobs j ON j.id=a.job_id JOIN reservations r ON r.attempt_id=a.id
+        WHERE a.state IN ('ASSIGNED','STARTING','RUNNING','FINALIZING') GROUP BY j.project_id
+    ), gpu_usage AS (
+        SELECT j.project_id,count(*) gpus FROM attempts a JOIN jobs j ON j.id=a.job_id JOIN reservation_gpus rg ON rg.attempt_id=a.id
         WHERE a.state IN ('ASSIGNED','STARTING','RUNNING','FINALIZING') GROUP BY j.project_id
     ), sweep_usage AS (
         SELECT j.sweep_id,count(*) slots FROM attempts a JOIN jobs j ON j.id=a.job_id
@@ -42,11 +55,20 @@ func selectAcquisitionCandidate(ctx context.Context, tx pgx.Tx, workerID string,
         WHEN j.next_eligible_at>queue_clock.now THEN 'RETRY_BACKOFF'
         WHEN NOT ($6::jsonb @> COALESCE(j.spec->'spec'->'placement'->'labels','{}'::jsonb)) THEN 'PLACEMENT_MISMATCH'
         WHEN j.cpu_millis>$2 OR j.memory_mib>$3 OR j.scratch_mib>$4 OR $5<1 THEN 'NO_RESOURCE_FIT'
+        WHEN gpu.need>0 AND gpu.need>(SELECT count(*) FROM jsonb_to_recordset($10::jsonb) AS d(model text,"memoryMiB" bigint,"computeCapability" bigint)
+            WHERE (gpu.request->'models' IS NULL OR gpu.request->'models' ? d.model)
+            AND d."memoryMiB">=COALESCE((gpu.request->>'minMemoryMiB')::bigint,0)
+            AND d."computeCapability">=COALESCE(split_part(gpu.request->>'minComputeCapability','.',1)::bigint*10
+                +split_part(gpu.request->>'minComputeCapability','.',2)::bigint,0)) THEN 'NO_RESOURCE_FIT'
         WHEN j.cpu_millis>p.cpu_quota-COALESCE(u.cpu,0) OR j.memory_mib>p.memory_quota_mib-COALESCE(u.memory,0) OR COALESCE(u.slots,0)>=p.concurrency_quota THEN 'PROJECT_QUOTA'
+        WHEN gpu.need>COALESCE(gq.gpu_quota,0)-COALESCE(gu.gpus,0) THEN 'PROJECT_QUOTA'
         WHEN s.id IS NOT NULL AND COALESCE(su.slots,0)>=s.max_concurrent THEN 'SWEEP_CONCURRENCY'
         ELSE '' END reason
         FROM jobs j JOIN projects p ON p.id=j.project_id JOIN worker_projects wp ON wp.project_id=p.id AND wp.worker_id=$1
         LEFT JOIN usage u ON u.project_id=p.id LEFT JOIN sweeps s ON s.id=j.sweep_id
+        LEFT JOIN gpu_usage gu ON gu.project_id=p.id LEFT JOIN project_gpu_quotas gq ON gq.project_id=p.id
+        CROSS JOIN LATERAL (SELECT j.spec->'spec'->'resources'->'gpu' AS request,
+            COALESCE((j.spec->'spec'->'resources'->'gpu'->>'count')::bigint,0) AS need) gpu
         LEFT JOIN sweep_usage su ON su.sweep_id=j.sweep_id CROSS JOIN queue_clock
         WHERE j.state IN ('QUEUED','RETRY_WAIT') AND NOT j.cancel_requested
     ), selected AS (
@@ -61,7 +83,7 @@ func selectAcquisitionCandidate(ctx context.Context, tx pgx.Tx, workerID string,
     ) SELECT COALESCE(selected.id::text,''),COALESCE(selected.reason,'QUEUE_EMPTY'),queue_clock.now,
         COALESCE((SELECT jsonb_agg(jsonb_build_object('jobId',id,'reason',reason) ORDER BY id) FROM sampled),'[]'::jsonb)
         FROM queue_clock LEFT JOIN selected ON true`, workerID, w.free.CPUMillis, w.free.MemoryMiB, w.free.ScratchMiB, w.slots, w.labels, cursor,
-		int64(queueBlockerResampleAfter/time.Second), queueBlockerSampleLimit).Scan(&selection.jobID, &selection.reason, &selection.observedAt, &body)
+		int64(queueBlockerResampleAfter/time.Second), queueBlockerSampleLimit, freeGPUs).Scan(&selection.jobID, &selection.reason, &selection.observedAt, &body)
 	if err == nil {
 		err = json.Unmarshal(body, &selection.blockers)
 	}

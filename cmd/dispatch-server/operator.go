@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -16,7 +17,7 @@ func operator(ctx context.Context, args []string, out io.Writer) error {
 	command := strings.Join(args[:min(2, len(args))], " ")
 	var project, role, id string
 	var cpu, memory int64
-	var concurrency int
+	var concurrency, gpus int
 	f := flags(command)
 	switch command {
 	case "migrate":
@@ -28,6 +29,10 @@ func operator(ctx context.Context, args []string, out io.Writer) error {
 		f.Int64Var(&cpu, "cpu-millis", 4000, "CPU quota")
 		f.Int64Var(&memory, "memory-mib", 8192, "memory quota")
 		f.IntVar(&concurrency, "concurrency", 4, "active attempt quota")
+		f.IntVar(&gpus, "gpus", 0, "whole-GPU quota (0 grants no GPU access)")
+	case "project gpu-quota":
+		f.StringVar(&project, "name", "", "project name")
+		f.IntVar(&gpus, "gpus", 0, "whole-GPU quota; 0 removes GPU access")
 	case "token create":
 		f.StringVar(&project, "project", "", "project name")
 		f.StringVar(&role, "role", "submit", "read, submit, or operator")
@@ -59,7 +64,7 @@ func operator(ctx context.Context, args []string, out io.Writer) error {
 	case "migrate":
 		return store.Migrate(ctx, pool)
 	case "project create":
-		if cpu <= 0 || cpu > 1_024_000 || memory <= 0 || memory > 16_777_216 || concurrency < 1 || concurrency > 1000 {
+		if cpu <= 0 || cpu > 1_024_000 || memory <= 0 || memory > 16_777_216 || concurrency < 1 || concurrency > 1000 || gpus < 0 || gpus > 4096 {
 			return errors.New("project quota out of range")
 		}
 		// INVARIANT: provisioning and its audit row commit in one statement.
@@ -71,7 +76,23 @@ func operator(ctx context.Context, args []string, out io.Writer) error {
 			SELECT id,'PROJECT_CREATED' FROM created RETURNING project_id::text`, project, cpu, memory, concurrency).Scan(&id); err != nil {
 			return errors.New("project creation failed (check name uniqueness and schema)")
 		}
-		return json.NewEncoder(out).Encode(map[string]string{"id": id, "name": project})
+		// A GPU grant is a separate audited write. If it fails, the project exists
+		// as CPU-only and the operator can retry with "project gpu-quota".
+		if gpus > 0 {
+			if err := store.SetProjectGPUQuota(ctx, pool, project, gpus); err != nil {
+				return errors.New("project created without GPU quota; retry with project gpu-quota")
+			}
+		}
+		created := map[string]string{"id": id, "name": project}
+		if gpus > 0 {
+			created["gpuQuota"] = strconv.Itoa(gpus)
+		}
+		return json.NewEncoder(out).Encode(created)
+	case "project gpu-quota":
+		if err := store.SetProjectGPUQuota(ctx, pool, project, gpus); err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(map[string]any{"name": project, "gpuQuota": gpus})
 	case "token create":
 		token, id, err := store.IssueToken(ctx, pool, project, store.Role(role))
 		if err != nil {

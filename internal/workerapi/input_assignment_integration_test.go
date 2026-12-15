@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"net/url"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -55,7 +56,7 @@ func TestInputAssignmentSignsTheSameVersionAfterAnUncertainReply(t *testing.T) {
 		t.Fatal(err)
 	}
 	job.Spec.Image = "registry.example.org/eval@sha256:" + strings.Repeat("c", 64)
-	job.Spec.Placement.Labels["architecture"] = "arm64"
+	job.Spec.Placement.Labels["architecture"] = runtime.GOARCH
 	job.Spec.Inputs = []spec.Input{{Dataset: "registered", MountPath: "/inputs/data"}}
 	_, requestHash, err := job.Canonical()
 	if err != nil {
@@ -67,7 +68,7 @@ func TestInputAssignmentSignsTheSameVersionAfterAnUncertainReply(t *testing.T) {
 	}
 	provision := store.WorkerProvision{Name: "input-rpc-host", CertificateSHA256: sha256.Sum256([]byte("input fixture certificate")),
 		Resources: spec.Resources{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384}, Slots: 2,
-		Labels: map[string]string{"os": "linux", "architecture": "arm64"}, Projects: []string{"research"}}
+		Labels: map[string]string{"os": "linux", "architecture": runtime.GOARCH}, Projects: []string{"research"}}
 	identity, err := store.ProvisionWorker(ctx, pool, provision)
 	if err != nil {
 		t.Fatal(err)

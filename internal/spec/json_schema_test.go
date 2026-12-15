@@ -100,6 +100,13 @@ func TestPublishedJobSchemaMatchesStructuralContract(t *testing.T) {
 		"host output":           func(j *Job) { j.Spec.Outputs[0].Path = "/etc/passwd" },
 		"output overflow":       func(j *Job) { j.Spec.Outputs[0].MaxBytes = 1<<40 + 1 },
 		"host network":          func(j *Job) { j.Spec.Network = "host" },
+		"zero gpus":             func(j *Job) { j.Spec.Resources.GPU = &GPURequest{} },
+		"nvidia env":            func(j *Job) { j.Spec.Env["NVIDIA_VISIBLE_DEVICES"] = "all" },
+		"cuda visibility env":   func(j *Job) { j.Spec.Env["CUDA_VISIBLE_DEVICES"] = "0" },
+		"gpu overflow":          func(j *Job) { j.Spec.Resources.GPU = &GPURequest{Count: 17} },
+		"gpu capability":        func(j *Job) { j.Spec.Resources.GPU = &GPURequest{Count: 1, MinComputeCapability: "8"} },
+		"gpu duplicate model":   func(j *Job) { j.Spec.Resources.GPU = &GPURequest{Count: 1, Models: []string{"NVIDIA L4", "NVIDIA L4"}} },
+		"gpu model control":     func(j *Job) { j.Spec.Resources.GPU = &GPURequest{Count: 1, Models: []string{"bad\nmodel"}} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, err := DecodeJob(bytes.NewReader(example(t)))

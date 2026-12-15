@@ -35,6 +35,9 @@ func testPool(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	// Match the server's fixed pool size. pgxpool otherwise defaults to
+	// max(4, NumCPU), so tests holding several snapshots starve on 4-vCPU CI hosts.
+	cfg.MaxConns = 16
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +71,7 @@ func TestConcurrentMigrationsAndDrift(t *testing.T) {
 		}
 	}
 	var count int
-	if err := pool.QueryRow(ctx, "SELECT count(*) FROM schema_migrations").Scan(&count); err != nil || count != 35 {
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM schema_migrations").Scan(&count); err != nil || count != 36 {
 		t.Fatalf("applied %d migrations: %v", count, err)
 	}
 	if _, err := pool.Exec(ctx, "UPDATE schema_migrations SET checksum=repeat('0',64)"); err != nil {

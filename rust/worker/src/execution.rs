@@ -8,6 +8,7 @@ use std::{collections::BTreeMap, fmt};
 pub struct ExecutionSpec {
     job: Job,
     sha256: String,
+    gpu_devices: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -73,7 +74,27 @@ impl ExecutionSpec {
         {
             return Err(SpecError::WireMismatch);
         }
-        Ok(Self { job, sha256: hash })
+        // The server reserves exactly `count` devices and sends them sorted. A
+        // different count or an unsorted/duplicate list means the assignment does
+        // not describe one committed reservation, so it must not launch.
+        let devices = &assignment.gpu_device_uuids;
+        let wanted = s.resources.gpu.as_ref().map_or(0, |g| g.count);
+        if devices.len() as u64 != wanted
+            || devices.windows(2).any(|pair| pair[0] >= pair[1])
+            || devices.iter().any(|d| !crate::gpu_uuid(d))
+        {
+            return Err(SpecError::WireMismatch);
+        }
+        Ok(Self {
+            job,
+            sha256: hash,
+            gpu_devices: devices.clone(),
+        })
+    }
+
+    /// Device UUIDs reserved for this attempt; empty for CPU-only work.
+    pub fn gpu_devices(&self) -> &[String] {
+        &self.gpu_devices
     }
 
     pub fn job(&self) -> &Job {
@@ -135,6 +156,22 @@ pub struct Resources {
     pub memory_mib: u64,
     #[serde(rename = "scratchMiB")]
     pub scratch_mib: u64,
+    #[serde(default)]
+    pub gpu: Option<GpuRequest>,
+}
+
+/// Mirrors the Go `spec.GPURequest`. Selectors were enforced by the server's
+/// placement; the worker re-validates bounds so a corrupted document fails closed.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GpuRequest {
+    pub count: u64,
+    #[serde(default)]
+    pub models: Vec<String>,
+    #[serde(default, rename = "minMemoryMiB")]
+    pub min_memory_mib: u64,
+    #[serde(default)]
+    pub min_compute_capability: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -221,6 +258,12 @@ impl Job {
             || !(s.retry.initial_backoff_seconds..=3600).contains(&s.retry.max_backoff_seconds)
             || s.outputs.len() > 64
             || s.inputs.len() > 64
+            || s.resources.gpu.as_ref().is_some_and(|g| {
+                !(1..=16).contains(&g.count)
+                    || g.models.len() > 16
+                    || g.min_memory_mib > 16_777_216
+                    || g.models.iter().any(|m| m.is_empty() || m.len() > 128)
+            })
         {
             return Err(SpecError::Document);
         }
@@ -269,6 +312,10 @@ fn identifier(value: &str, environment: bool) -> bool {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b == b'_')
             && !value.starts_with("DISPATCH_")
+            // The worker owns device visibility. A job-supplied value could make
+            // the NVIDIA runtime hook expose devices outside the reservation.
+            && !value.starts_with("NVIDIA_")
+            && value != "CUDA_VISIBLE_DEVICES"
     } else {
         first.is_ascii_alphanumeric()
             && value

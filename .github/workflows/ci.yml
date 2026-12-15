@@ -2,21 +2,46 @@ name: verify
 on: [push, pull_request]
 permissions:
   contents: read
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  # Match the integration fixtures' expectations on GitHub-hosted runners.
+  GO: go
 jobs:
   contracts:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - run: rustup toolchain install 1.88.0 --profile minimal --component rustfmt,clippy
-      - name: Install pinned protoc
-        run: |
-          curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v34.1/protoc-34.1-linux-x86_64.zip -o "$RUNNER_TEMP/protoc.zip"
-          echo "af27ea66cd26938fe48587804ca7d4817457a08350021a1c6e23a27ccc8c6904  $RUNNER_TEMP/protoc.zip" | sha256sum -c -
-          unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
-          echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup
       - run: make test lint smoke
       - run: make generate-check
-      - run: make integration
+
+  # Light integration suites and fixture checks that finish in a few minutes.
+  integration-light:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: cargo build -p dispatch-worker --bins --examples --locked
+      - run: sh scripts/test-runtime.sh
+      - run: sh scripts/test-schema.sh
+      - run: sh scripts/test-objectstore.sh
+      - run: sh scripts/test-backup.sh
+      - run: sh scripts/test-objectstore.sh sh scripts/test-store.sh go test -race -tags integration -timeout=20m -count=1 ./internal/admission ./internal/api ./internal/workerapi
+
+  # The store and server packages dominate wall time (about 10 and 12 minutes
+  # serially on 32 vCPUs). Each shard gets its own PostgreSQL and object store.
+  integration-shards:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [./internal/store, ./cmd/dispatch-server]
+        shard: [0, 1, 2, 3, 4, 5]
+    name: integration ${{ matrix.package }} ${{ matrix.shard }}/6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: cargo build -p dispatch-worker --bins --examples --locked
+      - run: sh scripts/test-shard.sh ${{ matrix.package }} ${{ matrix.shard }} 6

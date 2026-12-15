@@ -11,6 +11,7 @@ import (
 	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -26,6 +27,69 @@ type Resources struct {
 	CPUMillis  int64 `json:"cpuMillis"`
 	MemoryMiB  int64 `json:"memoryMiB"`
 	ScratchMiB int64 `json:"scratchMiB"`
+	// A nil request keeps CPU job canonical bytes, and therefore existing spec
+	// hashes and idempotency records, identical to documents without GPUs.
+	GPU *GPURequest `json:"gpu,omitempty"`
+}
+
+// GPURequest asks for whole NVIDIA devices on one worker. Every assigned device
+// must satisfy all selectors; fractional sharing and MIG slices are not offered.
+type GPURequest struct {
+	Count                int64    `json:"count"`
+	Models               []string `json:"models,omitempty"`
+	MinMemoryMiB         int64    `json:"minMemoryMiB,omitempty"`
+	MinComputeCapability string   `json:"minComputeCapability,omitempty"`
+}
+
+// MaxGPUsPerJob bounds one assignment to a single host's realistic device count.
+const MaxGPUsPerJob = 16
+
+var computeCapabilityPattern = regexp.MustCompile(`^([1-9][0-9]?)\.([0-9])$`)
+var gpuModelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 _.()/+-]{0,127}$`)
+
+// GPUCount returns the whole-device count; zero means a CPU-only job.
+func (r Resources) GPUCount() int64 {
+	if r.GPU == nil {
+		return 0
+	}
+	return r.GPU.Count
+}
+
+// ComputeCapabilityValue encodes "major.minor" as major*10+minor so SQL and the
+// worker compare capabilities as integers. Minor versions are single digits.
+func ComputeCapabilityValue(value string) (int64, bool) {
+	match := computeCapabilityPattern.FindStringSubmatch(value)
+	if match == nil {
+		return 0, false
+	}
+	// The pattern admits only one or two digits, so parsing cannot fail.
+	major, _ := strconv.ParseInt(match[1], 10, 64)
+	minor, _ := strconv.ParseInt(match[2], 10, 64)
+	return major*10 + minor, true
+}
+
+func (g *GPURequest) validate() error {
+	if g == nil {
+		return nil
+	}
+	// An explicit zero count is ambiguous with an omitted request and would give
+	// two canonical encodings for one CPU job, so it is rejected.
+	if !between(g.Count, 1, MaxGPUsPerJob) || len(g.Models) > 16 || !between(g.MinMemoryMiB, 0, 16_777_216) {
+		return fmt.Errorf("gpu requires a count of 1–%d and bounded selectors", MaxGPUsPerJob)
+	}
+	seen := map[string]bool{}
+	for _, model := range g.Models {
+		if !gpuModelPattern.MatchString(model) || seen[model] {
+			return fmt.Errorf("invalid or duplicate gpu model %q", model)
+		}
+		seen[model] = true
+	}
+	if g.MinComputeCapability != "" {
+		if _, ok := ComputeCapabilityValue(g.MinComputeCapability); !ok {
+			return fmt.Errorf("minComputeCapability must look like 8.0")
+		}
+	}
+	return nil
 }
 
 type Placement struct {
@@ -123,6 +187,9 @@ func (j Job) Validate() error {
 	if !between(s.Resources.CPUMillis, 1, 1_024_000) || !between(s.Resources.MemoryMiB, 1, 16_777_216) || !between(s.Resources.ScratchMiB, 1, 1_073_741_824) {
 		return fmt.Errorf("resources must be positive and within platform bounds")
 	}
+	if err := s.Resources.GPU.validate(); err != nil {
+		return err
+	}
 	if !between(s.Timeouts.StartupSeconds, 1, 3600) || !between(s.Timeouts.ExecutionSeconds, 1, 604800) || !between(s.Timeouts.FinalizationSeconds, 1, 3600) || !between(s.TerminationGraceSeconds, 0, 300) {
 		return fmt.Errorf("timeouts must be finite and within platform bounds")
 	}
@@ -174,7 +241,9 @@ func validateMap(m map[string]string, environment bool) error {
 	for k, v := range m {
 		valid := namePattern.MatchString(k)
 		if environment {
-			valid = envPattern.MatchString(k) && !strings.HasPrefix(k, "DISPATCH_")
+			// The worker owns device visibility: a job-supplied NVIDIA_* or
+			// CUDA_VISIBLE_DEVICES value could expose devices outside its reservation.
+			valid = envPattern.MatchString(k) && !strings.HasPrefix(k, "DISPATCH_") && !strings.HasPrefix(k, "NVIDIA_") && k != "CUDA_VISIBLE_DEVICES"
 		}
 		if !valid || len(v) > 8192 || strings.ContainsRune(v, 0) {
 			return fmt.Errorf("invalid map entry %q", k)
@@ -210,6 +279,14 @@ func (j Job) Canonical() ([]byte, string, error) {
 	// without changing argument, input, or user-specified parameter value order.
 	j.Spec.Retry.On = slices.Clone(j.Spec.Retry.On)
 	slices.Sort(j.Spec.Retry.On)
+	// Models are an unordered allow-list. Copy before sorting so callers keep
+	// their decoded document and two orderings share one execution identity.
+	if gpu := j.Spec.Resources.GPU; gpu != nil {
+		copied := *gpu
+		copied.Models = slices.Clone(gpu.Models)
+		slices.Sort(copied.Models)
+		j.Spec.Resources.GPU = &copied
+	}
 	b, err := json.Marshal(j)
 	if err != nil {
 		return nil, "", err

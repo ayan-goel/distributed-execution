@@ -16,6 +16,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -61,7 +62,7 @@ func uploadRPCFixtureWithStorage(t *testing.T, objects *objectstore.Store, outpu
 	pool := workerTestPool(t)
 	ca, roots := testCA(t)
 	cert := testLeaf(t, ca, x509.ExtKeyUsageClientAuth)
-	p := store.WorkerProvision{Name: "upload-host", CertificateSHA256: sha256.Sum256(cert.Certificate[0]), Resources: spec.Resources{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384}, Slots: 4, Projects: []string{"research"}, Labels: map[string]string{"os": "linux", "architecture": "arm64"}}
+	p := store.WorkerProvision{Name: "upload-host", CertificateSHA256: sha256.Sum256(cert.Certificate[0]), Resources: spec.Resources{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384}, Slots: 4, Projects: []string{"research"}, Labels: map[string]string{"os": "linux", "architecture": runtime.GOARCH}}
 	id, err := store.ProvisionWorker(ctx, pool, p)
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +84,7 @@ func uploadRPCFixtureWithStorage(t *testing.T, objects *objectstore.Store, outpu
 		t.Fatal(err)
 	}
 	job.Spec.Inputs = nil
-	job.Spec.Placement.Labels["architecture"] = "arm64"
+	job.Spec.Placement.Labels["architecture"] = runtime.GOARCH
 	job.Spec.Image = "registry.example.org/eval@sha256:" + strings.Repeat("a", 64)
 	limit := int64(1024)
 	if len(outputLimits) > 0 {

@@ -12,7 +12,9 @@ use crate::{
     supervisor::{AuthorityController, StopReason},
 };
 use dispatch_protocol::{
-    v1::{Decision, ExecutionInventory, HeartbeatRequest, RegisterWorkerRequest, Resources},
+    v1::{
+        Decision, ExecutionInventory, GpuDevice, HeartbeatRequest, RegisterWorkerRequest, Resources,
+    },
     VERSION,
 };
 use serde::Deserialize;
@@ -37,6 +39,8 @@ pub enum AgentError {
     File,
     Task,
     Metrics,
+    /// Configured GPU discovery failed; a GPU host never registers as CPU-only.
+    Gpu,
     Journal(JournalError),
     Control(ClientError),
     Runtime(RuntimeError),
@@ -52,6 +56,7 @@ impl fmt::Display for AgentError {
             Self::File => f.write_str("worker local state or credential file unavailable"),
             Self::Task => f.write_str("worker blocking task failed"),
             Self::Metrics => f.write_str("worker metrics listener unavailable"),
+            Self::Gpu => f.write_str("worker GPU discovery failed"),
             Self::Journal(e) => e.fmt(f),
             Self::Control(e) => e.fmt(f),
             Self::Runtime(e) => e.fmt(f),
@@ -134,6 +139,9 @@ pub struct AgentConfig {
     metrics_listen: Option<std::net::SocketAddr>,
     #[serde(deserialize_with = "crate::execution::unique_map")]
     labels: BTreeMap<String, String>,
+    /// Absent for CPU-only hosts; see `crate::gpu::GpuConfig`.
+    #[serde(default)]
+    gpus: Option<crate::gpu::GpuConfig>,
 }
 impl AgentConfig {
     pub fn load(path: &Path) -> Result<Self, AgentError> {
@@ -168,12 +176,41 @@ impl AgentConfig {
             .iter()
             .any(|p| !p.is_absolute())
             || !Path::new(&config.docker_socket).is_absolute()
+            || config.gpus.as_ref().is_some_and(|g| !g.validate())
         {
             return Err(AgentError::Configuration);
         }
         Ok(config)
     }
-    fn claims(&self, strict: bool) -> RegisterWorkerRequest {
+    /// Discovers devices once per incarnation. The result is journaled with the
+    /// registration claim, so a restart rediscovers rather than trusting old state.
+    fn discover_gpus(&self, strict: bool) -> Result<Vec<GpuDevice>, AgentError> {
+        let Some(gpus) = &self.gpus else {
+            return Ok(Vec::new());
+        };
+        // Defense in depth for callers that skip run_worker's earlier check.
+        if strict && gpus.isolation == crate::gpu::GpuIsolation::DevelopmentEnv {
+            return Err(AgentError::Configuration);
+        }
+        gpus.discover().map_err(|_| AgentError::Gpu)
+    }
+    fn claims(&self, strict: bool, gpus: Vec<GpuDevice>) -> RegisterWorkerRequest {
+        let mut capabilities: Vec<String> = [
+            "docker.v1",
+            "cpu.hard",
+            "memory.hard",
+            "pids.hard",
+            if strict {
+                "scratch.quota"
+            } else {
+                "scratch.soft"
+            },
+        ]
+        .map(str::to_string)
+        .to_vec();
+        if !gpus.is_empty() {
+            capabilities.push("gpu.nvidia".into());
+        }
         RegisterWorkerRequest {
             worker_id: self.worker_id.clone(),
             protocol_version: VERSION,
@@ -184,19 +221,8 @@ impl AgentConfig {
             }),
             execution_slots: self.execution_slots,
             labels: self.labels.clone().into_iter().collect(),
-            capabilities: [
-                "docker.v1",
-                "cpu.hard",
-                "memory.hard",
-                "pids.hard",
-                if strict {
-                    "scratch.quota"
-                } else {
-                    "scratch.soft"
-                },
-            ]
-            .map(str::to_string)
-            .to_vec(),
+            capabilities,
+            gpus,
             ..Default::default()
         }
     }
@@ -330,6 +356,16 @@ async fn run_worker(
     strict: bool,
     metrics: Option<WorkerMetrics>,
 ) -> Result<(), AgentError> {
+    // INVARIANT: production hosts never run GPU work without Docker device
+    // isolation. Refuse before touching state so the error is unambiguous.
+    if strict
+        && config
+            .gpus
+            .as_ref()
+            .is_some_and(|g| g.isolation == crate::gpu::GpuIsolation::DevelopmentEnv)
+    {
+        return Err(AgentError::Configuration);
+    }
     let prepared = config.clone();
     let (journal, saved, workspaces, ca, cert, key) = tokio::task::spawn_blocking(move || {
         let root = workspace(&prepared.workspace_root)?;
@@ -349,16 +385,33 @@ async fn run_worker(
         let workspaces = workspace::Workspaces::open(&root, &prepared.worker_id, strict)?;
         let mut journal =
             Journal::open(journal_root, &prepared.worker_id, JournalLimits::default())?;
-        let saved = journal.begin_incarnation(prepared.claims(strict))?;
+        let gpus = prepared.discover_gpus(strict)?;
+        let saved = journal.begin_incarnation(prepared.claims(strict, gpus))?;
         Ok::<_, AgentError>((journal, saved, workspaces, ca, cert, key))
     })
     .await
     .map_err(|_| AgentError::Task)??;
     let session_id = saved.registration().requested_session_id.clone();
     event("session_pending", &config.worker_id, &session_id);
-    let runtime = DockerRuntime::connect_with_logs(&config.docker_socket).await?;
+    let mut runtime = DockerRuntime::connect_with_logs(&config.docker_socket).await?;
     if strict {
         runtime.check_quota_support().await?;
+    }
+    let gpu_devices: Vec<String> = saved
+        .registration()
+        .gpus
+        .iter()
+        .map(|d| d.uuid.clone())
+        .collect();
+    if let Some(gpus) = &config.gpus {
+        runtime.set_gpu_isolation(gpus.isolation);
+        if !gpu_devices.is_empty() {
+            runtime.check_gpu_support().await?;
+        }
+        println!(
+            "{}",
+            serde_json::json!({"event":"gpus_discovered","worker_id":config.worker_id,"session_id":session_id,"gpus":gpu_devices})
+        );
     }
     runtime
         .check_capacity(
@@ -418,6 +471,7 @@ async fn run_worker(
                 runtime: &runtime,
                 journal: &journal,
                 metrics,
+                gpu_devices: &gpu_devices,
             },
             &mut acquisition_client,
             ready_rx,

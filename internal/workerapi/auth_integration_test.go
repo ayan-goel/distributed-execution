@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -56,6 +57,9 @@ func workerTestPool(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	// Match the server's fixed pool size. pgxpool otherwise defaults to
+	// max(4, NumCPU), so tests holding several snapshots starve on 4-vCPU CI hosts.
+	cfg.MaxConns = 16
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +89,7 @@ func TestMTLSWorkerIdentityAndLiveRevocation(t *testing.T) {
 	clientCert := testLeaf(t, ca, x509.ExtKeyUsageClientAuth)
 	provision := func(cert tls.Certificate) store.WorkerIdentity {
 		t.Helper()
-		identity, err := store.ProvisionWorker(ctx, pool, store.WorkerProvision{Name: "test-host", CertificateSHA256: sha256.Sum256(cert.Certificate[0]), Resources: spec.Resources{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384}, Slots: 4, Projects: []string{"research"}, Labels: map[string]string{"os": "linux", "architecture": "arm64"}})
+		identity, err := store.ProvisionWorker(ctx, pool, store.WorkerProvision{Name: "test-host", CertificateSHA256: sha256.Sum256(cert.Certificate[0]), Resources: spec.Resources{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384}, Slots: 4, Projects: []string{"research"}, Labels: map[string]string{"os": "linux", "architecture": runtime.GOARCH}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -188,7 +192,7 @@ func TestLongFinalizationsCannotExhaustControlCapacity(t *testing.T) {
 	pool := workerTestPool(t)
 	ca, roots := testCA(t)
 	cert := testLeaf(t, ca, x509.ExtKeyUsageClientAuth)
-	id, err := store.ProvisionWorker(ctx, pool, store.WorkerProvision{Name: "busy-host", CertificateSHA256: sha256.Sum256(cert.Certificate[0]), Resources: spec.Resources{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384}, Slots: 4, Projects: []string{"research"}, Labels: map[string]string{"os": "linux", "architecture": "arm64"}})
+	id, err := store.ProvisionWorker(ctx, pool, store.WorkerProvision{Name: "busy-host", CertificateSHA256: sha256.Sum256(cert.Certificate[0]), Resources: spec.Resources{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384}, Slots: 4, Projects: []string{"research"}, Labels: map[string]string{"os": "linux", "architecture": runtime.GOARCH}})
 	if err != nil {
 		t.Fatal(err)
 	}

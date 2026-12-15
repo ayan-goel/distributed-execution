@@ -1,0 +1,39 @@
+# One whole NVIDIA GPU with at least 16 GiB and compute capability 8.0 (Ampere
+# or newer). The worker exposes only the reserved device to the container.
+apiVersion: dispatch.dev/v1alpha1
+kind: Job
+metadata:
+  name: gpu-smoke
+  project: research
+spec:
+  image: nvidia/cuda:12.6.3-base-ubuntu24.04
+  command: [sh, -c]
+  args:
+    - |
+      nvidia-smi --query-gpu=uuid,name,memory.total --format=csv,noheader > /outputs/gpu.csv
+      echo "CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES" >> /outputs/gpu.csv
+      cat /outputs/gpu.csv
+  resources:
+    cpuMillis: 2000
+    memoryMiB: 4096
+    scratchMiB: 1024
+    gpu:
+      count: 1
+      minMemoryMiB: 16384
+      minComputeCapability: "8.0"
+  outputs:
+    - name: gpu
+      path: /outputs/gpu.csv
+      required: true
+      maxBytes: 4096
+  timeouts:
+    startupSeconds: 600
+    executionSeconds: 300
+    finalizationSeconds: 120
+  retry:
+    maxAttempts: 2
+    on: [WORKER_LOST, RUNTIME_UNAVAILABLE]
+    initialBackoffSeconds: 5
+    maxBackoffSeconds: 60
+  terminationGraceSeconds: 10
+  network: disabled

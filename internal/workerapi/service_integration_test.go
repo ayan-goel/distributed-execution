@@ -10,6 +10,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 	ca, roots := testCA(t)
 	serverCert := testLeaf(t, ca, x509.ExtKeyUsageServerAuth)
 	cert := testLeaf(t, ca, x509.ExtKeyUsageClientAuth)
-	policy := store.WorkerProvision{Name: "rpc-host", CertificateSHA256: sha256.Sum256(cert.Certificate[0]), Resources: spec.Resources{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384}, Slots: 4, Labels: map[string]string{"os": "linux", "architecture": "arm64"}, Projects: []string{"research"}}
+	policy := store.WorkerProvision{Name: "rpc-host", CertificateSHA256: sha256.Sum256(cert.Certificate[0]), Resources: spec.Resources{CPUMillis: 4000, MemoryMiB: 8192, ScratchMiB: 16384}, Slots: 4, Labels: map[string]string{"os": "linux", "architecture": runtime.GOARCH}, Projects: []string{"research"}}
 	id, err := store.ProvisionWorker(ctx, pool, policy)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +98,7 @@ func TestMTLSRegistrationHeartbeatRestartAndTakeover(t *testing.T) {
 		t.Fatal(err)
 	}
 	job.Spec.Inputs = nil
-	job.Spec.Placement.Labels["architecture"] = "arm64"
+	job.Spec.Placement.Labels["architecture"] = runtime.GOARCH
 	job.Spec.Image = "registry.example.org/eval@sha256:" + strings.Repeat("a", 64)
 	canonical, hash, err := job.Canonical()
 	if err != nil {
