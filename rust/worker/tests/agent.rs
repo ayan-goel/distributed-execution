@@ -126,7 +126,10 @@ async fn failed_worker_startup_closes_its_metrics_listener() {
         dispatch_worker::agent::run_development(config).await,
         Err(dispatch_worker::agent::AgentError::File)
     ));
-    assert!(tokio::net::TcpStream::connect(address).await.is_err());
+    // Rebind instead of connecting: a connect also succeeds when a parallel test
+    // in this binary happens to listen on the recycled ephemeral port, which made
+    // this check flaky on CI. A successful exclusive bind proves our listener closed.
+    assert!(tokio::net::TcpListener::bind(address).await.is_ok());
 }
 
 #[tokio::test]

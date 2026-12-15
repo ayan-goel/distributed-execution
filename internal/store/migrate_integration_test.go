@@ -35,6 +35,9 @@ func testPool(t *testing.T) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	// Match the server's fixed pool size. pgxpool otherwise defaults to
+	// max(4, NumCPU), so tests holding several snapshots starve on 4-vCPU CI hosts.
+	cfg.MaxConns = 16
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
