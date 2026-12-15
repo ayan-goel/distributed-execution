@@ -1,0 +1,16 @@
+{
+  "worker_id": "REPLACE-WITH-WORKER-UUID",
+  "server_url": "https://dispatch.example.org:8444",
+  "ca_cert": "/etc/dispatch/ca.pem",
+  "client_cert": "/etc/dispatch/worker.pem",
+  "client_key": "/etc/dispatch/worker-key.pem",
+  "journal_dir": "/var/lib/dispatch/state",
+  "workspace_root": "/srv/dispatch",
+  "docker_socket": "/run/docker.sock",
+  "cpu_millis": 30000,
+  "memory_mib": 122880,
+  "scratch_mib": 409600,
+  "execution_slots": 4,
+  "labels": {"os": "linux", "architecture": "amd64"},
+  "gpus": {"discovery": "nvidia-smi", "nvidia_smi": "/usr/bin/nvidia-smi"}
+}
