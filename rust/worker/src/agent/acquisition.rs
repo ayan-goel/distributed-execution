@@ -25,6 +25,8 @@ pub(super) struct ExecutionContext<'a> {
     pub runtime: &'a DockerRuntime,
     pub journal: &'a AsyncJournal,
     pub metrics: Option<WorkerMetrics>,
+    /// UUIDs this incarnation registered. Assignments may use only these.
+    pub gpu_devices: &'a [String],
 }
 
 struct InputServices<'a> {
@@ -178,6 +180,18 @@ async fn run_assignment(
             return Err(AgentError::Task);
         }
     };
+    // The server reserves only registered devices. Anything else indicates a
+    // protocol or inventory fault: fail as a retryable runtime error rather than
+    // hand Docker a device this host never offered.
+    if grant
+        .execution()
+        .gpu_devices()
+        .iter()
+        .any(|device| !context.gpu_devices.contains(device))
+    {
+        prepare_unlaunched_runtime_failure(context.journal, identity).await?;
+        return deliver_unlaunched_failure(context, client, identity, path).await;
+    }
     // Image preparation owns no container. Live authority preserves the original
     // startup deadline across renewals and cancels pulls before stale execution.
     match authority

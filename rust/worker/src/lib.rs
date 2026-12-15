@@ -19,6 +19,8 @@ pub mod execution;
 #[cfg(unix)]
 pub mod finalization;
 #[cfg(unix)]
+pub mod gpu;
+#[cfg(unix)]
 pub mod journal;
 #[cfg(unix)]
 pub mod launch;
@@ -49,3 +51,11 @@ pub mod supervisor;
 pub mod transfer;
 #[cfg(unix)]
 pub mod upload;
+
+/// Shape check shared by assignment parsing and GPU discovery.
+pub(crate) fn gpu_uuid(value: &str) -> bool {
+    value.len() <= 68
+        && value.strip_prefix("GPU-").is_some_and(|rest| {
+            rest.len() >= 8 && rest.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-')
+        })
+}

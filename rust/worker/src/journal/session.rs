@@ -156,15 +156,20 @@ fn validate(r: &RegisterWorkerRequest, worker: &str) -> Result<(), JournalError>
     {
         return Err(JournalError::Invalid);
     }
-    if r.capabilities.len() != 5 {
+    // GPU hosts add exactly one capability, and only together with a valid
+    // device inventory; the server applies the same rule at registration.
+    let expected = if r.gpus.is_empty() { 5 } else { 6 };
+    if r.capabilities.len() != expected {
         return Err(JournalError::Invalid);
     }
     let caps: HashSet<_> = r.capabilities.iter().map(String::as_str).collect();
-    if caps.len() != 5
+    if caps.len() != expected
         || !["docker.v1", "cpu.hard", "memory.hard", "pids.hard"]
             .iter()
             .all(|c| caps.contains(c))
         || caps.contains("scratch.soft") == caps.contains("scratch.quota")
+        || caps.contains("gpu.nvidia") == r.gpus.is_empty()
+        || crate::gpu::validate(&r.gpus).is_err()
     {
         return Err(JournalError::Invalid);
     }

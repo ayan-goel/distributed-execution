@@ -1293,3 +1293,69 @@ fn killed_owner_case(acknowledged: bool) {
         0
     );
 }
+
+#[test]
+fn gpu_registration_claims_require_capability_and_valid_inventory() {
+    use dispatch_protocol::v1::GpuDevice;
+    let device = GpuDevice {
+        uuid: "GPU-11111111-2222-3333-4444-555555555555".into(),
+        index: 0,
+        model: "NVIDIA L4".into(),
+        memory_bytes: 23034 << 20,
+        compute_capability: 89,
+    };
+    let with_gpu = |gpus: Vec<GpuDevice>, capability: bool| {
+        let mut claims = registration_claims();
+        claims.gpus = gpus;
+        if capability {
+            claims.capabilities.push("gpu.nvidia".into());
+        }
+        claims
+    };
+    // One fixture: a second PROCESS_GATE reader can deadlock behind a waiting
+    // writer. Invalid claims are rejected before any write, so they run first.
+    let f = Fixture::new();
+    let mut journal = f.open();
+    for (name, claims) in [
+        (
+            "devices without capability",
+            with_gpu(vec![device.clone()], false),
+        ),
+        ("capability without devices", with_gpu(Vec::new(), true)),
+        (
+            "fractional memory",
+            with_gpu(
+                vec![GpuDevice {
+                    memory_bytes: (23034 << 20) + 1,
+                    ..device.clone()
+                }],
+                true,
+            ),
+        ),
+        (
+            "duplicate device",
+            with_gpu(
+                vec![
+                    device.clone(),
+                    GpuDevice {
+                        index: 1,
+                        ..device.clone()
+                    },
+                ],
+                true,
+            ),
+        ),
+    ] {
+        assert!(
+            matches!(
+                journal.begin_incarnation(claims),
+                Err(JournalError::Invalid)
+            ),
+            "{name}"
+        );
+    }
+    let saved = journal
+        .begin_incarnation(with_gpu(vec![device.clone()], true))
+        .unwrap();
+    assert_eq!(saved.registration().gpus, vec![device]);
+}
