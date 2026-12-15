@@ -86,7 +86,7 @@ release tooling, `docs/` [documentation](docs/README.md).
 ```sh
 make test lint smoke      # unit tests, Go/Rust lint, binary smoke checks (~1 min)
 make integration          # Docker-backed integration suites, serial (~14 min on 32 vCPUs)
-make integration-parallel # the same, sharded with isolated fixtures
+make integration-parallel # the same, sharded with isolated fixtures (~5 min)
 make generate-check       # generated Go/Rust protocol bindings are current
 make bench                # control-plane benchmark, see docs/verification/benchmarks.md
 ```

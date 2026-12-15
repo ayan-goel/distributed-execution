@@ -41,7 +41,7 @@ integration:
 	sh scripts/test-objectstore.sh sh scripts/test-store.sh
 
 # Same coverage as `integration`, split into concurrent shards with isolated
-# fixtures. About 4 minutes on 32 vCPUs instead of 14 serially.
+# fixtures. About 5 minutes on 32 vCPUs instead of 14 serially.
 integration-parallel:
 	sh scripts/test-integration-parallel.sh
 
