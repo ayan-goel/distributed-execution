@@ -51,7 +51,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if len(args) == 0 {
-		return errors.New("usage: dispatch-server serve|migrate|project create|project retention get|project retention set|token create|token revoke|worker create|worker revoke|worker takeover")
+		return errors.New("usage: dispatch-server serve|migrate|project create|project gpu-quota|project retention get|project retention set|token create|token revoke|worker create|worker revoke|worker takeover")
 	}
 	if args[0] == "serve" {
 		c, err := parseServeConfig(args[1:])

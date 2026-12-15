@@ -30,6 +30,8 @@ type Registration struct {
 	Slots           int               `json:"slots"`
 	Labels          map[string]string `json:"labels"`
 	Capabilities    []string          `json:"capabilities"`
+	// Omitted when empty so CPU-only registrations keep their earlier hashes.
+	GPUs []GPUDevice `json:"gpus,omitempty"`
 }
 
 type Session struct {
@@ -51,21 +53,27 @@ func (r Registration) hash() (string, error) {
 	if err := validateWorkerConfiguration(r.Resources, r.Slots, r.Labels); err != nil {
 		return "", err
 	}
-	if len(r.Capabilities) < 5 || len(r.Capabilities) > 6 {
+	if err := validateGPUInventory(r.GPUs); err != nil {
+		return "", err
+	}
+	if len(r.Capabilities) < 5 || len(r.Capabilities) > 7 {
 		return "", ErrInvalid
 	}
 	caps := map[string]bool{}
 	for _, capability := range r.Capabilities {
-		if caps[capability] || !slices.Contains([]string{"docker.v1", "cpu.hard", "memory.hard", "pids.hard", "scratch.soft", "scratch.quota"}, capability) {
+		if caps[capability] || !slices.Contains([]string{"docker.v1", "cpu.hard", "memory.hard", "pids.hard", "scratch.soft", "scratch.quota", "gpu.nvidia"}, capability) {
 			return "", ErrInvalid
 		}
 		caps[capability] = true
 	}
-	if !caps["docker.v1"] || !caps["cpu.hard"] || !caps["memory.hard"] || !caps["pids.hard"] || caps["scratch.soft"] == caps["scratch.quota"] {
+	// INVARIANT: gpu.nvidia is claimed exactly when devices are reported. A
+	// capability without devices, or devices without the runtime, is rejected.
+	if !caps["docker.v1"] || !caps["cpu.hard"] || !caps["memory.hard"] || !caps["pids.hard"] || caps["scratch.soft"] == caps["scratch.quota"] || caps["gpu.nvidia"] != (len(r.GPUs) > 0) {
 		return "", ErrInvalid
 	}
 	r.Capabilities = slices.Clone(r.Capabilities)
 	slices.Sort(r.Capabilities)
+	r.GPUs = sortedGPUs(r.GPUs)
 	body, err := json.Marshal(r)
 	if err != nil {
 		return "", ErrInvalid
@@ -144,6 +152,15 @@ func RegisterSession(ctx context.Context, pool *pgxpool.Pool, identity WorkerIde
 	if r.Resources.CPUMillis > limit.CPUMillis || r.Resources.MemoryMiB > limit.MemoryMiB || r.Resources.ScratchMiB > limit.ScratchMiB || r.Slots > slots || !maps.Equal(r.Labels, labels) {
 		return Session{}, ErrInvalid
 	}
+	// Devices are operator-authorized like CPU and memory: a host may report
+	// fewer than its ceiling (a failed card) but never more.
+	gpuLimit, err := workerGPULimit(ctx, tx, identity.WorkerID)
+	if err != nil {
+		return Session{}, err
+	}
+	if len(r.GPUs) > gpuLimit {
+		return Session{}, ErrInvalid
+	}
 	var savedSession, savedHash string
 	err = tx.QueryRow(ctx, "SELECT session_id::text,request_hash FROM worker_registrations WHERE worker_id=$1 AND request_id=$2", identity.WorkerID, r.RequestID).Scan(&savedSession, &savedHash)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -198,6 +215,13 @@ func RegisterSession(ctx context.Context, pool *pgxpool.Pool, identity WorkerIde
 	}
 	if err = recordRegistration(ctx, tx, identity.WorkerID, r, hash); err != nil {
 		return Session{}, err
+	}
+	// Skip the write for hosts that never had devices so CPU-only registration
+	// touches exactly the rows it did before GPU support.
+	if len(r.GPUs) > 0 || gpuLimit > 0 {
+		if err = syncWorkerGPUs(ctx, tx, identity.WorkerID, r.GPUs); err != nil {
+			return Session{}, err
+		}
 	}
 	if _, err = tx.Exec(ctx, "INSERT INTO worker_audit_events(worker_id,credential_id,action) VALUES($1,$2,'SESSION_REGISTERED')", identity.WorkerID, identity.CredentialID); err != nil {
 		return Session{}, err

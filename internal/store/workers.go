@@ -29,12 +29,14 @@ type WorkerProvision struct {
 	Slots             int
 	Projects          []string
 	Labels            map[string]string
+	// Whole-device ceiling; zero provisions a CPU-only host.
+	GPULimit int
 }
 
 var workerName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
 
 func (p WorkerProvision) validate() error {
-	if !workerName.MatchString(p.Name) || p.CertificateSHA256 == ([32]byte{}) || len(p.Projects) < 1 || len(p.Projects) > 64 {
+	if !workerName.MatchString(p.Name) || p.CertificateSHA256 == ([32]byte{}) || len(p.Projects) < 1 || len(p.Projects) > 64 || p.GPULimit < 0 || p.GPULimit > MaxWorkerGPUs {
 		return ErrInvalid
 	}
 	seen := map[string]bool{}
@@ -120,6 +122,11 @@ func ProvisionWorker(ctx context.Context, pool *pgxpool.Pool, p WorkerProvision)
 	}
 	if _, err = tx.Exec(ctx, `INSERT INTO worker_authorizations(worker_id,cpu_limit,memory_limit_mib,scratch_limit_mib,slot_limit,labels) VALUES($1,$2,$3,$4,$5,$6)`, identity.WorkerID, p.Resources.CPUMillis, p.Resources.MemoryMiB, p.Resources.ScratchMiB, p.Slots, labels); err != nil {
 		return WorkerIdentity{}, err
+	}
+	if p.GPULimit > 0 {
+		if _, err = tx.Exec(ctx, "INSERT INTO worker_gpu_limits(worker_id,gpu_limit) VALUES($1,$2)", identity.WorkerID, p.GPULimit); err != nil {
+			return WorkerIdentity{}, err
+		}
 	}
 	if err = tx.QueryRow(ctx, "INSERT INTO worker_credentials(worker_id,certificate_sha256) VALUES($1,$2) RETURNING id::text", identity.WorkerID, p.CertificateSHA256[:]).Scan(&identity.CredentialID); err != nil {
 		return WorkerIdentity{}, err

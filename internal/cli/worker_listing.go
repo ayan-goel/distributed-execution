@@ -61,7 +61,11 @@ func listWorkers(ctx context.Context, args []string, getenv func(string) string,
 			name  string
 			value client.WorkerCapacity
 		}{{"capacity", worker.Capacity}, {"reserved", worker.Reserved}, {"available", worker.Available}} {
-			if _, err := fmt.Fprintf(out, "  %s cpuMillis=%d memoryMiB=%d scratchMiB=%d slots=%d\n", row.name, row.value.CPUMillis, row.value.MemoryMiB, row.value.ScratchMiB, row.value.Slots); err != nil {
+			gpus := ""
+			if worker.Capacity.GPUs > 0 {
+				gpus = fmt.Sprintf(" gpus=%d", row.value.GPUs)
+			}
+			if _, err := fmt.Fprintf(out, "  %s cpuMillis=%d memoryMiB=%d scratchMiB=%d slots=%d%s\n", row.name, row.value.CPUMillis, row.value.MemoryMiB, row.value.ScratchMiB, row.value.Slots, gpus); err != nil {
 				return err
 			}
 		}
@@ -71,6 +75,11 @@ func listWorkers(ctx context.Context, args []string, getenv func(string) string,
 		}
 		if _, err := fmt.Fprintf(out, "  labels=%s\n", labels); err != nil {
 			return err
+		}
+		for _, d := range worker.GPUDevices {
+			if _, err := fmt.Fprintf(out, "  gpu index=%d uuid=%s model=%q memoryMiB=%d computeCapability=%d.%d reserved=%t\n", d.Index, d.UUID, d.Model, d.MemoryMiB, d.ComputeCapability/10, d.ComputeCapability%10, d.Reserved); err != nil {
+				return err
+			}
 		}
 	}
 	if page.HasMore {

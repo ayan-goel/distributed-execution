@@ -566,6 +566,85 @@ func (x *Resources) GetScratchBytes() uint64 {
 	return 0
 }
 
+// One whole NVIDIA device. The UUID is the identity the server reserves and the
+// worker passes to Docker; indexes can change across reboots and are advisory.
+type GpuDevice struct {
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Uuid        string                 `protobuf:"bytes,1,opt,name=uuid,proto3" json:"uuid,omitempty"`
+	Index       uint32                 `protobuf:"varint,2,opt,name=index,proto3" json:"index,omitempty"`
+	Model       string                 `protobuf:"bytes,3,opt,name=model,proto3" json:"model,omitempty"`
+	MemoryBytes uint64                 `protobuf:"varint,4,opt,name=memory_bytes,json=memoryBytes,proto3" json:"memory_bytes,omitempty"`
+	// major*10+minor, for example 86 for compute capability 8.6.
+	ComputeCapability uint32 `protobuf:"varint,5,opt,name=compute_capability,json=computeCapability,proto3" json:"compute_capability,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
+}
+
+func (x *GpuDevice) Reset() {
+	*x = GpuDevice{}
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GpuDevice) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GpuDevice) ProtoMessage() {}
+
+func (x *GpuDevice) ProtoReflect() protoreflect.Message {
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GpuDevice.ProtoReflect.Descriptor instead.
+func (*GpuDevice) Descriptor() ([]byte, []int) {
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *GpuDevice) GetUuid() string {
+	if x != nil {
+		return x.Uuid
+	}
+	return ""
+}
+
+func (x *GpuDevice) GetIndex() uint32 {
+	if x != nil {
+		return x.Index
+	}
+	return 0
+}
+
+func (x *GpuDevice) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *GpuDevice) GetMemoryBytes() uint64 {
+	if x != nil {
+		return x.MemoryBytes
+	}
+	return 0
+}
+
+func (x *GpuDevice) GetComputeCapability() uint32 {
+	if x != nil {
+		return x.ComputeCapability
+	}
+	return 0
+}
+
 type MutationResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Decision      Decision               `protobuf:"varint,1,opt,name=decision,proto3,enum=dispatch.worker.v1.Decision" json:"decision,omitempty"`
@@ -576,7 +655,7 @@ type MutationResponse struct {
 
 func (x *MutationResponse) Reset() {
 	*x = MutationResponse{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[3]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -588,7 +667,7 @@ func (x *MutationResponse) String() string {
 func (*MutationResponse) ProtoMessage() {}
 
 func (x *MutationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[3]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -601,7 +680,7 @@ func (x *MutationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MutationResponse.ProtoReflect.Descriptor instead.
 func (*MutationResponse) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{3}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *MutationResponse) GetDecision() Decision {
@@ -628,13 +707,16 @@ type RegisterWorkerRequest struct {
 	ExecutionSlots     uint32                 `protobuf:"varint,6,opt,name=execution_slots,json=executionSlots,proto3" json:"execution_slots,omitempty"`
 	Labels             map[string]string      `protobuf:"bytes,7,rep,name=labels,proto3" json:"labels,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	Capabilities       []string               `protobuf:"bytes,8,rep,name=capabilities,proto3" json:"capabilities,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Empty for CPU-only workers. A non-empty inventory requires the gpu.nvidia
+	// capability and an operator-authorized GPU ceiling.
+	Gpus          []*GpuDevice `protobuf:"bytes,9,rep,name=gpus,proto3" json:"gpus,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RegisterWorkerRequest) Reset() {
 	*x = RegisterWorkerRequest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[4]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -646,7 +728,7 @@ func (x *RegisterWorkerRequest) String() string {
 func (*RegisterWorkerRequest) ProtoMessage() {}
 
 func (x *RegisterWorkerRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[4]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -659,7 +741,7 @@ func (x *RegisterWorkerRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterWorkerRequest.ProtoReflect.Descriptor instead.
 func (*RegisterWorkerRequest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{4}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *RegisterWorkerRequest) GetWorkerId() string {
@@ -718,6 +800,13 @@ func (x *RegisterWorkerRequest) GetCapabilities() []string {
 	return nil
 }
 
+func (x *RegisterWorkerRequest) GetGpus() []*GpuDevice {
+	if x != nil {
+		return x.Gpus
+	}
+	return nil
+}
+
 type RegisterWorkerResponse struct {
 	state             protoimpl.MessageState `protogen:"open.v1"`
 	Session           *WorkerSession         `protobuf:"bytes,1,opt,name=session,proto3" json:"session,omitempty"`
@@ -730,7 +819,7 @@ type RegisterWorkerResponse struct {
 
 func (x *RegisterWorkerResponse) Reset() {
 	*x = RegisterWorkerResponse{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[5]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -742,7 +831,7 @@ func (x *RegisterWorkerResponse) String() string {
 func (*RegisterWorkerResponse) ProtoMessage() {}
 
 func (x *RegisterWorkerResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[5]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -755,7 +844,7 @@ func (x *RegisterWorkerResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterWorkerResponse.ProtoReflect.Descriptor instead.
 func (*RegisterWorkerResponse) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{5}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RegisterWorkerResponse) GetSession() *WorkerSession {
@@ -797,7 +886,7 @@ type ExecutionInventory struct {
 
 func (x *ExecutionInventory) Reset() {
 	*x = ExecutionInventory{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[6]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -809,7 +898,7 @@ func (x *ExecutionInventory) String() string {
 func (*ExecutionInventory) ProtoMessage() {}
 
 func (x *ExecutionInventory) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[6]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -822,7 +911,7 @@ func (x *ExecutionInventory) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ExecutionInventory.ProtoReflect.Descriptor instead.
 func (*ExecutionInventory) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{6}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ExecutionInventory) GetAuthority() *AttemptAuthority {
@@ -863,7 +952,7 @@ type HeartbeatRequest struct {
 
 func (x *HeartbeatRequest) Reset() {
 	*x = HeartbeatRequest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[7]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -875,7 +964,7 @@ func (x *HeartbeatRequest) String() string {
 func (*HeartbeatRequest) ProtoMessage() {}
 
 func (x *HeartbeatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[7]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -888,7 +977,7 @@ func (x *HeartbeatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeartbeatRequest.ProtoReflect.Descriptor instead.
 func (*HeartbeatRequest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{7}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *HeartbeatRequest) GetSession() *WorkerSession {
@@ -951,7 +1040,7 @@ type HeartbeatResponse struct {
 
 func (x *HeartbeatResponse) Reset() {
 	*x = HeartbeatResponse{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[8]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -963,7 +1052,7 @@ func (x *HeartbeatResponse) String() string {
 func (*HeartbeatResponse) ProtoMessage() {}
 
 func (x *HeartbeatResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[8]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -976,7 +1065,7 @@ func (x *HeartbeatResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeartbeatResponse.ProtoReflect.Descriptor instead.
 func (*HeartbeatResponse) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{8}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *HeartbeatResponse) GetDrain() bool {
@@ -1014,13 +1103,16 @@ type Assignment struct {
 	ServerTimeUnixMs int64            `protobuf:"varint,8,opt,name=server_time_unix_ms,json=serverTimeUnixMs,proto3" json:"server_time_unix_ms,omitempty"`
 	PhaseRemainingMs uint64           `protobuf:"varint,9,opt,name=phase_remaining_ms,json=phaseRemainingMs,proto3" json:"phase_remaining_ms,omitempty"`
 	Inputs           []*InputManifest `protobuf:"bytes,10,rep,name=inputs,proto3" json:"inputs,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Exactly the devices reserved for this attempt, sorted by UUID. Replays
+	// return the same set; the worker exposes no other device to the container.
+	GpuDeviceUuids []string `protobuf:"bytes,11,rep,name=gpu_device_uuids,json=gpuDeviceUuids,proto3" json:"gpu_device_uuids,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Assignment) Reset() {
 	*x = Assignment{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[9]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1032,7 +1124,7 @@ func (x *Assignment) String() string {
 func (*Assignment) ProtoMessage() {}
 
 func (x *Assignment) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[9]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1045,7 +1137,7 @@ func (x *Assignment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Assignment.ProtoReflect.Descriptor instead.
 func (*Assignment) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{9}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Assignment) GetAuthority() *AttemptAuthority {
@@ -1118,6 +1210,13 @@ func (x *Assignment) GetInputs() []*InputManifest {
 	return nil
 }
 
+func (x *Assignment) GetGpuDeviceUuids() []string {
+	if x != nil {
+		return x.GpuDeviceUuids
+	}
+	return nil
+}
+
 type InputManifest struct {
 	state     protoimpl.MessageState `protogen:"open.v1"`
 	DatasetId string                 `protobuf:"bytes,1,opt,name=dataset_id,json=datasetId,proto3" json:"dataset_id,omitempty"`
@@ -1135,7 +1234,7 @@ type InputManifest struct {
 
 func (x *InputManifest) Reset() {
 	*x = InputManifest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[10]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1147,7 +1246,7 @@ func (x *InputManifest) String() string {
 func (*InputManifest) ProtoMessage() {}
 
 func (x *InputManifest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[10]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1160,7 +1259,7 @@ func (x *InputManifest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InputManifest.ProtoReflect.Descriptor instead.
 func (*InputManifest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{10}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *InputManifest) GetDatasetId() string {
@@ -1224,7 +1323,7 @@ type ObjectVersion struct {
 
 func (x *ObjectVersion) Reset() {
 	*x = ObjectVersion{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[11]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1236,7 +1335,7 @@ func (x *ObjectVersion) String() string {
 func (*ObjectVersion) ProtoMessage() {}
 
 func (x *ObjectVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[11]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1249,7 +1348,7 @@ func (x *ObjectVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObjectVersion.ProtoReflect.Descriptor instead.
 func (*ObjectVersion) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{11}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ObjectVersion) GetKey() string {
@@ -1290,7 +1389,7 @@ type AcquireWorkRequest struct {
 
 func (x *AcquireWorkRequest) Reset() {
 	*x = AcquireWorkRequest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[12]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1302,7 +1401,7 @@ func (x *AcquireWorkRequest) String() string {
 func (*AcquireWorkRequest) ProtoMessage() {}
 
 func (x *AcquireWorkRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[12]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1315,7 +1414,7 @@ func (x *AcquireWorkRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcquireWorkRequest.ProtoReflect.Descriptor instead.
 func (*AcquireWorkRequest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{12}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *AcquireWorkRequest) GetSession() *WorkerSession {
@@ -1346,7 +1445,7 @@ type AcquireWorkResponse struct {
 
 func (x *AcquireWorkResponse) Reset() {
 	*x = AcquireWorkResponse{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[13]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1358,7 +1457,7 @@ func (x *AcquireWorkResponse) String() string {
 func (*AcquireWorkResponse) ProtoMessage() {}
 
 func (x *AcquireWorkResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[13]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1371,7 +1470,7 @@ func (x *AcquireWorkResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AcquireWorkResponse.ProtoReflect.Descriptor instead.
 func (*AcquireWorkResponse) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{13}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *AcquireWorkResponse) GetOutcome() isAcquireWorkResponse_Outcome {
@@ -1443,7 +1542,7 @@ type ListAssignmentsRequest struct {
 
 func (x *ListAssignmentsRequest) Reset() {
 	*x = ListAssignmentsRequest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[14]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1455,7 +1554,7 @@ func (x *ListAssignmentsRequest) String() string {
 func (*ListAssignmentsRequest) ProtoMessage() {}
 
 func (x *ListAssignmentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[14]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1468,7 +1567,7 @@ func (x *ListAssignmentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAssignmentsRequest.ProtoReflect.Descriptor instead.
 func (*ListAssignmentsRequest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{14}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ListAssignmentsRequest) GetSession() *WorkerSession {
@@ -1503,7 +1602,7 @@ type ListAssignmentsResponse struct {
 
 func (x *ListAssignmentsResponse) Reset() {
 	*x = ListAssignmentsResponse{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[15]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1515,7 +1614,7 @@ func (x *ListAssignmentsResponse) String() string {
 func (*ListAssignmentsResponse) ProtoMessage() {}
 
 func (x *ListAssignmentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[15]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1528,7 +1627,7 @@ func (x *ListAssignmentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListAssignmentsResponse.ProtoReflect.Descriptor instead.
 func (*ListAssignmentsResponse) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{15}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListAssignmentsResponse) GetAssignments() []*Assignment {
@@ -1558,7 +1657,7 @@ type ReportPhaseRequest struct {
 
 func (x *ReportPhaseRequest) Reset() {
 	*x = ReportPhaseRequest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[16]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1570,7 +1669,7 @@ func (x *ReportPhaseRequest) String() string {
 func (*ReportPhaseRequest) ProtoMessage() {}
 
 func (x *ReportPhaseRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[16]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1583,7 +1682,7 @@ func (x *ReportPhaseRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportPhaseRequest.ProtoReflect.Descriptor instead.
 func (*ReportPhaseRequest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{16}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ReportPhaseRequest) GetAuthority() *AttemptAuthority {
@@ -1632,7 +1731,7 @@ type RenewLeasesRequest struct {
 
 func (x *RenewLeasesRequest) Reset() {
 	*x = RenewLeasesRequest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[17]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1644,7 +1743,7 @@ func (x *RenewLeasesRequest) String() string {
 func (*RenewLeasesRequest) ProtoMessage() {}
 
 func (x *RenewLeasesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[17]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1657,7 +1756,7 @@ func (x *RenewLeasesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewLeasesRequest.ProtoReflect.Descriptor instead.
 func (*RenewLeasesRequest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{17}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RenewLeasesRequest) GetSession() *WorkerSession {
@@ -1694,7 +1793,7 @@ type LeaseResult struct {
 
 func (x *LeaseResult) Reset() {
 	*x = LeaseResult{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[18]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1706,7 +1805,7 @@ func (x *LeaseResult) String() string {
 func (*LeaseResult) ProtoMessage() {}
 
 func (x *LeaseResult) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[18]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1719,7 +1818,7 @@ func (x *LeaseResult) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaseResult.ProtoReflect.Descriptor instead.
 func (*LeaseResult) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{18}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *LeaseResult) GetAuthority() *AttemptAuthority {
@@ -1766,7 +1865,7 @@ type RenewLeasesResponse struct {
 
 func (x *RenewLeasesResponse) Reset() {
 	*x = RenewLeasesResponse{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[19]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1778,7 +1877,7 @@ func (x *RenewLeasesResponse) String() string {
 func (*RenewLeasesResponse) ProtoMessage() {}
 
 func (x *RenewLeasesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[19]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1791,7 +1890,7 @@ func (x *RenewLeasesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewLeasesResponse.ProtoReflect.Descriptor instead.
 func (*RenewLeasesResponse) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{19}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RenewLeasesResponse) GetResults() []*LeaseResult {
@@ -1817,7 +1916,7 @@ type CreateUploadRequest struct {
 
 func (x *CreateUploadRequest) Reset() {
 	*x = CreateUploadRequest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[20]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1829,7 +1928,7 @@ func (x *CreateUploadRequest) String() string {
 func (*CreateUploadRequest) ProtoMessage() {}
 
 func (x *CreateUploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[20]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1842,7 +1941,7 @@ func (x *CreateUploadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUploadRequest.ProtoReflect.Descriptor instead.
 func (*CreateUploadRequest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{20}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *CreateUploadRequest) GetAuthority() *AttemptAuthority {
@@ -1914,7 +2013,7 @@ type GrantUploadPartRequest struct {
 
 func (x *GrantUploadPartRequest) Reset() {
 	*x = GrantUploadPartRequest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[21]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1926,7 +2025,7 @@ func (x *GrantUploadPartRequest) String() string {
 func (*GrantUploadPartRequest) ProtoMessage() {}
 
 func (x *GrantUploadPartRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[21]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1939,7 +2038,7 @@ func (x *GrantUploadPartRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GrantUploadPartRequest.ProtoReflect.Descriptor instead.
 func (*GrantUploadPartRequest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{21}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *GrantUploadPartRequest) GetAuthority() *AttemptAuthority {
@@ -1982,7 +2081,7 @@ type UploadPart struct {
 
 func (x *UploadPart) Reset() {
 	*x = UploadPart{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[22]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1994,7 +2093,7 @@ func (x *UploadPart) String() string {
 func (*UploadPart) ProtoMessage() {}
 
 func (x *UploadPart) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[22]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2007,7 +2106,7 @@ func (x *UploadPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UploadPart.ProtoReflect.Descriptor instead.
 func (*UploadPart) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{22}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *UploadPart) GetNumber() uint32 {
@@ -2054,7 +2153,7 @@ type CreateUploadResponse struct {
 
 func (x *CreateUploadResponse) Reset() {
 	*x = CreateUploadResponse{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[23]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2066,7 +2165,7 @@ func (x *CreateUploadResponse) String() string {
 func (*CreateUploadResponse) ProtoMessage() {}
 
 func (x *CreateUploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[23]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2079,7 +2178,7 @@ func (x *CreateUploadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateUploadResponse.ProtoReflect.Descriptor instead.
 func (*CreateUploadResponse) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{23}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *CreateUploadResponse) GetUploadId() string {
@@ -2149,7 +2248,7 @@ type CompletedPart struct {
 
 func (x *CompletedPart) Reset() {
 	*x = CompletedPart{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[24]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2161,7 +2260,7 @@ func (x *CompletedPart) String() string {
 func (*CompletedPart) ProtoMessage() {}
 
 func (x *CompletedPart) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[24]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2174,7 +2273,7 @@ func (x *CompletedPart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompletedPart.ProtoReflect.Descriptor instead.
 func (*CompletedPart) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{24}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *CompletedPart) GetNumber() uint32 {
@@ -2211,7 +2310,7 @@ type FinalizeUploadRequest struct {
 
 func (x *FinalizeUploadRequest) Reset() {
 	*x = FinalizeUploadRequest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[25]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2223,7 +2322,7 @@ func (x *FinalizeUploadRequest) String() string {
 func (*FinalizeUploadRequest) ProtoMessage() {}
 
 func (x *FinalizeUploadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[25]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2236,7 +2335,7 @@ func (x *FinalizeUploadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinalizeUploadRequest.ProtoReflect.Descriptor instead.
 func (*FinalizeUploadRequest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{25}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *FinalizeUploadRequest) GetAuthority() *AttemptAuthority {
@@ -2284,7 +2383,7 @@ type FinalizeUploadResponse struct {
 
 func (x *FinalizeUploadResponse) Reset() {
 	*x = FinalizeUploadResponse{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[26]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2296,7 +2395,7 @@ func (x *FinalizeUploadResponse) String() string {
 func (*FinalizeUploadResponse) ProtoMessage() {}
 
 func (x *FinalizeUploadResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[26]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2309,7 +2408,7 @@ func (x *FinalizeUploadResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinalizeUploadResponse.ProtoReflect.Descriptor instead.
 func (*FinalizeUploadResponse) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{26}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *FinalizeUploadResponse) GetArtifactId() string {
@@ -2337,7 +2436,7 @@ type LogGap struct {
 
 func (x *LogGap) Reset() {
 	*x = LogGap{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[27]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2349,7 +2448,7 @@ func (x *LogGap) String() string {
 func (*LogGap) ProtoMessage() {}
 
 func (x *LogGap) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[27]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2362,7 +2461,7 @@ func (x *LogGap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LogGap.ProtoReflect.Descriptor instead.
 func (*LogGap) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{27}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *LogGap) GetStream() LogStream {
@@ -2401,7 +2500,7 @@ type RegisterLogSegmentRequest struct {
 
 func (x *RegisterLogSegmentRequest) Reset() {
 	*x = RegisterLogSegmentRequest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[28]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2413,7 +2512,7 @@ func (x *RegisterLogSegmentRequest) String() string {
 func (*RegisterLogSegmentRequest) ProtoMessage() {}
 
 func (x *RegisterLogSegmentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[28]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2426,7 +2525,7 @@ func (x *RegisterLogSegmentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterLogSegmentRequest.ProtoReflect.Descriptor instead.
 func (*RegisterLogSegmentRequest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{28}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *RegisterLogSegmentRequest) GetAuthority() *AttemptAuthority {
@@ -2488,7 +2587,7 @@ type OutputReference struct {
 
 func (x *OutputReference) Reset() {
 	*x = OutputReference{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[29]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2500,7 +2599,7 @@ func (x *OutputReference) String() string {
 func (*OutputReference) ProtoMessage() {}
 
 func (x *OutputReference) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[29]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2513,7 +2612,7 @@ func (x *OutputReference) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OutputReference.ProtoReflect.Descriptor instead.
 func (*OutputReference) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{29}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *OutputReference) GetName() string {
@@ -2548,7 +2647,7 @@ type CompleteAttemptRequest struct {
 
 func (x *CompleteAttemptRequest) Reset() {
 	*x = CompleteAttemptRequest{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[30]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2560,7 +2659,7 @@ func (x *CompleteAttemptRequest) String() string {
 func (*CompleteAttemptRequest) ProtoMessage() {}
 
 func (x *CompleteAttemptRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[30]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2573,7 +2672,7 @@ func (x *CompleteAttemptRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteAttemptRequest.ProtoReflect.Descriptor instead.
 func (*CompleteAttemptRequest) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{30}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *CompleteAttemptRequest) GetAuthority() *AttemptAuthority {
@@ -2657,7 +2756,7 @@ type CompleteAttemptResponse struct {
 
 func (x *CompleteAttemptResponse) Reset() {
 	*x = CompleteAttemptResponse{}
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[31]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2669,7 +2768,7 @@ func (x *CompleteAttemptResponse) String() string {
 func (*CompleteAttemptResponse) ProtoMessage() {}
 
 func (x *CompleteAttemptResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[31]
+	mi := &file_dispatch_worker_v1_worker_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2682,7 +2781,7 @@ func (x *CompleteAttemptResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CompleteAttemptResponse.ProtoReflect.Descriptor instead.
 func (*CompleteAttemptResponse) Descriptor() ([]byte, []int) {
-	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{31}
+	return file_dispatch_worker_v1_worker_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *CompleteAttemptResponse) GetDecision() Decision {
@@ -2729,10 +2828,16 @@ const file_dispatch_worker_v1_worker_proto_rawDesc = "" +
 	"\n" +
 	"cpu_millis\x18\x01 \x01(\rR\tcpuMillis\x12!\n" +
 	"\fmemory_bytes\x18\x02 \x01(\x04R\vmemoryBytes\x12#\n" +
-	"\rscratch_bytes\x18\x03 \x01(\x04R\fscratchBytes\"\x84\x01\n" +
+	"\rscratch_bytes\x18\x03 \x01(\x04R\fscratchBytes\"\x9d\x01\n" +
+	"\tGpuDevice\x12\x12\n" +
+	"\x04uuid\x18\x01 \x01(\tR\x04uuid\x12\x14\n" +
+	"\x05index\x18\x02 \x01(\rR\x05index\x12\x14\n" +
+	"\x05model\x18\x03 \x01(\tR\x05model\x12!\n" +
+	"\fmemory_bytes\x18\x04 \x01(\x04R\vmemoryBytes\x12-\n" +
+	"\x12compute_capability\x18\x05 \x01(\rR\x11computeCapability\"\x84\x01\n" +
 	"\x10MutationResponse\x128\n" +
 	"\bdecision\x18\x01 \x01(\x0e2\x1c.dispatch.worker.v1.DecisionR\bdecision\x126\n" +
-	"\x05state\x18\x02 \x01(\x0e2 .dispatch.worker.v1.AttemptStateR\x05state\"\xc8\x03\n" +
+	"\x05state\x18\x02 \x01(\x0e2 .dispatch.worker.v1.AttemptStateR\x05state\"\xfb\x03\n" +
 	"\x15RegisterWorkerRequest\x12\x1b\n" +
 	"\tworker_id\x18\x01 \x01(\tR\bworkerId\x12\x1d\n" +
 	"\n" +
@@ -2742,7 +2847,8 @@ const file_dispatch_worker_v1_worker_proto_rawDesc = "" +
 	"\vallocatable\x18\x05 \x01(\v2\x1d.dispatch.worker.v1.ResourcesR\vallocatable\x12'\n" +
 	"\x0fexecution_slots\x18\x06 \x01(\rR\x0eexecutionSlots\x12M\n" +
 	"\x06labels\x18\a \x03(\v25.dispatch.worker.v1.RegisterWorkerRequest.LabelsEntryR\x06labels\x12\"\n" +
-	"\fcapabilities\x18\b \x03(\tR\fcapabilities\x1a9\n" +
+	"\fcapabilities\x18\b \x03(\tR\fcapabilities\x121\n" +
+	"\x04gpus\x18\t \x03(\v2\x1d.dispatch.worker.v1.GpuDeviceR\x04gpus\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xda\x01\n" +
@@ -2767,7 +2873,7 @@ const file_dispatch_worker_v1_worker_proto_rawDesc = "" +
 	"\x11HeartbeatResponse\x12\x14\n" +
 	"\x05drain\x18\x01 \x01(\bR\x05drain\x12\x1c\n" +
 	"\treconcile\x18\x02 \x01(\bR\treconcile\x128\n" +
-	"\x04stop\x18\x03 \x03(\v2$.dispatch.worker.v1.AttemptAuthorityR\x04stop\"\xe0\x03\n" +
+	"\x04stop\x18\x03 \x03(\v2$.dispatch.worker.v1.AttemptAuthorityR\x04stop\"\x8a\x04\n" +
 	"\n" +
 	"Assignment\x12B\n" +
 	"\tauthority\x18\x01 \x01(\v2$.dispatch.worker.v1.AttemptAuthorityR\tauthority\x12!\n" +
@@ -2781,7 +2887,8 @@ const file_dispatch_worker_v1_worker_proto_rawDesc = "" +
 	"\x13server_time_unix_ms\x18\b \x01(\x03R\x10serverTimeUnixMs\x12,\n" +
 	"\x12phase_remaining_ms\x18\t \x01(\x04R\x10phaseRemainingMs\x129\n" +
 	"\x06inputs\x18\n" +
-	" \x03(\v2!.dispatch.worker.v1.InputManifestR\x06inputs\"\xac\x02\n" +
+	" \x03(\v2!.dispatch.worker.v1.InputManifestR\x06inputs\x12(\n" +
+	"\x10gpu_device_uuids\x18\v \x03(\tR\x0egpuDeviceUuids\"\xac\x02\n" +
 	"\rInputManifest\x12\x1d\n" +
 	"\n" +
 	"dataset_id\x18\x01 \x01(\tR\tdatasetId\x12\x1d\n" +
@@ -3009,7 +3116,7 @@ func file_dispatch_worker_v1_worker_proto_rawDescGZIP() []byte {
 }
 
 var file_dispatch_worker_v1_worker_proto_enumTypes = make([]protoimpl.EnumInfo, 6)
-var file_dispatch_worker_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 35)
+var file_dispatch_worker_v1_worker_proto_msgTypes = make([]protoimpl.MessageInfo, 36)
 var file_dispatch_worker_v1_worker_proto_goTypes = []any{
 	(AttemptState)(0),                 // 0: dispatch.worker.v1.AttemptState
 	(FailureReason)(0),                // 1: dispatch.worker.v1.FailureReason
@@ -3020,113 +3127,115 @@ var file_dispatch_worker_v1_worker_proto_goTypes = []any{
 	(*WorkerSession)(nil),             // 6: dispatch.worker.v1.WorkerSession
 	(*AttemptAuthority)(nil),          // 7: dispatch.worker.v1.AttemptAuthority
 	(*Resources)(nil),                 // 8: dispatch.worker.v1.Resources
-	(*MutationResponse)(nil),          // 9: dispatch.worker.v1.MutationResponse
-	(*RegisterWorkerRequest)(nil),     // 10: dispatch.worker.v1.RegisterWorkerRequest
-	(*RegisterWorkerResponse)(nil),    // 11: dispatch.worker.v1.RegisterWorkerResponse
-	(*ExecutionInventory)(nil),        // 12: dispatch.worker.v1.ExecutionInventory
-	(*HeartbeatRequest)(nil),          // 13: dispatch.worker.v1.HeartbeatRequest
-	(*HeartbeatResponse)(nil),         // 14: dispatch.worker.v1.HeartbeatResponse
-	(*Assignment)(nil),                // 15: dispatch.worker.v1.Assignment
-	(*InputManifest)(nil),             // 16: dispatch.worker.v1.InputManifest
-	(*ObjectVersion)(nil),             // 17: dispatch.worker.v1.ObjectVersion
-	(*AcquireWorkRequest)(nil),        // 18: dispatch.worker.v1.AcquireWorkRequest
-	(*AcquireWorkResponse)(nil),       // 19: dispatch.worker.v1.AcquireWorkResponse
-	(*ListAssignmentsRequest)(nil),    // 20: dispatch.worker.v1.ListAssignmentsRequest
-	(*ListAssignmentsResponse)(nil),   // 21: dispatch.worker.v1.ListAssignmentsResponse
-	(*ReportPhaseRequest)(nil),        // 22: dispatch.worker.v1.ReportPhaseRequest
-	(*RenewLeasesRequest)(nil),        // 23: dispatch.worker.v1.RenewLeasesRequest
-	(*LeaseResult)(nil),               // 24: dispatch.worker.v1.LeaseResult
-	(*RenewLeasesResponse)(nil),       // 25: dispatch.worker.v1.RenewLeasesResponse
-	(*CreateUploadRequest)(nil),       // 26: dispatch.worker.v1.CreateUploadRequest
-	(*GrantUploadPartRequest)(nil),    // 27: dispatch.worker.v1.GrantUploadPartRequest
-	(*UploadPart)(nil),                // 28: dispatch.worker.v1.UploadPart
-	(*CreateUploadResponse)(nil),      // 29: dispatch.worker.v1.CreateUploadResponse
-	(*CompletedPart)(nil),             // 30: dispatch.worker.v1.CompletedPart
-	(*FinalizeUploadRequest)(nil),     // 31: dispatch.worker.v1.FinalizeUploadRequest
-	(*FinalizeUploadResponse)(nil),    // 32: dispatch.worker.v1.FinalizeUploadResponse
-	(*LogGap)(nil),                    // 33: dispatch.worker.v1.LogGap
-	(*RegisterLogSegmentRequest)(nil), // 34: dispatch.worker.v1.RegisterLogSegmentRequest
-	(*OutputReference)(nil),           // 35: dispatch.worker.v1.OutputReference
-	(*CompleteAttemptRequest)(nil),    // 36: dispatch.worker.v1.CompleteAttemptRequest
-	(*CompleteAttemptResponse)(nil),   // 37: dispatch.worker.v1.CompleteAttemptResponse
-	nil,                               // 38: dispatch.worker.v1.RegisterWorkerRequest.LabelsEntry
-	nil,                               // 39: dispatch.worker.v1.UploadPart.RequiredHeadersEntry
-	nil,                               // 40: dispatch.worker.v1.CreateUploadResponse.RequiredHeadersEntry
+	(*GpuDevice)(nil),                 // 9: dispatch.worker.v1.GpuDevice
+	(*MutationResponse)(nil),          // 10: dispatch.worker.v1.MutationResponse
+	(*RegisterWorkerRequest)(nil),     // 11: dispatch.worker.v1.RegisterWorkerRequest
+	(*RegisterWorkerResponse)(nil),    // 12: dispatch.worker.v1.RegisterWorkerResponse
+	(*ExecutionInventory)(nil),        // 13: dispatch.worker.v1.ExecutionInventory
+	(*HeartbeatRequest)(nil),          // 14: dispatch.worker.v1.HeartbeatRequest
+	(*HeartbeatResponse)(nil),         // 15: dispatch.worker.v1.HeartbeatResponse
+	(*Assignment)(nil),                // 16: dispatch.worker.v1.Assignment
+	(*InputManifest)(nil),             // 17: dispatch.worker.v1.InputManifest
+	(*ObjectVersion)(nil),             // 18: dispatch.worker.v1.ObjectVersion
+	(*AcquireWorkRequest)(nil),        // 19: dispatch.worker.v1.AcquireWorkRequest
+	(*AcquireWorkResponse)(nil),       // 20: dispatch.worker.v1.AcquireWorkResponse
+	(*ListAssignmentsRequest)(nil),    // 21: dispatch.worker.v1.ListAssignmentsRequest
+	(*ListAssignmentsResponse)(nil),   // 22: dispatch.worker.v1.ListAssignmentsResponse
+	(*ReportPhaseRequest)(nil),        // 23: dispatch.worker.v1.ReportPhaseRequest
+	(*RenewLeasesRequest)(nil),        // 24: dispatch.worker.v1.RenewLeasesRequest
+	(*LeaseResult)(nil),               // 25: dispatch.worker.v1.LeaseResult
+	(*RenewLeasesResponse)(nil),       // 26: dispatch.worker.v1.RenewLeasesResponse
+	(*CreateUploadRequest)(nil),       // 27: dispatch.worker.v1.CreateUploadRequest
+	(*GrantUploadPartRequest)(nil),    // 28: dispatch.worker.v1.GrantUploadPartRequest
+	(*UploadPart)(nil),                // 29: dispatch.worker.v1.UploadPart
+	(*CreateUploadResponse)(nil),      // 30: dispatch.worker.v1.CreateUploadResponse
+	(*CompletedPart)(nil),             // 31: dispatch.worker.v1.CompletedPart
+	(*FinalizeUploadRequest)(nil),     // 32: dispatch.worker.v1.FinalizeUploadRequest
+	(*FinalizeUploadResponse)(nil),    // 33: dispatch.worker.v1.FinalizeUploadResponse
+	(*LogGap)(nil),                    // 34: dispatch.worker.v1.LogGap
+	(*RegisterLogSegmentRequest)(nil), // 35: dispatch.worker.v1.RegisterLogSegmentRequest
+	(*OutputReference)(nil),           // 36: dispatch.worker.v1.OutputReference
+	(*CompleteAttemptRequest)(nil),    // 37: dispatch.worker.v1.CompleteAttemptRequest
+	(*CompleteAttemptResponse)(nil),   // 38: dispatch.worker.v1.CompleteAttemptResponse
+	nil,                               // 39: dispatch.worker.v1.RegisterWorkerRequest.LabelsEntry
+	nil,                               // 40: dispatch.worker.v1.UploadPart.RequiredHeadersEntry
+	nil,                               // 41: dispatch.worker.v1.CreateUploadResponse.RequiredHeadersEntry
 }
 var file_dispatch_worker_v1_worker_proto_depIdxs = []int32{
 	2,  // 0: dispatch.worker.v1.MutationResponse.decision:type_name -> dispatch.worker.v1.Decision
 	0,  // 1: dispatch.worker.v1.MutationResponse.state:type_name -> dispatch.worker.v1.AttemptState
 	8,  // 2: dispatch.worker.v1.RegisterWorkerRequest.allocatable:type_name -> dispatch.worker.v1.Resources
-	38, // 3: dispatch.worker.v1.RegisterWorkerRequest.labels:type_name -> dispatch.worker.v1.RegisterWorkerRequest.LabelsEntry
-	6,  // 4: dispatch.worker.v1.RegisterWorkerResponse.session:type_name -> dispatch.worker.v1.WorkerSession
-	7,  // 5: dispatch.worker.v1.ExecutionInventory.authority:type_name -> dispatch.worker.v1.AttemptAuthority
-	6,  // 6: dispatch.worker.v1.HeartbeatRequest.session:type_name -> dispatch.worker.v1.WorkerSession
-	12, // 7: dispatch.worker.v1.HeartbeatRequest.inventory:type_name -> dispatch.worker.v1.ExecutionInventory
-	7,  // 8: dispatch.worker.v1.HeartbeatResponse.stop:type_name -> dispatch.worker.v1.AttemptAuthority
-	7,  // 9: dispatch.worker.v1.Assignment.authority:type_name -> dispatch.worker.v1.AttemptAuthority
-	8,  // 10: dispatch.worker.v1.Assignment.resources:type_name -> dispatch.worker.v1.Resources
-	16, // 11: dispatch.worker.v1.Assignment.inputs:type_name -> dispatch.worker.v1.InputManifest
-	17, // 12: dispatch.worker.v1.InputManifest.archive:type_name -> dispatch.worker.v1.ObjectVersion
-	6,  // 13: dispatch.worker.v1.AcquireWorkRequest.session:type_name -> dispatch.worker.v1.WorkerSession
-	15, // 14: dispatch.worker.v1.AcquireWorkResponse.assignment:type_name -> dispatch.worker.v1.Assignment
-	3,  // 15: dispatch.worker.v1.AcquireWorkResponse.no_work:type_name -> dispatch.worker.v1.NoWorkReason
-	2,  // 16: dispatch.worker.v1.AcquireWorkResponse.rejected:type_name -> dispatch.worker.v1.Decision
-	6,  // 17: dispatch.worker.v1.ListAssignmentsRequest.session:type_name -> dispatch.worker.v1.WorkerSession
-	15, // 18: dispatch.worker.v1.ListAssignmentsResponse.assignments:type_name -> dispatch.worker.v1.Assignment
-	7,  // 19: dispatch.worker.v1.ReportPhaseRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
-	0,  // 20: dispatch.worker.v1.ReportPhaseRequest.phase:type_name -> dispatch.worker.v1.AttemptState
-	6,  // 21: dispatch.worker.v1.RenewLeasesRequest.session:type_name -> dispatch.worker.v1.WorkerSession
-	7,  // 22: dispatch.worker.v1.RenewLeasesRequest.attempts:type_name -> dispatch.worker.v1.AttemptAuthority
-	7,  // 23: dispatch.worker.v1.LeaseResult.authority:type_name -> dispatch.worker.v1.AttemptAuthority
-	2,  // 24: dispatch.worker.v1.LeaseResult.decision:type_name -> dispatch.worker.v1.Decision
-	24, // 25: dispatch.worker.v1.RenewLeasesResponse.results:type_name -> dispatch.worker.v1.LeaseResult
-	7,  // 26: dispatch.worker.v1.CreateUploadRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
-	4,  // 27: dispatch.worker.v1.CreateUploadRequest.kind:type_name -> dispatch.worker.v1.ArtifactKind
-	7,  // 28: dispatch.worker.v1.GrantUploadPartRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
-	39, // 29: dispatch.worker.v1.UploadPart.required_headers:type_name -> dispatch.worker.v1.UploadPart.RequiredHeadersEntry
-	40, // 30: dispatch.worker.v1.CreateUploadResponse.required_headers:type_name -> dispatch.worker.v1.CreateUploadResponse.RequiredHeadersEntry
-	28, // 31: dispatch.worker.v1.CreateUploadResponse.parts:type_name -> dispatch.worker.v1.UploadPart
-	7,  // 32: dispatch.worker.v1.FinalizeUploadRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
-	17, // 33: dispatch.worker.v1.FinalizeUploadRequest.object:type_name -> dispatch.worker.v1.ObjectVersion
-	30, // 34: dispatch.worker.v1.FinalizeUploadRequest.parts:type_name -> dispatch.worker.v1.CompletedPart
-	17, // 35: dispatch.worker.v1.FinalizeUploadResponse.object:type_name -> dispatch.worker.v1.ObjectVersion
-	5,  // 36: dispatch.worker.v1.LogGap.stream:type_name -> dispatch.worker.v1.LogStream
-	7,  // 37: dispatch.worker.v1.RegisterLogSegmentRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
-	5,  // 38: dispatch.worker.v1.RegisterLogSegmentRequest.stream:type_name -> dispatch.worker.v1.LogStream
-	33, // 39: dispatch.worker.v1.RegisterLogSegmentRequest.gaps:type_name -> dispatch.worker.v1.LogGap
-	7,  // 40: dispatch.worker.v1.CompleteAttemptRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
-	1,  // 41: dispatch.worker.v1.CompleteAttemptRequest.reason:type_name -> dispatch.worker.v1.FailureReason
-	35, // 42: dispatch.worker.v1.CompleteAttemptRequest.outputs:type_name -> dispatch.worker.v1.OutputReference
-	33, // 43: dispatch.worker.v1.CompleteAttemptRequest.gaps:type_name -> dispatch.worker.v1.LogGap
-	2,  // 44: dispatch.worker.v1.CompleteAttemptResponse.decision:type_name -> dispatch.worker.v1.Decision
-	0,  // 45: dispatch.worker.v1.CompleteAttemptResponse.state:type_name -> dispatch.worker.v1.AttemptState
-	10, // 46: dispatch.worker.v1.WorkerService.RegisterWorker:input_type -> dispatch.worker.v1.RegisterWorkerRequest
-	13, // 47: dispatch.worker.v1.WorkerService.Heartbeat:input_type -> dispatch.worker.v1.HeartbeatRequest
-	18, // 48: dispatch.worker.v1.WorkerService.AcquireWork:input_type -> dispatch.worker.v1.AcquireWorkRequest
-	20, // 49: dispatch.worker.v1.WorkerService.ListAssignments:input_type -> dispatch.worker.v1.ListAssignmentsRequest
-	22, // 50: dispatch.worker.v1.WorkerService.ReportPhase:input_type -> dispatch.worker.v1.ReportPhaseRequest
-	23, // 51: dispatch.worker.v1.WorkerService.RenewLeases:input_type -> dispatch.worker.v1.RenewLeasesRequest
-	26, // 52: dispatch.worker.v1.WorkerService.CreateUpload:input_type -> dispatch.worker.v1.CreateUploadRequest
-	27, // 53: dispatch.worker.v1.WorkerService.GrantUploadPart:input_type -> dispatch.worker.v1.GrantUploadPartRequest
-	31, // 54: dispatch.worker.v1.WorkerService.FinalizeUpload:input_type -> dispatch.worker.v1.FinalizeUploadRequest
-	34, // 55: dispatch.worker.v1.WorkerService.RegisterLogSegment:input_type -> dispatch.worker.v1.RegisterLogSegmentRequest
-	36, // 56: dispatch.worker.v1.WorkerService.CompleteAttempt:input_type -> dispatch.worker.v1.CompleteAttemptRequest
-	11, // 57: dispatch.worker.v1.WorkerService.RegisterWorker:output_type -> dispatch.worker.v1.RegisterWorkerResponse
-	14, // 58: dispatch.worker.v1.WorkerService.Heartbeat:output_type -> dispatch.worker.v1.HeartbeatResponse
-	19, // 59: dispatch.worker.v1.WorkerService.AcquireWork:output_type -> dispatch.worker.v1.AcquireWorkResponse
-	21, // 60: dispatch.worker.v1.WorkerService.ListAssignments:output_type -> dispatch.worker.v1.ListAssignmentsResponse
-	9,  // 61: dispatch.worker.v1.WorkerService.ReportPhase:output_type -> dispatch.worker.v1.MutationResponse
-	25, // 62: dispatch.worker.v1.WorkerService.RenewLeases:output_type -> dispatch.worker.v1.RenewLeasesResponse
-	29, // 63: dispatch.worker.v1.WorkerService.CreateUpload:output_type -> dispatch.worker.v1.CreateUploadResponse
-	28, // 64: dispatch.worker.v1.WorkerService.GrantUploadPart:output_type -> dispatch.worker.v1.UploadPart
-	32, // 65: dispatch.worker.v1.WorkerService.FinalizeUpload:output_type -> dispatch.worker.v1.FinalizeUploadResponse
-	9,  // 66: dispatch.worker.v1.WorkerService.RegisterLogSegment:output_type -> dispatch.worker.v1.MutationResponse
-	37, // 67: dispatch.worker.v1.WorkerService.CompleteAttempt:output_type -> dispatch.worker.v1.CompleteAttemptResponse
-	57, // [57:68] is the sub-list for method output_type
-	46, // [46:57] is the sub-list for method input_type
-	46, // [46:46] is the sub-list for extension type_name
-	46, // [46:46] is the sub-list for extension extendee
-	0,  // [0:46] is the sub-list for field type_name
+	39, // 3: dispatch.worker.v1.RegisterWorkerRequest.labels:type_name -> dispatch.worker.v1.RegisterWorkerRequest.LabelsEntry
+	9,  // 4: dispatch.worker.v1.RegisterWorkerRequest.gpus:type_name -> dispatch.worker.v1.GpuDevice
+	6,  // 5: dispatch.worker.v1.RegisterWorkerResponse.session:type_name -> dispatch.worker.v1.WorkerSession
+	7,  // 6: dispatch.worker.v1.ExecutionInventory.authority:type_name -> dispatch.worker.v1.AttemptAuthority
+	6,  // 7: dispatch.worker.v1.HeartbeatRequest.session:type_name -> dispatch.worker.v1.WorkerSession
+	13, // 8: dispatch.worker.v1.HeartbeatRequest.inventory:type_name -> dispatch.worker.v1.ExecutionInventory
+	7,  // 9: dispatch.worker.v1.HeartbeatResponse.stop:type_name -> dispatch.worker.v1.AttemptAuthority
+	7,  // 10: dispatch.worker.v1.Assignment.authority:type_name -> dispatch.worker.v1.AttemptAuthority
+	8,  // 11: dispatch.worker.v1.Assignment.resources:type_name -> dispatch.worker.v1.Resources
+	17, // 12: dispatch.worker.v1.Assignment.inputs:type_name -> dispatch.worker.v1.InputManifest
+	18, // 13: dispatch.worker.v1.InputManifest.archive:type_name -> dispatch.worker.v1.ObjectVersion
+	6,  // 14: dispatch.worker.v1.AcquireWorkRequest.session:type_name -> dispatch.worker.v1.WorkerSession
+	16, // 15: dispatch.worker.v1.AcquireWorkResponse.assignment:type_name -> dispatch.worker.v1.Assignment
+	3,  // 16: dispatch.worker.v1.AcquireWorkResponse.no_work:type_name -> dispatch.worker.v1.NoWorkReason
+	2,  // 17: dispatch.worker.v1.AcquireWorkResponse.rejected:type_name -> dispatch.worker.v1.Decision
+	6,  // 18: dispatch.worker.v1.ListAssignmentsRequest.session:type_name -> dispatch.worker.v1.WorkerSession
+	16, // 19: dispatch.worker.v1.ListAssignmentsResponse.assignments:type_name -> dispatch.worker.v1.Assignment
+	7,  // 20: dispatch.worker.v1.ReportPhaseRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
+	0,  // 21: dispatch.worker.v1.ReportPhaseRequest.phase:type_name -> dispatch.worker.v1.AttemptState
+	6,  // 22: dispatch.worker.v1.RenewLeasesRequest.session:type_name -> dispatch.worker.v1.WorkerSession
+	7,  // 23: dispatch.worker.v1.RenewLeasesRequest.attempts:type_name -> dispatch.worker.v1.AttemptAuthority
+	7,  // 24: dispatch.worker.v1.LeaseResult.authority:type_name -> dispatch.worker.v1.AttemptAuthority
+	2,  // 25: dispatch.worker.v1.LeaseResult.decision:type_name -> dispatch.worker.v1.Decision
+	25, // 26: dispatch.worker.v1.RenewLeasesResponse.results:type_name -> dispatch.worker.v1.LeaseResult
+	7,  // 27: dispatch.worker.v1.CreateUploadRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
+	4,  // 28: dispatch.worker.v1.CreateUploadRequest.kind:type_name -> dispatch.worker.v1.ArtifactKind
+	7,  // 29: dispatch.worker.v1.GrantUploadPartRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
+	40, // 30: dispatch.worker.v1.UploadPart.required_headers:type_name -> dispatch.worker.v1.UploadPart.RequiredHeadersEntry
+	41, // 31: dispatch.worker.v1.CreateUploadResponse.required_headers:type_name -> dispatch.worker.v1.CreateUploadResponse.RequiredHeadersEntry
+	29, // 32: dispatch.worker.v1.CreateUploadResponse.parts:type_name -> dispatch.worker.v1.UploadPart
+	7,  // 33: dispatch.worker.v1.FinalizeUploadRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
+	18, // 34: dispatch.worker.v1.FinalizeUploadRequest.object:type_name -> dispatch.worker.v1.ObjectVersion
+	31, // 35: dispatch.worker.v1.FinalizeUploadRequest.parts:type_name -> dispatch.worker.v1.CompletedPart
+	18, // 36: dispatch.worker.v1.FinalizeUploadResponse.object:type_name -> dispatch.worker.v1.ObjectVersion
+	5,  // 37: dispatch.worker.v1.LogGap.stream:type_name -> dispatch.worker.v1.LogStream
+	7,  // 38: dispatch.worker.v1.RegisterLogSegmentRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
+	5,  // 39: dispatch.worker.v1.RegisterLogSegmentRequest.stream:type_name -> dispatch.worker.v1.LogStream
+	34, // 40: dispatch.worker.v1.RegisterLogSegmentRequest.gaps:type_name -> dispatch.worker.v1.LogGap
+	7,  // 41: dispatch.worker.v1.CompleteAttemptRequest.authority:type_name -> dispatch.worker.v1.AttemptAuthority
+	1,  // 42: dispatch.worker.v1.CompleteAttemptRequest.reason:type_name -> dispatch.worker.v1.FailureReason
+	36, // 43: dispatch.worker.v1.CompleteAttemptRequest.outputs:type_name -> dispatch.worker.v1.OutputReference
+	34, // 44: dispatch.worker.v1.CompleteAttemptRequest.gaps:type_name -> dispatch.worker.v1.LogGap
+	2,  // 45: dispatch.worker.v1.CompleteAttemptResponse.decision:type_name -> dispatch.worker.v1.Decision
+	0,  // 46: dispatch.worker.v1.CompleteAttemptResponse.state:type_name -> dispatch.worker.v1.AttemptState
+	11, // 47: dispatch.worker.v1.WorkerService.RegisterWorker:input_type -> dispatch.worker.v1.RegisterWorkerRequest
+	14, // 48: dispatch.worker.v1.WorkerService.Heartbeat:input_type -> dispatch.worker.v1.HeartbeatRequest
+	19, // 49: dispatch.worker.v1.WorkerService.AcquireWork:input_type -> dispatch.worker.v1.AcquireWorkRequest
+	21, // 50: dispatch.worker.v1.WorkerService.ListAssignments:input_type -> dispatch.worker.v1.ListAssignmentsRequest
+	23, // 51: dispatch.worker.v1.WorkerService.ReportPhase:input_type -> dispatch.worker.v1.ReportPhaseRequest
+	24, // 52: dispatch.worker.v1.WorkerService.RenewLeases:input_type -> dispatch.worker.v1.RenewLeasesRequest
+	27, // 53: dispatch.worker.v1.WorkerService.CreateUpload:input_type -> dispatch.worker.v1.CreateUploadRequest
+	28, // 54: dispatch.worker.v1.WorkerService.GrantUploadPart:input_type -> dispatch.worker.v1.GrantUploadPartRequest
+	32, // 55: dispatch.worker.v1.WorkerService.FinalizeUpload:input_type -> dispatch.worker.v1.FinalizeUploadRequest
+	35, // 56: dispatch.worker.v1.WorkerService.RegisterLogSegment:input_type -> dispatch.worker.v1.RegisterLogSegmentRequest
+	37, // 57: dispatch.worker.v1.WorkerService.CompleteAttempt:input_type -> dispatch.worker.v1.CompleteAttemptRequest
+	12, // 58: dispatch.worker.v1.WorkerService.RegisterWorker:output_type -> dispatch.worker.v1.RegisterWorkerResponse
+	15, // 59: dispatch.worker.v1.WorkerService.Heartbeat:output_type -> dispatch.worker.v1.HeartbeatResponse
+	20, // 60: dispatch.worker.v1.WorkerService.AcquireWork:output_type -> dispatch.worker.v1.AcquireWorkResponse
+	22, // 61: dispatch.worker.v1.WorkerService.ListAssignments:output_type -> dispatch.worker.v1.ListAssignmentsResponse
+	10, // 62: dispatch.worker.v1.WorkerService.ReportPhase:output_type -> dispatch.worker.v1.MutationResponse
+	26, // 63: dispatch.worker.v1.WorkerService.RenewLeases:output_type -> dispatch.worker.v1.RenewLeasesResponse
+	30, // 64: dispatch.worker.v1.WorkerService.CreateUpload:output_type -> dispatch.worker.v1.CreateUploadResponse
+	29, // 65: dispatch.worker.v1.WorkerService.GrantUploadPart:output_type -> dispatch.worker.v1.UploadPart
+	33, // 66: dispatch.worker.v1.WorkerService.FinalizeUpload:output_type -> dispatch.worker.v1.FinalizeUploadResponse
+	10, // 67: dispatch.worker.v1.WorkerService.RegisterLogSegment:output_type -> dispatch.worker.v1.MutationResponse
+	38, // 68: dispatch.worker.v1.WorkerService.CompleteAttempt:output_type -> dispatch.worker.v1.CompleteAttemptResponse
+	58, // [58:69] is the sub-list for method output_type
+	47, // [47:58] is the sub-list for method input_type
+	47, // [47:47] is the sub-list for extension type_name
+	47, // [47:47] is the sub-list for extension extendee
+	0,  // [0:47] is the sub-list for field type_name
 }
 
 func init() { file_dispatch_worker_v1_worker_proto_init() }
@@ -3134,20 +3243,20 @@ func file_dispatch_worker_v1_worker_proto_init() {
 	if File_dispatch_worker_v1_worker_proto != nil {
 		return
 	}
-	file_dispatch_worker_v1_worker_proto_msgTypes[13].OneofWrappers = []any{
+	file_dispatch_worker_v1_worker_proto_msgTypes[14].OneofWrappers = []any{
 		(*AcquireWorkResponse_Assignment)(nil),
 		(*AcquireWorkResponse_NoWork)(nil),
 		(*AcquireWorkResponse_Rejected)(nil),
 	}
-	file_dispatch_worker_v1_worker_proto_msgTypes[16].OneofWrappers = []any{}
-	file_dispatch_worker_v1_worker_proto_msgTypes[30].OneofWrappers = []any{}
+	file_dispatch_worker_v1_worker_proto_msgTypes[17].OneofWrappers = []any{}
+	file_dispatch_worker_v1_worker_proto_msgTypes[31].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_dispatch_worker_v1_worker_proto_rawDesc), len(file_dispatch_worker_v1_worker_proto_rawDesc)),
 			NumEnums:      6,
-			NumMessages:   35,
+			NumMessages:   36,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

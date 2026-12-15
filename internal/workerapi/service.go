@@ -51,6 +51,17 @@ func (s *Service) RegisterWorker(ctx context.Context, r *pb.RegisterWorkerReques
 	}
 	registration := store.Registration{RequestID: r.GetRequestId(), SessionID: r.GetRequestedSessionId(), ProtocolVersion: r.GetProtocolVersion(),
 		Resources: spec.Resources{CPUMillis: int64(resources.CpuMillis), MemoryMiB: int64(resources.MemoryBytes / mib), ScratchMiB: int64(resources.ScratchBytes / mib)}, Slots: int(r.GetExecutionSlots()), Labels: r.GetLabels(), Capabilities: r.GetCapabilities()}
+	if len(r.GetGpus()) > store.MaxWorkerGPUs {
+		return nil, rpcError(store.ErrInvalid)
+	}
+	for _, d := range r.GetGpus() {
+		// Device memory is reported by nvidia-smi in MiB; a fractional value
+		// indicates a malformed or forged report rather than real hardware.
+		if d.GetMemoryBytes()%mib != 0 || d.GetIndex() >= store.MaxWorkerGPUs {
+			return nil, rpcError(store.ErrInvalid)
+		}
+		registration.GPUs = append(registration.GPUs, store.GPUDevice{UUID: d.GetUuid(), Index: int(d.GetIndex()), Model: d.GetModel(), MemoryMiB: int64(d.GetMemoryBytes() / mib), ComputeCapability: int64(d.GetComputeCapability())})
+	}
 	session, err := store.RegisterSession(ctx, s.pool, identity, registration)
 	if err != nil {
 		return nil, rpcError(err)

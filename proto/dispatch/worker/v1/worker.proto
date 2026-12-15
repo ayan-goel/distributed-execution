@@ -27,6 +27,16 @@ message AttemptAuthority {
   string session_id = 5;
 }
 message Resources { uint32 cpu_millis = 1; uint64 memory_bytes = 2; uint64 scratch_bytes = 3; }
+// One whole NVIDIA device. The UUID is the identity the server reserves and the
+// worker passes to Docker; indexes can change across reboots and are advisory.
+message GpuDevice {
+  string uuid = 1;
+  uint32 index = 2;
+  string model = 3;
+  uint64 memory_bytes = 4;
+  // major*10+minor, for example 86 for compute capability 8.6.
+  uint32 compute_capability = 5;
+}
 
 enum AttemptState {
   ATTEMPT_STATE_UNSPECIFIED = 0;
@@ -60,6 +70,9 @@ message RegisterWorkerRequest {
   uint32 execution_slots = 6;
   map<string,string> labels = 7;
   repeated string capabilities = 8;
+  // Empty for CPU-only workers. A non-empty inventory requires the gpu.nvidia
+  // capability and an operator-authorized GPU ceiling.
+  repeated GpuDevice gpus = 9;
 }
 message RegisterWorkerResponse {
   WorkerSession session = 1;
@@ -102,6 +115,9 @@ message Assignment {
   int64 server_time_unix_ms = 8;
   uint64 phase_remaining_ms = 9;
   repeated InputManifest inputs = 10;
+  // Exactly the devices reserved for this attempt, sorted by UUID. Replays
+  // return the same set; the worker exposes no other device to the container.
+  repeated string gpu_device_uuids = 11;
 }
 message InputManifest {
   string dataset_id = 1;

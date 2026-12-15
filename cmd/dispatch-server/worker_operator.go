@@ -27,7 +27,7 @@ func workerOperator(ctx context.Context, args []string, out io.Writer) error {
 	var name, certificate, architecture, id, credential, from, to string
 	var projects, labels stringsFlag
 	var resources spec.Resources
-	var slots int
+	var slots, gpus int
 	switch command {
 	case "create":
 		f.StringVar(&name, "name", "", "installed host name")
@@ -39,6 +39,7 @@ func workerOperator(ctx context.Context, args []string, out io.Writer) error {
 		f.Int64Var(&resources.MemoryMiB, "memory-mib", 8192, "authorized memory ceiling")
 		f.Int64Var(&resources.ScratchMiB, "scratch-mib", 16384, "authorized scratch ceiling")
 		f.IntVar(&slots, "slots", 4, "execution slot ceiling")
+		f.IntVar(&gpus, "gpus", 0, "authorized whole-GPU ceiling (0 for a CPU-only host)")
 	case "revoke":
 		f.StringVar(&id, "id", "", "worker UUID")
 		f.StringVar(&credential, "credential", "", "credential UUID")
@@ -55,7 +56,7 @@ func workerOperator(ctx context.Context, args []string, out io.Writer) error {
 	if f.NArg() != 0 {
 		return errors.New("unexpected worker arguments")
 	}
-	p := store.WorkerProvision{Name: name, Resources: resources, Slots: slots, Projects: projects, Labels: map[string]string{"os": "linux", "architecture": architecture}}
+	p := store.WorkerProvision{Name: name, Resources: resources, Slots: slots, Projects: projects, Labels: map[string]string{"os": "linux", "architecture": architecture}, GPULimit: gpus}
 	if command == "create" {
 		for _, label := range labels {
 			key, value, ok := strings.Cut(label, "=")

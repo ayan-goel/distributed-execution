@@ -98,9 +98,10 @@ func acquisitionResponse(result store.AcquisitionResult) (*pb.AcquireWorkRespons
 		Resources:            &pb.Resources{CpuMillis: uint32(resources.CPUMillis), MemoryBytes: uint64(resources.MemoryMiB) << 20, ScratchBytes: uint64(resources.ScratchMiB) << 20},
 		CanonicalJobSpecJson: a.CanonicalSpec, SpecSha256: a.SpecHash, LeaseDurationMs: uint64(lease), PhaseRemainingMs: uint64(phase), ServerTimeUnixMs: a.ServerTime.UnixMilli(),
 	}
-	if len(a.Inputs) != len(a.Job.Spec.Inputs) {
+	if len(a.Inputs) != len(a.Job.Spec.Inputs) || int64(len(a.GPUDeviceUUIDs)) != resources.GPUCount() {
 		return nil, invalid
 	}
+	assignment.GpuDeviceUuids = slices.Clone(a.GPUDeviceUUIDs)
 	for i, input := range a.Inputs {
 		if input.Dataset.ID == "" || input.Dataset.Name != a.Job.Spec.Inputs[i].Dataset ||
 			input.MountPath != a.Job.Spec.Inputs[i].MountPath || input.Dataset.Object.Size < 1 ||
