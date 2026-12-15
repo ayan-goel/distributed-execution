@@ -1,0 +1,29 @@
+name: setup
+description: Pinned Go, Rust and protoc with build caches shared by every CI job
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v5
+      with:
+        go-version-file: go.mod
+        cache: false
+    - shell: bash
+      run: rustup toolchain install 1.88.0 --profile minimal --component rustfmt,clippy
+    - name: Install pinned protoc
+      shell: bash
+      run: |
+        curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v34.1/protoc-34.1-linux-x86_64.zip -o "$RUNNER_TEMP/protoc.zip"
+        echo "af27ea66cd26938fe48587804ca7d4817457a08350021a1c6e23a27ccc8c6904  $RUNNER_TEMP/protoc.zip" | sha256sum -c -
+        unzip -q "$RUNNER_TEMP/protoc.zip" -d "$RUNNER_TEMP/protoc"
+        echo "$RUNNER_TEMP/protoc/bin" >> "$GITHUB_PATH"
+    # The Makefile keeps Go and Cargo state under .local; caching it lets the
+    # parallel jobs skip recompiling the race-enabled Go tree and Rust workspace.
+    - uses: actions/cache@v4
+      with:
+        path: |
+          .local/go
+          .local/go-build
+          .local/cargo-target
+          ~/.cargo/registry
+        key: build-${{ runner.os }}-${{ hashFiles('go.sum', 'Cargo.lock', 'rust-toolchain.toml') }}
+        restore-keys: build-${{ runner.os }}-
